@@ -175,6 +175,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .priolist button.chip:hover, .priolist button.chip:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-1px); }
 .priolist li.dragging { opacity: 0.35; }
 .priolist li.over button.chip { box-shadow: -4px 0 0 0 var(--accent); }
+/* ordre du tourniquet : flèches de passage, puis retour au premier */
+.priolist.cycle li + li::before { content: "→"; }
+.priolist.cycle::after { content: "↻"; color: var(--muted); font-size: 1.05rem; margin-left: 4px; }
 
 /* tableau des agents */
 .tablewrap { overflow-x: auto; }

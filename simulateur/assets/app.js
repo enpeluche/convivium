@@ -36,6 +36,8 @@ const PRESETS = {
   deuxf: { agents: [[0, 2, 3], [0, 3, 5]] },
   // deux agents déphasés (2,0) ↔ (1,1) ; un apport ponctuel à A en t = 6 casse ce régime
   phase: { agents: [[2, 1, 2], [0, 1, 2]], chi: "prio", prio: [1, 0], boosts: [{ agent: 0, t: 6, q: 1 }] },
+  // tourniquet simple en abondance : la part 1/3 ne couvre pas le besoin x_A = 1/2
+  rr3:   { agents: [[0, 1, 2], [0, 1, 5], [0, 1, 10]], policy: "rr" },
 };
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const MAX_T = 200000;
@@ -49,7 +51,7 @@ const avar = i => `var(--a${i % 8})`;                // pour le HTML
 /* ---------- État ---------- */
 const state = {
   lang: "fr", tab: "sim", preset: "eq5",
-  cfg: { agents: [], chi: "prio", prio: [], seed: 1, boosts: [] },
+  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [] },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
 };
@@ -106,6 +108,7 @@ function rebuild() {
   for (const c of Object.values(charts)) c.resetScale && c.resetScale();
   lastT = -1; dirty = true;
   renderRegMark();
+  renderRrWarn();
   save();
 }
 function getAsym() {
@@ -310,7 +313,8 @@ function renderTables() {
 function renderAsym() {
   const A = getAsym(), W = $("asymword"), tab = $("asymtab");
   if (A.status !== "ok") {
-    $("asymmsg").innerHTML = A.status === "famine" ? tr("asym_famine") : A.status === "random" ? tr("asym_random") : tr("asym_limit", { n: A.limit });
+    $("asymmsg").innerHTML = A.status === "famine" ? tr("asym_famine") : A.status === "random" ? tr("asym_random")
+      : A.status === "diverge" ? overMsg("asym_diverge", A.over) : tr("asym_limit", { n: A.limit });
     W.hidden = true; tab.innerHTML = ""; return;
   }
   $("asymmsg").innerHTML = tr("asym_ok", { tau: A.tau, tau0: A.tau0 });
@@ -384,9 +388,10 @@ function renderAgents() {
     inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
   });
   tb.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
-    const d = +b.dataset.del; state.cfg.agents.splice(d, 1); state.cfg.prio = state.cfg.prio.filter(i => i !== d).map(i => (i > d ? i - 1 : i));
+    const d = +b.dataset.del, drop = L => L.filter(i => i !== d).map(i => (i > d ? i - 1 : i));
+    state.cfg.agents.splice(d, 1); state.cfg.prio = drop(state.cfg.prio); state.cfg.order = drop(state.cfg.order);
     state.cfg.boosts = state.cfg.boosts.filter(x => x.agent !== d).map(x => ({ ...x, agent: x.agent > d ? x.agent - 1 : x.agent }));
-    hidden.clear(); renderChi(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
+    hidden.clear(); renderPolicy(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
   }));
   tb.querySelectorAll("tr").forEach(r => { r.onmouseenter = () => onHover("a" + r.dataset.agent); r.onmouseleave = () => onHover(null); });
   $("addagent").disabled = A.length >= Model.MAX_AGENTS;
@@ -450,8 +455,10 @@ function commitBoost(inp) {
 function loadPreset(key) {
   const P = PRESETS[key]; if (!P) return;
   state.preset = key;
-  state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), chi: P.chi || state.cfg.chi || "prio",
-    prio: P.prio ? P.prio.slice() : Array.from({ length: P.agents.length }, (_, i) => i), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })) };
+  const id = Array.from({ length: P.agents.length }, (_, i) => i);
+  state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })),
+    policy: P.policy || state.cfg.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
+    chi: P.chi || state.cfg.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })) };
   hidden.clear();
   step = null; tc = 0; renderAll(); rebuild(); renderLegends();
 }
@@ -462,24 +469,45 @@ function renderPresets() {
   $("preset").value = state.preset;
   $("presethint").textContent = state.preset !== "custom" ? P[state.preset][1] : "";
 }
-function renderChi() {
+function renderPolicy() {
+  const rr = state.cfg.policy === "rr";
+  $("pol").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.cfg.policy));
+  $("polbox-argmax").hidden = rr; $("argbox").hidden = rr;
+  $("polbox-rr").hidden = !rr; $("rrbox").hidden = !rr;
   $("chi").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.cfg.chi));
   $("priobox").hidden = state.cfg.chi !== "prio";
-  renderPrio();
+  renderOrder("prio"); renderOrder("order");
   $("chihint").textContent = tr("chi_hint_" + state.cfg.chi);
   $("reroll").hidden = state.cfg.chi !== "random";
+  renderRrWarn();
 }
-/* Ordre de priorité : glisser-déposer, ou ← → sur un agent sélectionné */
-function renderPrio(focusAgent) {
-  const L = $("priolist"), P = state.cfg.prio;
+/* « A », « A et B », « A, B et C » */
+function joinNames(L) {
+  const N = L.map(i => NAMES[i]), and = tr("and");
+  return N.length < 2 ? N.join("") : N.slice(0, -1).join(", ") + and + N[N.length - 1];
+}
+/* Tourniquet simple : message pour les agents dont le besoin dépasse la part 1/n (leur état diverge). */
+function overMsg(key, over) {
+  const n = state.cfg.agents.length, a = state.cfg.agents[over[0]];
+  return tr(key + (over.length > 1 ? "_many" : "_one"), { a: joinNames(over), n, x: fracStr(a.lam, a.sig) });
+}
+function renderRrWarn() {
+  const W = $("rrwarn"), over = state.cfg.policy === "rr" ? Model.rrOver(state.cfg.agents) : [];
+  W.hidden = !over.length;
+  W.innerHTML = over.length ? overMsg("rr_warn", over) : "";
+}
+/* Ordres (priorité de χ, ordre du tourniquet) : glisser-déposer, ou ← → sur un agent sélectionné */
+const ORDER_LISTS = { prio: ["priolist", "prio_move"], order: ["rrlist", "rr_move"] };
+function renderOrder(key, focusAgent) {
+  const [lid, mv] = ORDER_LISTS[key], L = $(lid), P = state.cfg[key];
   L.innerHTML = P.map((i, r) => `<li draggable="true" data-agent="${i}"><button type="button" class="chip" style="background:${avar(i)}" ` +
-    `title="${tr("prio_move", { a: NAMES[i], r: r + 1 })}" aria-label="${tr("prio_move", { a: NAMES[i], r: r + 1 })}">${NAMES[i]}</button></li>`).join("");
+    `title="${tr(mv, { a: NAMES[i], r: r + 1 })}" aria-label="${tr(mv, { a: NAMES[i], r: r + 1 })}">${NAMES[i]}</button></li>`).join("");
   L.querySelectorAll("li").forEach(li => { li.onmouseenter = () => onHover("a" + li.dataset.agent); li.onmouseleave = () => onHover(null); });
   if (focusAgent !== undefined) { const b = L.querySelector(`li[data-agent="${focusAgent}"] button`); if (b) b.focus(); }
 }
-function setPrio(p, focusAgent) { state.cfg.prio = p; renderPrio(focusAgent); rebuild(); }
-function wirePrio() {
-  const L = $("priolist"); let drag = null;
+function setOrder(key, p, focusAgent) { state.cfg[key] = p; renderOrder(key, focusAgent); rebuild(); }
+function wireOrder(key, resetId, revId) {
+  const L = $(ORDER_LISTS[key][0]); let drag = null;
   L.addEventListener("dragstart", e => { const li = e.target.closest("li"); if (!li) return; drag = +li.dataset.agent; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(drag)); });
   L.addEventListener("dragend", () => { drag = null; L.querySelectorAll("li").forEach(li => li.classList.remove("dragging", "over")); });
   L.addEventListener("dragover", e => {
@@ -489,18 +517,18 @@ function wirePrio() {
   L.addEventListener("drop", e => {
     const li = e.target.closest("li"); if (drag === null || !li) return; e.preventDefault();
     const to = +li.dataset.agent; if (to === drag) return;
-    const p = state.cfg.prio.filter(i => i !== drag); p.splice(p.indexOf(to), 0, drag);   // se place avant l'agent visé
-    setPrio(p);
+    const p = state.cfg[key].filter(i => i !== drag); p.splice(p.indexOf(to), 0, drag);   // se place avant l'agent visé
+    setOrder(key, p);
   });
   L.addEventListener("keydown", e => {
     const li = e.target.closest("li"); if (!li || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault(); e.stopPropagation();
-    const a = +li.dataset.agent, p = state.cfg.prio.slice(), r = p.indexOf(a), q = r + (e.key === "ArrowLeft" ? -1 : 1);
+    const a = +li.dataset.agent, p = state.cfg[key].slice(), r = p.indexOf(a), q = r + (e.key === "ArrowLeft" ? -1 : 1);
     if (q < 0 || q >= p.length) return;
-    [p[r], p[q]] = [p[q], p[r]]; setPrio(p, a);
+    [p[r], p[q]] = [p[q], p[r]]; setOrder(key, p, a);
   });
-  $("prioreset").addEventListener("click", () => setPrio(state.cfg.agents.map((_, i) => i)));
-  $("priorev").addEventListener("click", () => setPrio(state.cfg.prio.slice().reverse()));
+  $(resetId).addEventListener("click", () => setOrder(key, state.cfg.agents.map((_, i) => i)));
+  $(revId).addEventListener("click", () => setOrder(key, state.cfg[key].slice().reverse()));
 }
 function renderKnobs() {
   $("speed").value = state.speedIdx; $("speedval").textContent = nf1.format(SPEEDS[state.speedIdx]);
@@ -532,7 +560,7 @@ function applyLang() {
   $("playtxt").textContent = tr(playing ? "pause" : "play");
 }
 function renderAll() {
-  applyLang(); renderPresets(); renderChi(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderAbout();
+  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderAbout();
 }
 function setTab(t) {
   state.tab = t;
@@ -555,11 +583,12 @@ function validCfg(c) {
   if (!agents.every(a => Number.isInteger(a.u0) && a.u0 >= 0 && Number.isInteger(a.lam) && a.lam >= 1 && Number.isInteger(a.sig) && a.sig > a.lam)) return null;
   const n = agents.length, id = Array.from({ length: n }, (_, i) => i);
   // anciennes valeurs : "min" = ordre A, B, C… ; "max" = ordre inverse
+  const policy = Model.POLICIES.includes(c.policy) ? c.policy : "argmax", order = Model.normPrio(c.order, n);
   const chi = Model.CHIS.includes(c.chi) ? c.chi : "prio";
   const prio = c.chi === "max" ? id.slice().reverse() : Model.normPrio(c.prio, n);
   const boosts = (Array.isArray(c.boosts) ? c.boosts : []).map(b => ({ agent: Number(b.agent), t: Number(b.t), q: Number(b.q) }))
     .filter(b => Number.isInteger(b.agent) && b.agent >= 0 && b.agent < n && Number.isInteger(b.t) && b.t >= 0 && b.t <= MAX_T && Number.isInteger(b.q) && b.q >= 1);
-  return { agents, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts };
+  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts };
 }
 function restore(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -601,6 +630,11 @@ function download(name, blob) {
 const csvNum = v => (v === null || v === undefined || !isFinite(v) ? "" : String(Math.round(v * 1e9) / 1e9));
 const csv = rows => rows.map(r => r.join(",")).join("\n") + "\n";
 function stamp() { return `${sim.n}ag_${state.cfg.agents.map(a => `${a.lam}-${a.sig}`).join("_")}`; }
+/* Politique, pour l'en-tête des CSV */
+function policyMeta() {
+  const c = state.cfg, word = L => L.map(i => NAMES[i]).join("");
+  return c.policy === "rr" ? `policy=rr ; order=${word(c.order)}` : `policy=argmax ; chi=${c.chi} ; priority=${word(c.prio)}`;
+}
 
 function exportTraj() {
   const T = Math.floor(tc), n = sim.n, L = [...NAMES.slice(0, n)];
@@ -609,7 +643,7 @@ function exportTraj() {
     rows.push([t, t < T ? NAMES[sim.served(t)] : "", t < T ? sim.ties(t) : "", ...sim.row(t), ...sim.Nrow(t),
       ...L.map((_, i) => (t ? csvNum(sim.Nc(t, i) / t) : "")), t < T ? sim.waste(t) : "", csvNum(sim.gamma(t))]);
   }
-  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; chi=${state.cfg.chi} ; priority=${state.cfg.prio.map(i => NAMES[i]).join("")} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"}\n`;
+  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; ${policyMeta()} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"}\n`;
   download(`trajectoire_${stamp()}_t${T}.csv`, new Blob([meta + csv(rows)], { type: "text/csv" }));
 }
 function exportAgents() {
@@ -624,7 +658,7 @@ function exportAgents() {
     if (ok) { const a = A.agents[i]; r.push(a.hi, a.lo, csvNum(a.mean), csvNum(a.y), csvNum(a.gamma), A.tau, A.tau0); }
     rows.push(r);
   }
-  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${info.Xf.p}/${info.Xf.q} ; chi=${state.cfg.chi} ; priority=${state.cfg.prio.map(i => NAMES[i]).join("")}\n` + csv(rows)], { type: "text/csv" }));
+  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${info.Xf.p}/${info.Xf.q} ; ${policyMeta()}\n` + csv(rows)], { type: "text/csv" }));
 }
 /** Image d'un tracé : titre et légende au-dessus, fond opaque, sans le survol. */
 function exportPng(which) {
@@ -697,12 +731,15 @@ function wire() {
   $("whole").addEventListener("change", e => { state.whole = e.target.checked; dirty = true; lastT = -1; save(); });
 
   $("preset").addEventListener("change", e => { if (e.target.value !== "custom") loadPreset(e.target.value); });
-  $("chi").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.cfg.chi = b.dataset.v; renderChi(); rebuild(); });
-  wirePrio();
+  $("pol").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.cfg.policy = b.dataset.v; renderPolicy(); rebuild(); });
+  $("chi").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.cfg.chi = b.dataset.v; renderPolicy(); rebuild(); });
+  wireOrder("prio", "prioreset", "priorev");
+  wireOrder("order", "rrreset", "rrrev");
   $("reroll").addEventListener("click", () => { state.cfg.seed++; rebuild(); });
   $("addagent").addEventListener("click", () => {
     if (state.cfg.agents.length >= Model.MAX_AGENTS) return;
-    state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(state.cfg.agents.length - 1); renderChi(); custom(); renderAgents(); rebuild(); renderLegends();
+    const k = state.cfg.agents.length;
+    state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(k); state.cfg.order.push(k); renderPolicy(); custom(); renderAgents(); rebuild(); renderLegends();
     $(`ag-${state.cfg.agents.length - 1}-lam`).focus();
   });
   $("addboost").addEventListener("click", () => {
@@ -773,7 +810,7 @@ function wire() {
   if (!ok) { try { ok = restore(JSON.parse(localStorage.getItem(STORE))); } catch (e) { ok = false; } tc = 0; }
   const qlang = new URLSearchParams(location.search).get("lang");   // ?lang=fr|en l'emporte (lien depuis l'accueil)
   if (qlang === "fr" || qlang === "en") state.lang = qlang;
-  if (!ok) { const P = PRESETS.eq5; state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), chi: "prio", prio: P.agents.map((_, i) => i), seed: 1, boosts: [] }; }
+  if (!ok) { const P = PRESETS.eq5, id = P.agents.map((_, i) => i); state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id.slice(), chi: "prio", prio: id, seed: 1, boosts: [] }; }
 
   wire();
   renderAll();

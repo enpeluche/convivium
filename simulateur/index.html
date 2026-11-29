@@ -86,23 +86,44 @@
 
         <div class="group">
           <span class="label" data-i18n="policy">Politique</span>
-          <div class="policy">
+          <div class="seg" id="pol" role="group">
+            <button type="button" data-v="argmax" data-i18n="pol_argmax"></button>
+            <button type="button" data-v="rr" data-i18n="pol_rr"></button>
+          </div>
+          <div class="policy" id="polbox-argmax">
             <b data-i18n="policy_name"></b>
             <span class="tex" data-tex="s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)"></span>
           </div>
-          <span class="sublabel" data-i18n="chi"></span>
-          <div class="seg" id="chi" role="group">
-            <button type="button" data-v="prio" data-i18n="chi_prio"></button>
-            <button type="button" data-v="rot" data-i18n="chi_rot"></button>
-            <button type="button" data-v="random" data-i18n="chi_random"></button>
+          <div class="policy" id="polbox-rr" hidden>
+            <b data-i18n="policy_name_rr"></b>
+            <span class="tex" data-tex="s(t) = o_{\,t \bmod n}"></span>
           </div>
-          <div class="prio" id="priobox">
-            <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
-              <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
-            <ol class="priolist" id="priolist"></ol>
+
+          <div class="group" id="argbox">
+            <span class="sublabel" data-i18n="chi"></span>
+            <div class="seg" id="chi" role="group">
+              <button type="button" data-v="prio" data-i18n="chi_prio"></button>
+              <button type="button" data-v="rot" data-i18n="chi_rot"></button>
+              <button type="button" data-v="random" data-i18n="chi_random"></button>
+            </div>
+            <div class="prio" id="priobox">
+              <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
+                <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
+              <ol class="priolist" id="priolist"></ol>
+            </div>
+            <p class="hint" id="chihint"></p>
+            <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
           </div>
-          <p class="hint" id="chihint"></p>
-          <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
+
+          <div class="group" id="rrbox" hidden>
+            <div class="prio">
+              <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
+                <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
+              <ol class="priolist cycle" id="rrlist"></ol>
+            </div>
+            <p class="hint" data-i18n="rr_hint"></p>
+            <p class="msg" id="rrwarn" role="status" hidden></p>
+          </div>
         </div>
 
         <div class="group">

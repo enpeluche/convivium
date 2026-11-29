@@ -103,6 +103,21 @@ s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
     tirage uniforme parmi les ex æquo (graine fixée : la trajectoire est reproductible).</div>
 </div>
 
+<h3>Politique de comparaison : le tourniquet simple</h3>
+<div class="box def"><span class="tag">Définition — tourniquet simple</span>
+On impose un ordre de passage \(o = (o_0, \dots, o_{n-1})\), une permutation de \(\A\), et on sert
+\[
+s(t) = o_{\,t \bmod n} .
+\]
+La suite des agents servis se répète indéfiniment, par exemple \(A\,B\,C\,A\,B\,C\,A\,B\,C \dots\) : la politique ne regarde ni les états ni les besoins.</div>
+<div class="box rem"><span class="tag">Proposition</span>
+Chaque agent est servi une fois tous les \(n\) instants, donc \(y_i(t) \to 1/n\) quel que soit son besoin.
+<ul>
+  <li>Si \(x_i > 1/n\), l'état \(u_i\) gagne au moins \(n\lambda_i - \sigma_i > 0\) à chaque tour : il <b>diverge</b>, même en abondance.</li>
+  <li>Si \(x_i \leq 1/n\), \(u_i\) devient périodique, de période \(n\). Si de plus \(x_i < 1/n\), il finit par valoir \(0, \lambda_i, \dots, (n-1)\lambda_i\) sur chaque tour et gaspille \(\gamma_i = 1/n - x_i\) par instant.</li>
+</ul>
+En famine, au moins un besoin dépasse \(1/n\) ; à l'équilibre, aucun ne diverge seulement si \(x_i = 1/n\) pour tout \(i\).</div>
+
 <h3>Services reçus</h3>
 <div class="box def"><span class="tag">Définition — nombre de services, part reçue</span>
 \[
@@ -154,7 +169,7 @@ Si \(u_i\) est ultimement périodique, de période \(\tau_i\) et de prépériode
 \[
 \bar u_i = \frac{1}{\tau_i} \sum_{t=\tau_{0,i}}^{\tau_{0,i} + \tau_i - 1} u_i(t).
 \]
-Avec un départage déterministe, l'état suivant ne dépend que de l'état courant (et, pour le tourniquet, de sa position) : dès qu'un état se répète, la trajectoire est ultimement périodique. L'onglet <b>Analyse</b> détecte \(\tau\) et \(\tau_0\) et affiche \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
+Avec une politique déterministe, l'état suivant ne dépend que de l'état courant (et de la position du tourniquet \(\chi\), ou de \(t \bmod n\) pour le tourniquet simple) : dès qu'un état se répète, la trajectoire est ultimement périodique. L'onglet <b>Analyse</b> détecte \(\tau\) et \(\tau_0\) et affiche \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
 
 <h3>Grandeurs sur les agents</h3>
 \[
@@ -232,6 +247,21 @@ s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
     uniform draw among tied agents (fixed seed: the trajectory is reproducible).</div>
 </div>
 
+<h3>Baseline policy: simple round robin</h3>
+<div class="box def"><span class="tag">Definition — simple round robin</span>
+A service order \(o = (o_0, \dots, o_{n-1})\), a permutation of \(\A\), is imposed, and we serve
+\[
+s(t) = o_{\,t \bmod n} .
+\]
+The sequence of served agents repeats forever, for instance \(A\,B\,C\,A\,B\,C\,A\,B\,C \dots\): the policy looks neither at the states nor at the needs.</div>
+<div class="box rem"><span class="tag">Proposition</span>
+Each agent is served once every \(n\) steps, hence \(y_i(t) \to 1/n\) whatever its need.
+<ul>
+  <li>If \(x_i > 1/n\), the state \(u_i\) gains at least \(n\lambda_i - \sigma_i > 0\) at each round: it <b>diverges</b>, even in abundance.</li>
+  <li>If \(x_i \leq 1/n\), \(u_i\) becomes periodic, with period \(n\). If moreover \(x_i < 1/n\), it ends up taking the values \(0, \lambda_i, \dots, (n-1)\lambda_i\) over each round and wastes \(\gamma_i = 1/n - x_i\) per step.</li>
+</ul>
+Under scarcity, at least one need exceeds \(1/n\); at balance, no state diverges only if \(x_i = 1/n\) for every \(i\).</div>
+
 <h3>Services received</h3>
 <div class="box def"><span class="tag">Definition — number of services, received share</span>
 \[
@@ -283,7 +313,7 @@ If \(u_i\) is ultimately periodic, with period \(\tau_i\) and pre-period \(\tau_
 \[
 \bar u_i = \frac{1}{\tau_i} \sum_{t=\tau_{0,i}}^{\tau_{0,i} + \tau_i - 1} u_i(t).
 \]
-With deterministic tie-breaking, the next state depends only on the current one (and, for the round robin, on its position): as soon as a state repeats, the trajectory is ultimately periodic. The <b>Analysis</b> tab detects \(\tau\) and \(\tau_0\) and shows \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
+With a deterministic policy, the next state depends only on the current one (and on the position of the round robin \(\chi\), or on \(t \bmod n\) for the simple round robin): as soon as a state repeats, the trajectory is ultimately periodic. The <b>Analysis</b> tab detects \(\tau\) and \(\tau_0\) and shows \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
 
 <h3>Quantities over agents</h3>
 \[

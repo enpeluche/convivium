@@ -41,7 +41,9 @@ const I18N = {
     tip_boost: "apport :",
 
     policy: "Politique",
+    pol_argmax: "Plus grand u/λ", pol_rr: "Tourniquet simple",
     policy_name: "Servir le plus grand état normalisé",
+    policy_name_rr: "Servir à tour de rôle, dans un ordre fixe",
     chi: "Départage des ex æquo (χ)",
     chi_prio: "Priorité", chi_rot: "Tourniquet", chi_random: "Au hasard",
     chi_hint_prio: "Parmi les ex æquo, on sert le mieux classé dans l'ordre de priorité. Faites glisser les agents pour le changer (ou ← → au clavier sur un agent).",
@@ -50,6 +52,11 @@ const I18N = {
     prio_label: "Ordre de priorité", prio_reset: "A, B, C…", prio_reverse: "Inverser",
     prio_move: "{a}, rang {r} : ← → pour déplacer",
     reroll: "Refaire le tirage",
+    rr_label: "Ordre de passage <span class=\"m\">o</span>", rr_move: "{a}, servi en position {r} : ← → pour déplacer",
+    rr_hint: "On sert les agents à tour de rôle dans cet ordre, sans regarder leurs états, et la suite se répète indéfiniment : avec A, B, C, on sert A, B, C, A, B, C… Chacun reçoit la part 1/n, quel que soit son besoin. Faites glisser les agents pour changer l'ordre (ou ← → au clavier sur un agent).",
+    rr_warn_one: "Ici x<sub>{a}</sub> = {x} > 1/{n} : {a} ne reçoit pas assez, son état diverge.",
+    rr_warn_many: "Ici x > 1/{n} pour {a} : ils ne reçoivent pas assez, leurs états divergent.",
+    and: " et ",
 
     display: "Affichage",
     opt_norm: "Tracer l'état normalisé u/λ",
@@ -94,6 +101,8 @@ const I18N = {
     asym_famine: "Famine (X > 1) : les états divergent, il n'y a pas de régime périodique.",
     asym_random: "Avec un départage au hasard, la trajectoire n'est pas déterministe : pas de période à chercher.",
     asym_limit: "Aucune répétition d'état dans les {n} premiers instants.",
+    asym_diverge_one: "Tourniquet simple : chaque agent reçoit la part 1/{n}, moins que le besoin x<sub>{a}</sub> = {x}. L'état de {a} diverge : il n'y a pas de régime périodique.",
+    asym_diverge_many: "Tourniquet simple : chaque agent reçoit la part 1/{n}, moins que les besoins de {a}. Leurs états divergent : il n'y a pas de régime périodique.",
     asym_cols: ["Agent", "pic û", "creux ǔ", "moyenne ū", "part y", "retard x − y", "gaspillage γ / instant"],
 
     now_title: "Agents à l'instant t = {t}",
@@ -124,6 +133,7 @@ const I18N = {
       deux: ["Deux agents en abondance", "λ = (1, 2), σ = (3, 4) : X = 5/6."],
       deuxf: ["Deux agents en famine", "λ = (2, 3), σ = (3, 5) : X = 19/15."],
       phase: ["Deux agents déphasés, puis un apport", "λ = (1, 1), σ = (2, 2), départ (2, 0), B prioritaire : A vaut 2, 1, 2, 1… et B 0, 1, 0, 1…, avec une égalité un pas sur deux. Un apport de 1 à A en t = 6 casse ce régime : A vaut ensuite 0, 1, 0… et B 1, 0, 1…"],
+      rr3: ["Tourniquet simple en abondance", "λ = 1, σ = (2, 5, 10) : X = 4/5, la ressource suffit. Pourtant le tourniquet A, B, C donne la part 1/3 à chacun, moins que le besoin de A (x = 1/2) : l'état de A diverge, tandis que B et C gaspillent. Passez à « Plus grand u/λ » pour comparer."],
     },
   },
 
@@ -163,7 +173,9 @@ const I18N = {
     tip_boost: "boost:",
 
     policy: "Policy",
+    pol_argmax: "Largest u/λ", pol_rr: "Simple round robin",
     policy_name: "Serve the largest normalized state",
+    policy_name_rr: "Serve in turn, in a fixed order",
     chi: "Tie-breaking (χ)",
     chi_prio: "Priority", chi_rot: "Round robin", chi_random: "Random",
     chi_hint_prio: "Among tied agents, serve the highest ranked in the priority order. Drag the agents to change it (or ← → on a focused agent).",
@@ -172,6 +184,11 @@ const I18N = {
     prio_label: "Priority order", prio_reset: "A, B, C…", prio_reverse: "Reverse",
     prio_move: "{a}, rank {r}: ← → to move",
     reroll: "Draw again",
+    rr_label: "Service order <span class=\"m\">o</span>", rr_move: "{a}, served in position {r}: ← → to move",
+    rr_hint: "Agents are served in turn in this order, regardless of their states, and the sequence repeats forever: with A, B, C, serve A, B, C, A, B, C… Each agent receives the share 1/n, whatever its need. Drag the agents to change the order (or ← → on a focused agent).",
+    rr_warn_one: "Here x<sub>{a}</sub> = {x} > 1/{n}: {a} does not get enough, its state diverges.",
+    rr_warn_many: "Here x > 1/{n} for {a}: they do not get enough, their states diverge.",
+    and: " and ",
 
     display: "Display",
     opt_norm: "Plot the normalized state u/λ",
@@ -216,6 +233,8 @@ const I18N = {
     asym_famine: "Scarcity (X > 1): states diverge, there is no periodic regime.",
     asym_random: "With random tie-breaking the trajectory is not deterministic: no period to look for.",
     asym_limit: "No repeated state within the first {n} steps.",
+    asym_diverge_one: "Simple round robin: every agent receives the share 1/{n}, less than the need x<sub>{a}</sub> = {x}. The state of {a} diverges: there is no periodic regime.",
+    asym_diverge_many: "Simple round robin: every agent receives the share 1/{n}, less than the needs of {a}. Their states diverge: there is no periodic regime.",
     asym_cols: ["Agent", "peak û", "trough ǔ", "mean ū", "share y", "lag x − y", "waste γ / step"],
 
     now_title: "Agents at time t = {t}",
@@ -246,6 +265,7 @@ const I18N = {
       deux: ["Two agents in abundance", "λ = (1, 2), σ = (3, 4): X = 5/6."],
       deuxf: ["Two agents under scarcity", "λ = (2, 3), σ = (3, 5): X = 19/15."],
       phase: ["Two agents out of phase, then a boost", "λ = (1, 1), σ = (2, 2), start (2, 0), B has priority: A goes 2, 1, 2, 1… and B 0, 1, 0, 1…, with a tie every other step. A boost of 1 to A at t = 6 breaks this regime: A then goes 0, 1, 0… and B 1, 0, 1…"],
+      rr3: ["Simple round robin in abundance", "λ = 1, σ = (2, 5, 10): X = 4/5, the resource is sufficient. Yet the round robin A, B, C gives each agent the share 1/3, less than the need of A (x = 1/2): A's state diverges, while B and C waste. Switch to “Largest u/λ” to compare."],
     },
   },
 };

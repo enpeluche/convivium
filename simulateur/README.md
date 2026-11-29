@@ -1,6 +1,6 @@
 # Simulateur de frustration
 
-Simulateur interactif qui accompagne la thèse : n agents partagent une ressource, et on sert à chaque instant l'agent dont l'état normalisé u/λ est le plus grand. Le modèle complet est décrit dans l'onglet « Modèle » de la page.
+Simulateur interactif qui accompagne la thèse : n agents partagent une ressource, et on sert à chaque instant l'agent dont l'état normalisé u/λ est le plus grand. Pour comparer, un tourniquet simple sert les agents à tour de rôle dans un ordre imposé (A, B, C, A, B, C…). Le modèle complet est décrit dans l'onglet « Modèle » de la page.
 
 ## Lancer
 
@@ -10,7 +10,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 
 | Fichier | Rôle |
 |---|---|
-| `assets/model.js` | Dynamique, politique argmax u/λ avec la fonction de choix χ, charge X, parts de référence, détection de période |
+| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple), charge X, parts de référence, détection de période |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
 | `assets/app.js` | Interface : éditeur d'agents, lecture, tableaux, exports, sauvegarde. **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
@@ -21,7 +21,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 ## Ajouter un scénario
 
 1. Ajouter une entrée dans `PRESETS` (`app.js`) : `[u(0), λ, σ]` par agent, avec σ > λ.
-   Champs facultatifs : `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) et `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois).
+   Champs facultatifs : `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) et `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois).
 2. Ajouter son nom et sa description dans `presets`, en français et en anglais (`i18n.js`).
 
 ## Raccourcis
