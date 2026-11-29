@@ -45,16 +45,13 @@ const PRESETS = {
 const GAME = {
   names: ["Alice", "Bob", "Charlie"],
   keys: "abc",
+  avatars: ["assets/avatars/alice.png", "assets/avatars/bob.png", "assets/avatars/charlie.png"],   // images carrées, affichées en rond
   presets: { normal: { lam: [2, 3, 1], sig: [10, 6, 4] }, hot: { lam: [2, 3, 1], sig: [8, 5, 3] } },
   maxWord: 2000,
 };
-/* Avatars : silhouette dans la couleur de l'agent, la coiffure les distingue */
-const AVATARS = [
-  { back: "M13.5 22C13.5 12.5 18 9 24 9s10.5 3.5 10.5 13l1 12c-3.5-1.5-19.5-1.5-23 0z",          // Alice : cheveux longs
-    front: "M15.6 19.5c.4-5.6 3.8-8.3 8.4-8.3s8 2.7 8.4 8.3c-3.2-3-13.6-3-16.8 0z" },
-  { front: "M15.3 18.5c0-5.5 3.7-8 8.7-8s8.7 2.5 8.7 8c-2.7-2.5-5.7-3-8.7-3s-6 .5-8.7 3z" },     // Bob : cheveux courts
-  { front: "M15 18c0-6 4-9 9-9s9 3 9 9zM14 16.5h20v4H14zM24 4.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z" },  // Charlie : bonnet à pompon
-];
+/* Couleurs du jeu (style.css) : --gK fond, --gK-ink courbes et chiffres, --gK-on texte posé sur le fond */
+const gvar = i => `--c:var(--g${i});--ci:var(--g${i}-ink);--co:var(--g${i}-on)`;
+const gfill = i => Charts.css(`--g${i}`), gink = i => Charts.css(`--g${i}-ink`), gon = i => Charts.css(`--g${i}-on`);
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const MAX_T = 200000;
 const STORE = "convivium-simulateur-v1";
@@ -565,21 +562,19 @@ function gameTick(ts) {
   if (p >= 1) { gtc = gstep.to; gstep = null; gdraw = gsim; }
   dirty = true;
 }
-const avatarSvg = i => { const A = AVATARS[i];
-  return `<svg class="avsvg" viewBox="0 0 48 48">` + (A.back ? `<path class="hair" d="${A.back}"/>` : "") +
-    `<path class="skin" d="M7 48c0-10 7.5-16 17-16s17 6 17 16z"/><circle class="skin" cx="24" cy="20" r="8.5"/><path class="hair" d="${A.front}"/></svg>`; };
-const avatar = i => `<span class="avatar" aria-hidden="true">${avatarSvg(i)}</span>`;
+const avatarImg = i => `<img src="${GAME.avatars[i]}" alt="" draggable="false">`;
+const avatar = i => `<span class="avatar" aria-hidden="true">${avatarImg(i)}</span>`;
 /* Les trois gros boutons, et les trois avatars posés sur le tracé ; les chiffres sont mis à jour sur place par renderGame */
 function renderPlayers() {
   $("players").innerHTML = GAME.names.map((nm, i) => {
     const K = GAME.keys[i].toUpperCase(), t = tr("g_serve_title", { a: nm, k: K });
-    return `<button type="button" class="player" data-agent="${i}" style="--c:${avar(i)}" aria-keyshortcuts="${K}" title="${t}">` +
+    return `<button type="button" class="player" data-agent="${i}" style="${gvar(i)}" aria-keyshortcuts="${K}" title="${t}">` +
       `<span class="phead">${avatar(i)}<span class="pname">${nm}</span><kbd>${K}</kbd></span>` +
       `<span class="pbody"><span class="plab">${tr("g_delay")}</span><span class="pret"><b id="g-ret-${i}">0</b><small>h</small></span>` +
       `<span class="psub" id="g-q-${i}"></span><span class="psub" id="g-par-${i}"></span></span></button>`;
   }).join("");
   $("players").querySelectorAll(".player").forEach(b => b.addEventListener("click", () => gameServe(+b.dataset.agent)));
-  $("gmarks").innerHTML = GAME.names.map((nm, i) => `<span class="gmark" id="gmark-${i}" style="--c:${avar(i)}" title="${nm}">${avatarSvg(i)}</span>`).join("");
+  $("gmarks").innerHTML = GAME.names.map((nm, i) => `<span class="gmark" id="gmark-${i}" style="${gvar(i)}">${avatarImg(i)}</span>`).join("");
   renderGame();
 }
 /* Mot en cases colorées, sur une ligne : les n derniers pas (« … » devant s'il en manque) ; la dernière case « éclot »
@@ -587,7 +582,7 @@ function renderPlayers() {
 function wordHtml(W, n, pop) {
   const cut = W.length > n, V = cut ? W.slice(-(n - 1)) : W;
   return (cut ? `<span class="muted">…</span>` : "") +
-    V.map((k, j) => `<b style="--c:${avar(k)}"${pop && j === V.length - 1 ? ` class="pop"` : ""}>${NAMES[k]}</b>`).join("");
+    V.map((k, j) => `<b style="${gvar(k)}"${pop && j === V.length - 1 ? ` class="pop"` : ""}>${NAMES[k]}</b>`).join("");
 }
 function renderWords(pop) {
   const G = state.game, W = G.word, T = W.length, A = $("gword"), R = $("gruleword");
@@ -624,12 +619,12 @@ function renderGame() {
 function drawPlay() {
   if (!gdraw) return false;
   const S = [], val = (M, i) => t => (M.has(t) ? M.U(t, i) / M.lam[i] : null);
-  for (let i = 0; i < 3; i++) S.push({ id: "a" + i, color: acol(i), label: GAME.names[i], width: 3.5, value: val(gdraw, i) });
+  for (let i = 0; i < 3; i++) S.push({ id: "a" + i, color: gink(i), label: GAME.names[i], width: 3.5, value: val(gdraw, i) });
   if (state.game.rule) for (let i = 0; i < 3; i++)
-    S.push({ id: "r" + i, color: acol(i), label: tr("g_rule_series", { a: GAME.names[i] }), width: 2.4, dash: [8, 7], value: val(grule, i) });
+    S.push({ id: "r" + i, color: gink(i), label: tr("g_rule_series", { a: GAME.names[i] }), width: 2.4, dash: [8, 7], value: val(grule, i) });
   // les avatars font office d'étiquettes : pas de noms en bout de courbe, mais de la place à droite pour eux
   const moving = charts.play.draw({ series: S, x0: 0, x1: Math.max(12, gtc + 1), tEnd: gtc, endLabels: false, integerY: true, yLabel: tr("g_ylabel"),
-    ribbon: { served: t => gdraw.served(t), color: acol, name: k => NAMES[k], servedLabel: tr("tip_served") } });
+    ribbon: { served: t => gdraw.served(t), color: gfill, textColor: gon, name: k => NAMES[k], servedLabel: tr("tip_served") } });
   return placeMarks(S) || moving;
 }
 /* Avatars en tête de courbe, à l'instant affiché ; ceux qui se chevauchent se rangent côte à côte (A, B, C),

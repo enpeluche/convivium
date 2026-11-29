@@ -40,7 +40,7 @@ const Charts = (() => {
      spec = {
        series: [{ id, color, label, width, dash, value: t => nombre | null, hidden }],
        x0, x1, tEnd,               // fenêtre en abscisse, instant courant (réel)
-       ribbon: { served: t => k, color: k => couleur, name: k => lettre,
+       ribbon: { served: t => k, color: k => couleur, textColor: k => couleur de la lettre (blanc par défaut), name: k => lettre,
                  boostTimes: [t…], boost: t => [{ i, q }] | null,             // apports ponctuels : colonne jaune
                  powers: [{ a, b, up, label }], power: t => label | null } | null,  // puissance : fond vert (up) ou rouge
        refs: [{ y, color, label, dash }],
@@ -293,7 +293,7 @@ const Charts = (() => {
           const xa = X(d), xb = X(d + stride);
           g.globalAlpha = hk === null || hk === k ? 1 : 0.25;
           g.fillStyle = Rb.color(k); g.fillRect(xa + 0.5, top, Math.max(0.5, xb - xa - 1), h);
-          if (xb - xa >= fs + 1) { g.fillStyle = "#fff"; g.fillText(Rb.name(k), (xa + xb) / 2, top + h / 2 + 0.5); }
+          if (xb - xa >= fs + 1) { g.fillStyle = Rb.textColor ? Rb.textColor(k) : "#fff"; g.fillText(Rb.name(k), (xa + xb) / 2, top + h / 2 + 0.5); }
         }
         g.restore();
       }
