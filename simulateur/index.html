@@ -233,17 +233,51 @@
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
     <section class="view play" id="v-play" role="tabpanel" aria-labelledby="tab-play" hidden>
       <div class="gbar">
+        <div class="seg" id="gpolicy" role="group">
+          <button type="button" data-v="manuel" data-i18n="g_pol_manuel" data-i18n-title="g_pol_manuel_t">Manuel</button>
+          <button type="button" data-v="tourniquet" data-i18n="g_pol_tourniquet" data-i18n-title="g_pol_tourniquet_t">Tourniquet</button>
+          <button type="button" data-v="regle" data-i18n="g_pol_regle" data-i18n-title="g_pol_regle_t">Règle</button>
+        </div>
         <div class="seg" id="gpreset" role="group">
           <button type="button" data-v="normal" data-i18n="g_normal">GPU normal</button>
           <button type="button" data-v="hot" data-i18n="g_hot">GPU qui chauffe</button>
         </div>
         <span class="pill regime" id="gload"></span>
         <span class="spacer"></span>
-        <button class="btn" id="gundo" type="button" aria-keyshortcuts="Backspace" data-i18n-title="g_undo_title"><span aria-hidden="true">↶</span> <span data-i18n="g_undo">Annuler</span></button>
-        <button class="btn" id="greset" type="button" data-i18n="g_reset" data-i18n-title="g_reset_title">Remise à zéro</button>
-        <button class="btn" id="grule" type="button" aria-pressed="false" data-i18n="g_rule" data-i18n-title="g_rule_title">Et la règle ?</button>
+        <span class="gctl" id="gctl-manual">
+          <button class="btn" id="gundo" type="button" aria-keyshortcuts="Backspace" data-i18n-title="g_undo_title"><span aria-hidden="true">↶</span> <span data-i18n="g_undo">Annuler</span></button>
+          <button class="btn" id="greset" type="button" data-i18n="g_reset" data-i18n-title="g_reset_title">Remise à zéro</button>
+        </span>
+        <span class="gctl" id="gctl-auto" hidden>
+          <button class="btn" id="gfirst" type="button" aria-keyshortcuts="Home" data-i18n="g_first" data-i18n-title="g_first_title">t = 0</button>
+          <button class="btn" id="gprev" type="button" aria-keyshortcuts="ArrowLeft" data-i18n="g_prev" data-i18n-title="g_prev_title">−1 h</button>
+          <button class="btn primary" id="gplay" type="button" aria-keyshortcuts="Space" data-i18n-title="g_play_title"><svg viewBox="0 0 24 24" class="ico"><path id="gplayico"/></svg><span id="gplaytxt"></span></button>
+          <button class="btn" id="gnext" type="button" aria-keyshortcuts="ArrowRight" data-i18n="g_next" data-i18n-title="g_next_title">+1 h</button>
+        </span>
+        <button class="btn" id="grule" type="button" aria-pressed="false">Et la règle ?</button>
+        <button class="btn" id="gsetbtn" type="button" aria-expanded="false" aria-controls="gsettings" data-i18n-title="g_settings_title"><span aria-hidden="true">⚙</span><span class="vh" data-i18n="g_settings">Réglages</span></button>
+
+        <!-- réglages de la scène et lien à copier (panneau sous la barre) -->
+        <div class="gsettings card" id="gsettings" hidden>
+          <div class="gs-row"><span class="label" data-i18n="g_set_scen">Scénarios</span><span class="gs-scen" id="gscen"></span></div>
+          <div class="tablewrap"><table class="edit gs-tab">
+            <thead><tr><th></th><th data-i18n="g_col_name">nom</th><th>λ</th><th>σ</th><th>u(0)</th><th data-i18n="g_col_decl">λ déclaré</th><th></th></tr></thead>
+            <tbody id="gagents"></tbody>
+          </table></div>
+          <p class="msg" id="gsetmsg" role="status" hidden></p>
+          <div class="gs-row">
+            <button class="link" id="gaddagent" type="button" data-i18n="g_add_agent"></button>
+            <label class="gs-hours"><span data-i18n="g_hours">Heures</span> <input type="number" id="ghours" min="1" max="2000" step="1"></label>
+          </div>
+          <p class="hint" data-i18n="g_set_hint"></p>
+          <div class="gs-link">
+            <button class="btn primary" id="gcopy" type="button" data-i18n="g_copy">Copier le lien de ce scénario</button>
+            <input type="text" id="glink" readonly data-i18n-aria="g_link">
+          </div>
+        </div>
       </div>
-      <p class="gintro" data-i18n="g_intro"></p>
+      <p class="gwarn" id="gwarn" role="status" hidden><span aria-hidden="true">⚠</span><span id="gwarntxt"></span><button class="x" id="gwarnx" type="button" aria-label="×">×</button></p>
+      <p class="gintro" id="gintro"></p>
 
       <div class="players" id="players"></div>
 
@@ -258,7 +292,7 @@
           <div class="gchips rule" id="gruleword" hidden></div>
         </div>
         <div class="chartbox"><canvas id="c-play"></canvas><div class="gmarks" id="gmarks" aria-hidden="true"></div></div>
-        <p class="hint"><span id="glegend"></span> <span class="kbd-hint" data-i18n="g_hint"></span></p>
+        <p class="hint"><span id="glegend"></span> <span class="kbd-hint" id="ghint"></span></p>
       </section>
     </section>
 
