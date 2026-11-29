@@ -47,7 +47,8 @@ const Charts = (() => {
        endLabels: bool, integerY: bool, yLabel: texte
      }
      L'objet renvoyé garde la géométrie du dernier tracé pour le survol.
-     Options de taille (vue « à vous de jouer », lisible de loin) : fontSize (11), ribbonH (20), leftPad (46), endPad (30).
+     Options de taille (vue « à vous de jouer », lisible de loin) : fontSize (11), ribbonH (20), leftPad (46),
+     endPad (30, avec étiquettes en bout de courbe) et rightPad (14, sans).
      --------------------------------------------------------------------------- */
   class LineChart {
     constructor(canvas, opts = {}) {
@@ -120,7 +121,7 @@ const Charts = (() => {
       this.spec = spec;
       const [g, W, H] = setup(this.cv);
       const o = this.opts, fs = o.fontSize || 11, rib = spec.ribbon ? (o.ribbonH || 20) : 0;
-      const L = o.leftPad || 46, R = spec.endLabels ? (o.endPad || 30) : 14, T = 12, B = 15 + fs + rib, pw = W - L - R, ph = H - T - B;
+      const L = o.leftPad || 46, R = spec.endLabels ? (o.endPad || 30) : (o.rightPad || 14), T = 12, B = 15 + fs + rib, pw = W - L - R, ph = H - T - B;
       if (pw < 30 || ph < 30) return false;
       const { x0, x1, tEnd } = spec;
       const tA = Math.max(0, Math.floor(x0)), tB = Math.min(Math.ceil(tEnd), Math.ceil(x1));

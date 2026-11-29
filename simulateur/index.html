@@ -248,13 +248,16 @@
       <div class="players" id="players"></div>
 
       <section class="card gstage">
-        <div class="gwordrow">
+        <!-- mots : vos choix et, en dessous, ceux de la règle, alignés lettre à lettre -->
+        <div class="gwords" id="gwords">
           <span class="gclock">t = <b id="gt">0</b> h</span>
-          <div class="gword" id="gword"></div>
+          <span class="wl" id="gwl"></span>
+          <div class="gchips" id="gword"></div>
           <p class="gwaste" id="gwaste" role="status" aria-live="polite"></p>
+          <span class="wl rule" id="grl" hidden></span>
+          <div class="gchips rule" id="gruleword" hidden></div>
         </div>
-        <div class="gword rule" id="gruleword" hidden></div>
-        <div class="chartbox"><canvas id="c-play"></canvas></div>
+        <div class="chartbox"><canvas id="c-play"></canvas><div class="gmarks" id="gmarks" aria-hidden="true"></div></div>
         <p class="hint"><span id="glegend"></span> <span class="kbd-hint" data-i18n="g_hint"></span></p>
       </section>
     </section>
