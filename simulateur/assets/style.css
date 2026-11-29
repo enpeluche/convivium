@@ -178,13 +178,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .doc { overflow-y: auto; }
 .paper { max-width: 860px; margin: 0 auto; padding: 28px 36px; }
 
-/* λ déclarés (règle u/λ̂) : repliés, ouverts d'office s'il y a un mensonge */
-.declbox summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
-.declbox.lie summary { color: var(--warn); }
-.declbox[open] { display: grid; gap: 6px; }
-.declgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
-.declgrid label { display: flex; align-items: center; gap: 5px; }
-.declgrid input { padding: 3px 5px; font-size: 0.84rem; }
 /* nom d'un agent à côté de sa lettre (tableaux) */
 .res .nm { font-size: 0.82rem; }
 .knob.stop { grid-template-columns: auto 74px; }
