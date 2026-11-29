@@ -24,8 +24,13 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
    Champs facultatifs : `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
 2. Ajouter son nom et sa description dans `presets`, en français et en anglais (`i18n.js`).
 
+## À vous de jouer
+
+L'onglet « À vous de jouer » sert aux présentations : un GPU partagé par Alice, Bob et Charlie (u en images, λ et σ en images par heure, un pas = une heure). Chaque clic sur une personne, ou chaque touche A, B ou C, la sert pendant une heure ; le retard u/λ est tracé en heures et le mot construit s'affiche au-dessus. « Et la règle ? » superpose en pointillés ce qu'aurait donné « servir le plus grand u/λ » (ex æquo : A, puis B, puis C) depuis le même départ. Préréglages « GPU normal » (λ = 2, 3, 1 ; σ = 10, 6, 4) et « GPU qui chauffe » (σ = 8, 5, 3), dans `GAME` (`app.js`).
+
 ## Raccourcis
 
 - Espace : lecture et pause
 - ← et → : reculer ou avancer d'un instant
 - Début : revenir à t = 0
+- Dans « À vous de jouer » : A, B, C servent Alice, Bob, Charlie ; Retour arrière annule le dernier pas

@@ -47,6 +47,7 @@ const Charts = (() => {
        endLabels: bool, integerY: bool, yLabel: texte
      }
      L'objet renvoyé garde la géométrie du dernier tracé pour le survol.
+     Options de taille (vue « à vous de jouer », lisible de loin) : fontSize (11), ribbonH (20), leftPad (46), endPad (30).
      --------------------------------------------------------------------------- */
   class LineChart {
     constructor(canvas, opts = {}) {
@@ -118,8 +119,8 @@ const Charts = (() => {
     draw(spec) {
       this.spec = spec;
       const [g, W, H] = setup(this.cv);
-      const rib = spec.ribbon ? 20 : 0;
-      const L = 46, R = spec.endLabels ? 30 : 14, T = 12, B = 26 + rib, pw = W - L - R, ph = H - T - B;
+      const o = this.opts, fs = o.fontSize || 11, rib = spec.ribbon ? (o.ribbonH || 20) : 0;
+      const L = o.leftPad || 46, R = spec.endLabels ? (o.endPad || 30) : 14, T = 12, B = 15 + fs + rib, pw = W - L - R, ph = H - T - B;
       if (pw < 30 || ph < 30) return false;
       const { x0, x1, tEnd } = spec;
       const tA = Math.max(0, Math.floor(x0)), tB = Math.min(Math.ceil(tEnd), Math.ceil(x1));
@@ -168,7 +169,7 @@ const Charts = (() => {
       this.geom = { L, T, pw, ph, rib, X, Y, tx: px => x0 + (px - L) / pw * (x1 - x0) };
 
       // grille
-      g.font = `11px ${css("--font")}`; g.lineWidth = 1;
+      g.font = `${fs}px ${css("--font")}`; g.lineWidth = 1;
       let ys = niceStep(v.hi - v.lo, Math.max(3, Math.floor(ph / 48)));
       if (spec.integerY) ys = Math.max(1, Math.round(ys));
       const fmt = this.opts.fmt || (x => String(x));
@@ -179,10 +180,10 @@ const Charts = (() => {
         g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke();
         g.fillStyle = css("--muted"); g.fillText(fmt(Math.round(y / ys) * ys), L - 7, yy);
       }
-      const xs = Math.max(1, Math.round(niceStep(x1 - x0, Math.max(3, Math.floor(pw / 80)))));
+      const xs = Math.max(1, Math.round(niceStep(x1 - x0, Math.max(3, Math.floor(pw / Math.max(80, 6 * fs))))));
       g.textAlign = "center"; g.textBaseline = "top";
       for (let t = Math.ceil(x0 / xs) * xs; t <= x1 + 1e-9; t += xs) { g.fillStyle = css("--muted"); g.fillText(String(t), X(t), T + ph + rib + 8); }
-      if (spec.yLabel) { g.save(); g.translate(11, T + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = css("--muted"); g.fillText(spec.yLabel, 0, 0); g.restore(); }
+      if (spec.yLabel) { g.save(); g.translate(Math.round(fs * 0.9) + 1, T + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = css("--muted"); g.fillText(spec.yLabel, 0, 0); g.restore(); }
 
       g.save(); g.beginPath(); g.rect(L, T - 2, pw, ph + 4); g.clip();
       // lignes de référence
@@ -266,15 +267,15 @@ const Charts = (() => {
 
       // étiquettes en bout de courbe
       if (spec.endLabels) {
-        g.font = `600 11px ${css("--font")}`; g.textAlign = "left"; g.textBaseline = "middle";
+        g.font = `600 ${fs}px ${css("--font")}`; g.textAlign = "left"; g.textBaseline = "middle";
         const tags = [];
         for (const s of spec.series) if (s.label && !s.hidden && s.endLabel !== false) {
           const y0 = s.value(tLast), y1 = s.value(tLast + 1); if (y0 === null || !isFinite(y0)) continue;
           tags.push({ s, y: Y(y1 === null || fr === 0 ? y0 : y0 + (y1 - y0) * fr) });
         }
         tags.sort((p, q) => p.y - q.y);
-        for (let j = 1; j < tags.length; j++) tags[j].y = Math.max(tags[j].y, tags[j - 1].y + 12);
-        for (let j = tags.length - 1, lim = T + ph; j >= 0; j--) { tags[j].y = Math.min(tags[j].y, lim); lim = tags[j].y - 12; }
+        for (let j = 1; j < tags.length; j++) tags[j].y = Math.max(tags[j].y, tags[j - 1].y + fs + 1);
+        for (let j = tags.length - 1, lim = T + ph; j >= 0; j--) { tags[j].y = Math.min(tags[j].y, lim); lim = tags[j].y - fs - 1; }
         for (const { s, y } of tags) { g.globalAlpha = 1 - 0.6 * Math.max(0, -(this.emph.get(s.id) || 0)); g.fillStyle = s.color; g.fillText(s.label, Math.min(X(tEnd), L + pw) + 6, y); }
         g.globalAlpha = 1;
       }
@@ -283,7 +284,7 @@ const Charts = (() => {
       if (spec.ribbon) {
         const Rb = spec.ribbon, top = T + ph + 4, h = rib - 6;
         g.save(); g.beginPath(); g.rect(L, top, Math.max(0, Math.min(X(tEnd), L + pw) - L), h); g.clip();
-        g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 10px ${css("--font")}`;
+        g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${fs - 1}px ${css("--font")}`;
         const hk = this.hoverId && this.hoverId.startsWith("a") ? +this.hoverId.slice(1) : null;
         const stride = Math.max(1, Math.floor((x1 - x0) / pw));    // au plus une case par pixel
         for (let d = tA - (tA % stride); d < Math.min(tEnd, x1); d += stride) {
@@ -291,7 +292,7 @@ const Charts = (() => {
           const xa = X(d), xb = X(d + stride);
           g.globalAlpha = hk === null || hk === k ? 1 : 0.25;
           g.fillStyle = Rb.color(k); g.fillRect(xa + 0.5, top, Math.max(0.5, xb - xa - 1), h);
-          if (xb - xa >= 12) { g.fillStyle = "#fff"; g.fillText(Rb.name(k), (xa + xb) / 2, top + h / 2 + 0.5); }
+          if (xb - xa >= fs + 1) { g.fillStyle = "#fff"; g.fillText(Rb.name(k), (xa + xb) / 2, top + h / 2 + 0.5); }
         }
         g.restore();
       }

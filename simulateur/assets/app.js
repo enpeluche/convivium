@@ -41,6 +41,20 @@ const PRESETS = {
   // l'équilibre eq5, avec une puissance ×0,8 (X = 5/4) de t = 40 à 100
   pfam:  { agents: [[0, 1, 10], [0, 3, 20], [0, 1, 5], [0, 1, 4], [0, 3, 10]], powers: [{ f: 0.8, t0: 40, t1: 100 }] },
 };
+/* ---------- À vous de jouer : un GPU partagé par trois personnes ; u en images, λ et σ en images par heure ---------- */
+const GAME = {
+  names: ["Alice", "Bob", "Charlie"],
+  keys: "abc",
+  presets: { normal: { lam: [2, 3, 1], sig: [10, 6, 4] }, hot: { lam: [2, 3, 1], sig: [8, 5, 3] } },
+  maxWord: 2000,
+};
+/* Avatars : silhouette dans la couleur de l'agent, la coiffure les distingue */
+const AVATARS = [
+  { back: "M13.5 22C13.5 12.5 18 9 24 9s10.5 3.5 10.5 13l1 12c-3.5-1.5-19.5-1.5-23 0z",          // Alice : cheveux longs
+    front: "M15.6 19.5c.4-5.6 3.8-8.3 8.4-8.3s8 2.7 8.4 8.3c-3.2-3-13.6-3-16.8 0z" },
+  { front: "M15.3 18.5c0-5.5 3.7-8 8.7-8s8.7 2.5 8.7 8c-2.7-2.5-5.7-3-8.7-3s-6 .5-8.7 3z" },     // Bob : cheveux courts
+  { front: "M15 18c0-6 4-9 9-9s9 3 9 9zM14 16.5h20v4H14zM24 4.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z" },  // Charlie : bonnet à pompon
+];
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const MAX_T = 200000;
 const STORE = "convivium-simulateur-v1";
@@ -56,6 +70,7 @@ const state = {
   cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [] },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
+  game: { preset: "normal", word: [], rule: false },   // à vous de jouer : préréglage, agents servis, règle superposée
 };
 const hidden = new Set();          // agents masqués dans les tracés
 let sim, info, asym = null;
@@ -257,6 +272,7 @@ function render() {
   let anim = false;
   if (state.tab === "sim") anim = drawMain() || anim;
   if (state.tab === "ana") { anim = drawGlob() || anim; anim = drawPer() || anim; drawHist(); }
+  if (state.tab === "play") anim = drawPlay() || anim;
   if (anim) dirty = true;
   const T = Math.floor(tc);
   if (T !== lastT) { lastT = T; renderReadout(); tablesStale = true; }
@@ -510,6 +526,80 @@ function commitPower(inp) {
 }
 
 /* =============================================================================
+   À vous de jouer : un clic (ou A, B, C) sert une personne pendant une heure, un pas de plus.
+   Retard = u/λ, en heures. « Et la règle ? » superpose servir-le-plus-grand-u/λ depuis le même départ.
+   ============================================================================= */
+let gsim = null, grule = null;
+const gameAgents = () => { const P = GAME.presets[state.game.preset]; return P.lam.map((lam, i) => ({ u0: 0, lam, sig: P.sig[i] })); };
+function gameRebuild() {
+  const agents = gameAgents(), W = state.game.word, T = W.length;
+  gsim = new Model.Sim({ agents, word: W.slice() }); gsim.ensure(T);
+  grule = new Model.Sim({ agents, policy: "argmax", chi: "prio", prio: [0, 1, 2] }); grule.ensure(T);
+  renderGame(); dirty = true; save();
+}
+function gameServe(i) {
+  if (state.game.word.length >= GAME.maxWord) return;
+  state.game.word.push(i); gameRebuild();
+  const b = document.querySelector(`.player[data-agent="${i}"]`);
+  if (b) { b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }   // relance l'éclair du bouton
+}
+function gameUndo() { if (state.game.word.length) { state.game.word.pop(); gameRebuild(); } }
+function gameReset() { state.game.word = []; gameRebuild(); }
+function avatar(i) {
+  const A = AVATARS[i];
+  return `<span class="avatar" aria-hidden="true"><svg viewBox="0 0 48 48">` + (A.back ? `<path class="hair" d="${A.back}"/>` : "") +
+    `<path class="skin" d="M7 48c0-10 7.5-16 17-16s17 6 17 16z"/><circle class="skin" cx="24" cy="20" r="8.5"/><path class="hair" d="${A.front}"/></svg></span>`;
+}
+/* Les trois gros boutons ; leurs chiffres sont mis à jour sur place par renderGame */
+function renderPlayers() {
+  $("players").innerHTML = GAME.names.map((nm, i) => {
+    const K = GAME.keys[i].toUpperCase(), t = tr("g_serve_title", { a: nm, k: K });
+    return `<button type="button" class="player" data-agent="${i}" style="--c:${avar(i)}" aria-keyshortcuts="${K}" title="${t}">` +
+      `<span class="phead">${avatar(i)}<span class="pname">${nm}</span><kbd>${K}</kbd></span>` +
+      `<span class="pbody"><span class="plab">${tr("g_delay")}</span><span class="pret"><b id="g-ret-${i}">0</b><small>h</small></span>` +
+      `<span class="psub" id="g-q-${i}"></span><span class="psub" id="g-par-${i}"></span></span></button>`;
+  }).join("");
+  $("players").querySelectorAll(".player").forEach(b => b.addEventListener("click", () => gameServe(+b.dataset.agent)));
+  renderGame();
+}
+function wordHtml(W) {
+  const max = 72;
+  return (W.length > max ? `<span class="muted">…</span>` : "") + W.slice(-max).map(k => `<b style="--c:${avar(k)}">${NAMES[k]}</b>`).join("");
+}
+function renderGame() {
+  if (!gsim || !$("g-ret-0")) return;
+  const G = state.game, W = G.word, T = W.length, P = GAME.presets[G.preset], I = Model.load(gameAgents());
+  $("gpreset").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === G.preset));
+  $("grule").setAttribute("aria-pressed", G.rule);
+  $("gundo").disabled = !T;
+  const L = $("gload");
+  L.textContent = `X = ${xStr(I.Xf)} · ${tr("regime_" + I.regime)}`; L.className = "pill regime " + I.regime; L.title = tr("regime_tip_" + I.regime);
+  $("gt").textContent = T;
+  GAME.names.forEach((_, i) => {
+    const u = gsim.U(T, i);
+    $(`g-ret-${i}`).textContent = nf1.format(u / P.lam[i]);
+    $(`g-q-${i}`).textContent = tr(u === 0 ? "g_queue_0" : u === 1 ? "g_queue_1" : "g_queue_n", { u });
+    $(`g-par-${i}`).textContent = tr("g_params", { l: P.lam[i], s: P.sig[i] });
+  });
+  $("gword").innerHTML = T ? `<span class="wl">${tr("g_word")}</span>` + wordHtml(W) : `<span class="gempty">${tr("g_empty")}</span>`;
+  const R = $("gruleword"); R.hidden = !(G.rule && T);
+  R.innerHTML = R.hidden ? "" : `<span class="wl">${tr("g_rule_word")}</span>` + wordHtml(Array.from({ length: T }, (_, t) => grule.served(t)));
+  // gaspillage du dernier pas : capacité du GPU que la file de la personne servie n'a pas pu remplir
+  const g = T ? gsim.waste(T - 1) : 0;
+  $("gwaste").textContent = g > 0 ? tr(g === 1 ? "g_waste_1" : "g_waste_n", { g: fmt(g), a: GAME.names[W[T - 1]] }) : "";
+  $("glegend").textContent = G.rule ? tr("g_legend") : "";
+}
+function drawPlay() {
+  if (!gsim) return false;
+  const T = state.game.word.length, S = [], val = (M, i) => t => (M.has(t) ? M.U(t, i) / M.lam[i] : null);
+  for (let i = 0; i < 3; i++) S.push({ id: "a" + i, color: acol(i), label: GAME.names[i], width: 3.5, value: val(gsim, i) });
+  if (state.game.rule) for (let i = 0; i < 3; i++)
+    S.push({ id: "r" + i, color: acol(i), label: tr("g_rule_series", { a: GAME.names[i] }), width: 2.4, dash: [8, 7], endLabel: false, value: val(grule, i) });
+  return charts.play.draw({ series: S, x0: 0, x1: Math.max(12, T + 1), tEnd: T, endLabels: true, integerY: true, yLabel: tr("g_ylabel"),
+    ribbon: { served: t => gsim.served(t), color: acol, name: k => NAMES[k], servedLabel: tr("tip_served") } });
+}
+
+/* =============================================================================
    Scénarios, politique, options
    ============================================================================= */
 function loadPreset(key) {
@@ -621,12 +711,13 @@ function applyLang() {
   $("playtxt").textContent = tr(playing ? "pause" : "play");
 }
 function renderAll() {
-  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderAbout();
+  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderAbout();
 }
 function setTab(t) {
   state.tab = t;
-  for (const k of ["sim", "ana", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
-  $("toolbar").hidden = t === "model" || t === "about";
+  for (const k of ["sim", "ana", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
+  $("toolbar").hidden = t === "model" || t === "about" || t === "play";
+  if (t === "play" && playing) setPlaying(false);      // la simulation principale s'arrête pendant le jeu
   lastT = -1; dirty = true; save();
 }
 
@@ -634,8 +725,8 @@ function setTab(t) {
    Sauvegarde locale et lien partageable
    ============================================================================= */
 function snapshot() {
-  const { lang, tab, preset, cfg, norm, mean, win, whole, histsrc, glob, per } = state;
-  return { lang, tab, preset, cfg, norm, mean, speed: SPEEDS[state.speedIdx], win, whole, histsrc, glob, per };
+  const { lang, tab, preset, cfg, norm, mean, win, whole, histsrc, glob, per, game } = state;
+  return { lang, tab, preset, cfg, norm, mean, speed: SPEEDS[state.speedIdx], win, whole, histsrc, glob, per, game };
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* stockage indisponible */ } }
 function validCfg(c) {
@@ -660,7 +751,13 @@ function restore(obj) {
   state.cfg = cfg;
   state.preset = obj.preset in PRESETS ? obj.preset : "custom";
   if (["fr", "en"].includes(obj.lang)) state.lang = obj.lang;
-  if (["sim", "ana", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
+  if (["sim", "ana", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
+  const G = obj.game;
+  if (G && typeof G === "object") {
+    if (G.preset in GAME.presets) state.game.preset = G.preset;
+    if (Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => k === 0 || k === 1 || k === 2)) state.game.word = G.word.slice();
+    if (typeof G.rule === "boolean") state.game.rule = G.rule;
+  }
   for (const k of ["norm", "mean", "whole"]) if (typeof obj[k] === "boolean") state[k] = obj[k];
   if (SPEEDS.includes(obj.speed)) state.speedIdx = SPEEDS.indexOf(obj.speed);
   else if (Number.isInteger(obj.speedIdx) && SPEEDS[obj.speedIdx + 1]) state.speedIdx = obj.speedIdx + 1;   // ancien format (sans 1/4)
@@ -818,6 +915,13 @@ function wire() {
     state.cfg.powers.push({ f: 1.5, t0: Math.floor(tc), t1: null }); custom(); renderPowers(); rebuild();
     $(`pw-${state.cfg.powers.length - 1}-f`).focus();
   });
+  $("gpreset").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || b.dataset.v === state.game.preset) return;
+    state.game.preset = b.dataset.v; state.game.word = []; gameRebuild();       // nouveau GPU : on repart de zéro
+  });
+  $("gundo").addEventListener("click", gameUndo);
+  $("greset").addEventListener("click", gameReset);
+  $("grule").addEventListener("click", () => { state.game.rule = !state.game.rule; renderGame(); dirty = true; save(); });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
   $("mean").addEventListener("change", e => { state.mean = e.target.checked; renderLegends(); dirty = true; save(); });
@@ -851,6 +955,12 @@ function wire() {
     if (["input", "select", "textarea"].includes(tag) && e.target.type !== "range" && e.target.type !== "checkbox") return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest && e.target.closest(".priolist")) return;
+    if (state.tab === "play") {                         // A, B, C : servir ; Retour arrière : annuler
+      const i = e.key.length === 1 ? GAME.keys.indexOf(e.key.toLowerCase()) : -1;
+      if (i >= 0) { e.preventDefault(); if (!e.repeat) gameServe(i); }
+      else if (e.key === "Backspace") { e.preventDefault(); gameUndo(); }
+      return;
+    }
     if (state.tab !== "sim" && state.tab !== "ana") return;
     if (e.key === " " && tag !== "button") { e.preventDefault(); setPlaying(!playing); }
     else if (e.key === "ArrowRight" && e.target.type !== "range") { e.preventDefault(); stepBy(1); }
@@ -872,6 +982,8 @@ function wire() {
   charts.main = new Charts.LineChart($("c-main"), { fmt: v => fmt(v), onHover });
   charts.glob = new Charts.LineChart($("c-glob"), { fmt: v => fmt(v), onHover });
   charts.per = new Charts.LineChart($("c-per"), { fmt: v => fmt(v), onHover });
+  charts.play = new Charts.LineChart($("c-play"), { fmt: v => fmt(v), onHover: id => { charts.play.setHover(id); dirty = true; },
+    fontSize: 16, ribbonH: 30, leftPad: 60, endPad: 84 });                       // lisible de loin
   charts.hist = new Charts.HistChart($("c-hist"), { fmt: v => fmt(v), onHover,
     text: { get need() { return tr("hist_need"); }, get share() { return tr("hist_share"); }, get plus() { return tr("hist_plus"); }, get minus() { return tr("hist_minus"); }, get ref() { return tr("hist_ref_short"); } } });
 
@@ -887,6 +999,7 @@ function wire() {
   wire();
   renderAll();
   rebuild();
+  gameRebuild();
   renderLegends();
   setTab(state.tab);
   setPlaying(!m && !matchMedia("(prefers-reduced-motion: reduce)").matches);
