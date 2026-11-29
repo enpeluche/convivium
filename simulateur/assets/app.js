@@ -44,7 +44,6 @@ const PRESETS = {
   acte1:    { agents: [[0, 2, 10], [0, 3, 6], [0, 1, 4]], policy: "rr" },
   acte2:    { agents: [[0, 2, 10], [0, 3, 6], [0, 1, 4]], policy: "argmax", chi: "prio" },
   acte3:    { agents: [[0, 2, 8], [0, 3, 5], [0, 1, 3]], policy: "argmax", chi: "prio" },
-  mensonge: { agents: [[0, 2, 8], [0, 3, 5], [0, 1, 3]], policy: "argmax", chi: "prio", decl: [null, null, 0.5] },   // C déclare λ = 0,5
 };
 /* ---------- À vous de jouer : un GPU partagé par trois personnes ; u en images, λ et σ en images par heure ---------- */
 const GAME = {
@@ -70,7 +69,7 @@ const avar = i => `var(--a${i % 8})`;                // pour le HTML
 /* ---------- État ---------- */
 const state = {
   lang: "fr", tab: "sim", preset: "eq5",
-  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [], names: null, decl: null },
+  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [], names: null },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
   game: null,                        // à vous de jouer : { agents, policy, hours, word, t, rule }, voir sceneGame
@@ -140,6 +139,7 @@ function rebuild() {
   renderRrWarn();
   renderPowerX();
   save();
+  syncURL();
 }
 function getAsym() {
   if (!asym) asym = Model.asymptotic(state.cfg);
@@ -429,7 +429,7 @@ function renderAgents() {
   tb.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
     const d = +b.dataset.del, drop = L => L.filter(i => i !== d).map(i => (i > d ? i - 1 : i));
     state.cfg.agents.splice(d, 1); state.cfg.prio = drop(state.cfg.prio); state.cfg.order = drop(state.cfg.order);
-    for (const k of ["names", "decl"]) if (state.cfg[k]) { state.cfg[k].splice(d, 1); if (state.cfg[k].every(v => v === null)) state.cfg[k] = null; }
+    if (state.cfg.names) { state.cfg.names.splice(d, 1); if (state.cfg.names.every(v => v === null)) state.cfg.names = null; }
     state.cfg.boosts = state.cfg.boosts.filter(x => x.agent !== d).map(x => ({ ...x, agent: x.agent > d ? x.agent - 1 : x.agent }));
     hidden.clear(); renderPolicy(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
   }));
@@ -447,7 +447,6 @@ function commitAgent(inp) {
     if (!Number.isInteger(v) || v < 1) { flash(tr("err_lam")); inp.value = a.lam; return; }
     a.lam = v;
     if (a.sig <= a.lam) { a.sig = a.lam + 1; flash(tr("err_sigma", { a: NAMES[i], v: a.sig })); }
-    renderDecl();
   } else {
     if (!Number.isInteger(v) || v <= a.lam) { a.sig = Math.max(a.lam + 1, Number.isInteger(v) ? v : a.sig); flash(tr("err_sigma", { a: NAMES[i], v: a.sig })); }
     else a.sig = v;
@@ -805,27 +804,22 @@ function commitGAgent(inp) {
 }
 
 /* =============================================================================
-   Liens de scénario pour la simulation : ?scenario=…&lambda=…&sigma=…&noms=…&u0=…&politique=…&heures=…&declare=…
+   Liens de scénario pour la simulation : ?scenario=…&lambda=…&sigma=…&noms=…&u0=…&politique=…&heures=…
    (aussi après un « # », si une diapo perd la partie « ? »). « politique=manuel » (ou scenario=jeu) ouvre
    « À vous de jouer » avec ces agents. Voir le README.
    ============================================================================= */
-const URL_KEYS = ["scenario", "lambda", "sigma", "noms", "u0", "politique", "heures", "declare"];
+const URL_KEYS = ["scenario", "lambda", "sigma", "noms", "u0", "politique", "heures"];
 /** Liste d'entiers ≥ min séparés par des virgules, ou null */
 function intList(s, min) {
   const L = s.split(/[,;]/).map(x => x.trim());
   return L.every(x => /^\d{1,6}$/.test(x) && +x >= min) ? L.map(Number) : null;
-}
-/** λ déclarés : nombres > 0 (trois décimales au plus, avec un point) ; une case vide = le vrai λ */
-function declList(s) {
-  const L = s.split(/[,;]/).map(x => x.trim());
-  return L.every(x => x === "" || (/^\d{1,6}(\.\d{1,3})?$/.test(x) && +x > 0)) ? L.map(x => (x === "" ? null : Number(x))) : null;
 }
 /** Réglage complet d'un scénario du menu, tel que l'ouvre un lien ?scenario=… (politique par défaut : la règle) */
 function presetCfg(key) {
   const P = PRESETS[key], id = gIds(P.agents.length);
   return { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: P.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
     chi: P.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })),
-    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })), names: P.names ? P.names.slice() : null, decl: P.decl ? P.decl.slice() : null };
+    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })), names: P.names ? P.names.slice() : null };
 }
 function urlParams() {
   const P = new URLSearchParams(location.search), h = location.hash.slice(1);
@@ -862,31 +856,24 @@ function readURL() {
   if (P.has("noms")) { const L = get("noms").split(",").map(x => x.trim()); if (L.length === n && L.every(x => x && x.length <= 24)) names = L; else W.push(tr("url_names", { n })); }
   let u0 = same ? A0.map(a => a.u0) : lam.map(() => 0);
   if (P.has("u0")) { const L = intList(get("u0"), 0); if (!L) W.push(tr("url_int0", { p: "u0" })); else if (L.length !== n) count("u0", L.length); else u0 = L; }
-  let decl = same ? base.decl : null;
-  if (P.has("declare")) {
-    const L = declList(get("declare"));
-    if (manual) W.push(tr("url_decl_manual")); else if (!L) W.push(tr("url_decl")); else if (L.length !== n) count("declare", L.length); else decl = L;
-  }
   let hours = null;
   if (P.has("heures")) { const v = get("heures"); if (/^\d{1,6}$/.test(v) && +v >= 1 && +v <= (manual ? GAME.maxHours : MAX_T)) hours = +v; else W.push(tr("url_hours")); }
   if (manual) {
     const agents = lam.map((l, i) => ({ name: names[i], lam: l, sig: sig[i], u0: u0[i] }));
     return { kind: "game", game: { agents, policy: "manuel", hours: hours || GAME.hours, word: [], t: 0, rule: false }, warnings: W };
   }
-  decl = decl && decl.map((v, i) => (v === null || v === lam[i] ? null : v));
   const cfg = { agents: lam.map((l, i) => ({ u0: u0[i], lam: l, sig: sig[i] })),
     policy: pol === "tourniquet" ? "rr" : pol === "regle" ? "argmax" : base.policy,
     order: same ? base.order : id.slice(), chi: same ? base.chi : "prio", prio: same ? base.prio : id.slice(), seed: 1,
     boosts: base.boosts.filter(b => b.agent < n), powers: base.powers,
-    names: names && names.some((v, i) => v && v !== NAMES[i]) ? names : null, decl: decl && decl.some(v => v !== null) ? decl : null };
+    names: names && names.some((v, i) => v && v !== NAMES[i]) ? names : null };
   return { kind: "sim", cfg, stopAt: hours, warnings: W };
 }
-/* Comparaisons pour retrouver un scénario du menu : noms et λ déclarés ramenés à une forme canonique */
+/* Comparaisons pour retrouver un scénario du menu : noms ramenés à une forme canonique */
 const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const canonNames = c => (c.names && c.names.some((v, i) => v && v !== NAMES[i]) ? c.names.map((v, i) => v || NAMES[i]) : null);
-const canonDecl = c => (c.decl && c.decl.some((v, i) => v !== null && v !== c.agents[i].lam) ? c.decl.map((v, i) => (v === null || v === c.agents[i].lam ? null : v)) : null);
-const cfgShape = c => ({ agents: c.agents, boosts: c.boosts, powers: c.powers, names: canonNames(c), decl: canonDecl(c) });
-/** Scénario du menu ayant les mêmes agents, apports, puissances, noms et λ déclarés ; d'abord avec la même politique
+const cfgShape = c => ({ agents: c.agents, boosts: c.boosts, powers: c.powers, names: canonNames(c) });
+/** Scénario du menu ayant les mêmes agents, apports, puissances et noms ; d'abord avec la même politique
     (acte1 et acte2 ne diffèrent que par elle), sinon une autre, que le lien précisera */
 function matchPreset(c) {
   const fits = (k, samePolicy) => { const p = presetCfg(k); return (!samePolicy || p.policy === c.policy) && sameJSON(cfgShape(p), cfgShape(c)) &&
@@ -910,15 +897,26 @@ function simLink() {
     if (!simple) return { url: shareLink(), full: true };
     if (c.policy === "rr") q.push(["politique", "tourniquet"]);
     q.push(["lambda", c.agents.map(a => a.lam).join(",")], ["sigma", c.agents.map(a => a.sig).join(",")]);
-    const N = canonNames(c), D = canonDecl(c);
+    const N = canonNames(c);
     if (N) q.push(["noms", N.join(",")]);
     if (c.agents.some(a => a.u0)) q.push(["u0", c.agents.map(a => a.u0).join(",")]);
-    if (D) q.push(["declare", D.map((v, i) => v ?? c.agents[i].lam).join(",")]);
   }
   if (stopAt !== null) q.push(["heures", stopAt]);
   if (state.lang === "en") q.push(["lang", "en"]);
   const enc = v => encodeURIComponent(String(v)).replace(/%2C/gi, ",");
   return { url: location.href.split(/[?#]/)[0] + (q.length ? "?" + q.map(([k, v]) => `${k}=${enc(v)}`).join("&") : ""), full: false };
+}
+/* La barre d'adresse suit le réglage : en Simulation et en Analyse, le lien du scénario (un rechargement ou un
+   copier-coller de l'adresse le rouvre) ; ailleurs, l'adresse nue, et un rechargement revient à l'onglet par la
+   sauvegarde locale. Regroupé (les navigateurs limitent le nombre de replaceState, et le curseur de puissance en
+   déclencherait des dizaines). */
+let urlTimer = 0;
+function syncURL() {
+  clearTimeout(urlTimer);
+  urlTimer = setTimeout(() => {
+    const url = state.tab === "sim" || state.tab === "ana" ? simLink().url : location.href.split(/[?#]/)[0] + (state.lang === "en" ? "?lang=en" : "");
+    if (url !== location.href) try { history.replaceState(null, "", url); } catch (e) { /* adresse inchangée (file:// dans certains navigateurs) */ }
+  }, 400);
 }
 async function copySimLink() {
   const { url, full } = simLink();
@@ -961,7 +959,7 @@ function loadPreset(key) {
     policy: P.policy || state.cfg.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
     chi: P.chi || state.cfg.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })),
     powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })),
-    names: P.names ? P.names.slice() : null, decl: P.decl ? P.decl.slice() : null };
+    names: P.names ? P.names.slice() : null };
   hidden.clear();
   step = null; tc = 0; renderAll(); rebuild(); renderLegends();
 }
@@ -982,33 +980,8 @@ function renderPolicy() {
   renderOrder("prio"); renderOrder("order");
   $("chihint").textContent = tr("chi_hint_" + state.cfg.chi);
   $("reroll").hidden = state.cfg.chi !== "random";
-  $("declbox").hidden = rr;
-  renderDecl();
   renderRrWarn();
 }
-/* λ déclarés (règle u/λ̂) : un champ par agent, vide = le vrai λ ; le résumé compte les mensonges */
-const declLies = () => (state.cfg.decl || []).reduce((n, v, i) => n + (v !== null && v !== undefined && v !== state.cfg.agents[i].lam ? 1 : 0), 0);
-function renderDecl() {
-  const A = state.cfg.agents, D = state.cfg.decl, k = declLies();
-  $("declsum").textContent = k ? tr(k > 1 ? "decl_sum_n" : "decl_sum_1", { k }) : tr("decl_sum_0");
-  $("declbox").classList.toggle("lie", k > 0);
-  if (k && !$("declbox").open) $("declbox").open = true;
-  $("declgrid").innerHTML = A.map((a, i) => `<label data-agent="${i}"><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` +
-    `<input type="number" id="dl-${i}" min="0.001" step="any" value="${D && D[i] !== null && D[i] !== a.lam ? D[i] : ""}" placeholder="${a.lam}" aria-label="${tr("decl_label")} ${NAMES[i]}"></label>`).join("");
-  $("declgrid").querySelectorAll("input").forEach(inp => {
-    inp.addEventListener("change", () => commitDecl(inp));
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
-  });
-}
-function commitDecl(inp) {
-  const i = +inp.id.split("-")[1], a = state.cfg.agents[i], raw = inp.value.trim(), v = Number(raw);
-  if (raw !== "" && (!(v > 0) || !/^\d+(\.\d{1,3})?$/.test(raw))) { flash(tr("err_decl"), "declmsg"); inp.value = state.cfg.decl && state.cfg.decl[i] !== null ? state.cfg.decl[i] : ""; return; }
-  const D = state.cfg.decl || A0(state.cfg.agents.length);
-  D[i] = raw === "" || v === a.lam ? null : v;
-  state.cfg.decl = D.some(x => x !== null) ? D : null;
-  custom(); rebuild(); renderDecl();
-}
-const A0 = n => Array.from({ length: n }, () => null);
 /* « A », « A et B », « A, B et C » */
 function joinNames(L) {
   const N = L.map(i => NAMES[i]), and = tr("and");
@@ -1097,7 +1070,7 @@ function setTab(t) {
   $("toolbar").hidden = t === "model" || t === "about" || t === "play";
   if (t === "play") { if (playing) setPlaying(false); renderWords(false); }   // la simulation principale s'arrête pendant le jeu
   else { setGplay(false); $("gsettings").hidden = true; $("gsetbtn").setAttribute("aria-expanded", "false"); }
-  lastT = -1; dirty = true; save();
+  lastT = -1; dirty = true; save(); syncURL();
 }
 
 /* =============================================================================
@@ -1123,9 +1096,8 @@ function validCfg(c) {
     .filter(w => Model.powerK(w.f) !== null && Number.isInteger(w.t0) && w.t0 >= 0 && w.t0 <= MAX_T && (w.t1 === null || (Number.isInteger(w.t1) && w.t1 > w.t0 && w.t1 <= MAX_T)))
     .slice(0, Model.POWER.maxPeriods);
   const names = Array.isArray(c.names) && c.names.length === n ? c.names.map(v => (typeof v === "string" && v.trim() ? v.replace(/,/g, " ").trim().slice(0, 24) : null)) : null;
-  const decl = Array.isArray(c.decl) && c.decl.length === n && c.decl.every(v => v === null || Number(v) > 0) ? c.decl.map(v => (v === null ? null : Number(v))) : null;
   return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers,
-    names: names && names.some(v => v) ? names : null, decl: decl && decl.some(v => v !== null) ? decl : null };
+    names: names && names.some(v => v) ? names : null };
 }
 function restore(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -1148,9 +1120,10 @@ function restore(obj) {
 }
 const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64d = s => decodeURIComponent(escape(atob(s.replace(/-/g, "+").replace(/_/g, "/"))));
+/** Lien complet : tout l'état dans « #s=… », sur l'adresse nue (sans paramètres de scénario, qui l'écraseraient) */
 function shareLink() {
   const o = { ...snapshot(), t: Math.floor(tc) };
-  return location.href.split("#")[0] + "#s=" + b64e(JSON.stringify(o));
+  return location.href.split(/[?#]/)[0] + "#s=" + b64e(JSON.stringify(o));
 }
 
 /* =============================================================================
@@ -1253,7 +1226,7 @@ function importJson(file) {
 function wire() {
   document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", e => { e.preventDefault(); setTab(b.dataset.tab); }));
   document.querySelectorAll(".langtoggle button").forEach(b => b.addEventListener("click", () => {
-    state.lang = b.dataset.lang; renderAll(); renderLegends(); lastT = -1; dirty = true; save();
+    state.lang = b.dataset.lang; renderAll(); renderLegends(); lastT = -1; dirty = true; save(); syncURL();
   }));
   $("lk-github").href = ABOUT.links.find(l => l.icon === "github").url;
   $("lk-linkedin").href = ABOUT.links.find(l => l.icon === "linkedin").url;
@@ -1277,7 +1250,7 @@ function wire() {
     if (state.cfg.agents.length >= Model.MAX_AGENTS) return;
     const k = state.cfg.agents.length;
     state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(k); state.cfg.order.push(k);
-    for (const key of ["names", "decl"]) if (state.cfg[key]) state.cfg[key].push(null);
+    if (state.cfg.names) state.cfg.names.push(null);
     renderPolicy(); custom(); renderAgents(); rebuild(); renderLegends();
     $(`ag-${state.cfg.agents.length - 1}-lam`).focus();
   });
@@ -1317,10 +1290,10 @@ function wire() {
   });
   $("urlwarnx").addEventListener("click", () => { $("urlwarn").hidden = true; });
   $("copyscen").addEventListener("click", copySimLink);
-  $("declreset").addEventListener("click", () => { state.cfg.decl = null; custom(); rebuild(); renderDecl(); });
   $("stopat").addEventListener("change", e => {
     const raw = e.target.value.trim(), v = Number(raw);
     if (raw === "") stopAt = null; else if (Number.isInteger(v) && v >= 1 && v <= MAX_T) stopAt = v; else e.target.value = stopAt ?? "";
+    syncURL();
   });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
@@ -1407,7 +1380,7 @@ function wire() {
   if (qlang === "fr" || qlang === "en") state.lang = qlang;
   if (!ok) state.cfg = presetCfg("eq5");                // première visite : le scénario par défaut
   // lien de scénario (?scenario=…, ?lambda=…) : il l'emporte sur la dernière session
-  const scene = readURL();
+  const scene = m && ok ? null : readURL();             // un lien complet #s=… se suffit à lui-même
   if (scene && scene.kind === "game") { state.game = scene.game; state.tab = "play"; }
   if (scene && scene.kind === "sim") {
     state.cfg = scene.cfg; state.preset = matchPreset(scene.cfg) || "custom"; state.tab = "sim"; tc = 0; step = null;

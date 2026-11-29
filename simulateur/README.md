@@ -10,7 +10,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 
 | Fichier | Rôle |
 |---|---|
-| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ et des λ déclarés éventuels, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), charge X, parts de référence, détection de période |
+| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), charge X, parts de référence, détection de période |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
 | `assets/app.js` | Interface : éditeur d'agents, lecture, tableaux, exports, sauvegarde, liens de scénario (`readURL`, `simLink`), « À vous de jouer » (`GAME`). **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
@@ -21,7 +21,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 ## Ajouter un scénario
 
 1. Ajouter une entrée dans `PRESETS` (`app.js`) : `[u(0), λ, σ]` par agent, avec σ > λ.
-   Champs facultatifs : `names` (noms des agents), `decl` (λ déclarés, `null` = le vrai λ), `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
+   Champs facultatifs : `names` (noms des agents), `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
 2. Ajouter son nom et sa description dans `presets`, en français et en anglais (`i18n.js`).
 
 ## À vous de jouer
@@ -38,20 +38,19 @@ Les avatars sont des images carrées dans `assets/avatars/`, choisies d'après l
 
 ## Liens de scénario
 
-Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. Le bouton **« Copier le lien de ce scénario »**, sous le menu Scénario, donne l'URL du réglage affiché : `?scenario=…` s'il correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance ou un départage autre que A, B, C, il copie le lien complet `#s=…`.)
+Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. L'adresse suit le réglage : en Simulation et en Analyse, la barre d'adresse montre toujours le lien du réglage affiché, qu'on peut copier tel quel ; le bouton **« Copier le lien de ce scénario »**, sous le menu Scénario, fait la même chose. C'est `?scenario=…` si le réglage correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance ou un départage autre que A, B, C, c'est le lien complet `#s=…`.) Dans les autres onglets, l'adresse redevient nue.
 
 Tous les paramètres sont facultatifs :
 
 | Paramètre | Valeur | Par défaut |
 |---|---|---|
-| `scenario` | un scénario du menu : `acte1`, `acte2`, `acte3`, `mensonge` (voir plus bas), ou `eq5`, `fam5`, `abo5`, `trois`, `ties`, `deux`, `deuxf`, `phase`, `rr3`, `pfam` ; `jeu` ouvre « À vous de jouer » | `eq5` |
+| `scenario` | un scénario du menu : `acte1`, `acte2`, `acte3` (voir plus bas), ou `eq5`, `fam5`, `abo5`, `trois`, `ties`, `deux`, `deuxf`, `phase`, `rr3`, `pfam` ; `jeu` ouvre « À vous de jouer » | `eq5` |
 | `lambda` | λ entiers ≥ 1, séparés par des virgules ; fixe le nombre d'agents (1 à 8) | ceux du scénario |
 | `sigma` | σ entiers, un par agent, chacun plus grand que son λ | ceux du scénario (sinon σ = (n + 1)·λ) |
 | `noms` | noms des agents, séparés par des virgules (ex. `Alice,Bob,Charlie`) | les lettres A, B, C… |
 | `u0` | états initiaux, entiers ≥ 0 | `0` pour tous |
 | `politique` | `regle` (servir le plus grand u/λ), `tourniquet`, ou `manuel` (ouvre « À vous de jouer ») | celle du scénario, sinon `regle` |
 | `heures` | la lecture démarre à t = 0 et s'arrête à t = `heures` ; l'horizon affiché vaut `heures` | pas d'arrêt |
-| `declare` | λ déclarés, un par agent, décimales avec un **point** ; une case vide = le vrai λ. La règle calcule avec eux, la dynamique garde les vrais λ | les vrais λ |
 | `lang` | `fr` ou `en` | langue du navigateur |
 
 Un scénario fixe d'abord ses valeurs, puis les paramètres explicites l'emportent : `?scenario=acte3&heures=24` montre l'acte 3 jusqu'à t = 24. Un paramètre absent garde sa valeur par défaut ; un paramètre invalide aussi (mauvais nombre de valeurs, nombre négatif, σ ≤ λ, politique inconnue…), et un petit avertissement le signale sous la barre de lecture, sans rien bloquer.
@@ -61,16 +60,15 @@ Un scénario fixe d'abord ses valeurs, puis les paramètres explicites l'emporte
 | `acte1` | tourniquet, GPU normal (λ = 2, 3, 1 ; σ = 10, 6, 4) | <https://enpeluche.github.io/convivium/simulateur/?scenario=acte1> |
 | `acte2` | règle, GPU normal | <https://enpeluche.github.io/convivium/simulateur/?scenario=acte2> |
 | `acte3` | règle, GPU qui chauffe (σ = 8, 5, 3) | <https://enpeluche.github.io/convivium/simulateur/?scenario=acte3> |
-| `mensonge` | règle, GPU qui chauffe, C déclare λ = 0,5 | <https://enpeluche.github.io/convivium/simulateur/?scenario=mensonge> |
 | `jeu` | « À vous de jouer », mode manuel, GPU normal | <https://enpeluche.github.io/convivium/simulateur/?scenario=jeu> |
 
 Exemples avec des paramètres explicites :
 
-- `?scenario=mensonge&heures=12&noms=Alice,Bob,Charlie` : le mensonge jusqu'à t = 12, avec des noms ;
-- `?lambda=2,3,1&sigma=8,5,3&declare=2,3,0.5` : le même réglage que `mensonge`, écrit en entier ;
+- `?scenario=acte3&heures=12&noms=Alice,Bob,Charlie` : l'acte 3 jusqu'à t = 12, avec des noms ;
+- `?lambda=2,3,1&sigma=8,5,3` : le même réglage que `acte3`, écrit en entier (la règle est la politique par défaut) ;
 - `?politique=tourniquet&lambda=1,1,1&sigma=3,3,3&u0=0,1,2&heures=12` : trois agents identiques en tourniquet.
 
-Les scénarios des actes figurent aussi dans le menu Scénario, et « Arrêt à t = », dans la barre de lecture, règle `heures`. Les λ déclarés se règlent sous la politique « Plus grand u/λ ».
+Les scénarios des actes figurent aussi dans le menu Scénario, et « Arrêt à t = », dans la barre de lecture, règle `heures`.
 
 **Sans réseau**, tout marche en ouvrant le fichier en local, avec les mêmes paramètres :
 
