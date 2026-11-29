@@ -19,6 +19,8 @@
              sans regarder les états. Par exemple A, B, C, A, B, C… Chaque agent reçoit la part 1/n ;
              u_i reste borné si et seulement si x_i ≤ 1/n (sinon il gagne au moins nλ_i − σ_i par tour).
 
+   cfg.word (mode « à vous de jouer ») : la suite des agents servis est imposée, s(t) = word[t].
+
    Augmentation de ressource : un apport ponctuel { agent i, instant t, quantité q } donne, une seule fois,
    σ_i := σ_i + q à l'instant t. Si i est servi en t : u_i(t+1) = max(0, u_i(t) + λ_i − σ_i − q) ;
    sinon l'apport lui revient quand même : u_i(t+1) = max(0, u_i(t) + λ_i − q). Ce qui passe sous 0 est gaspillé.
@@ -120,6 +122,7 @@ const Model = (() => {
       this.sig = cfg.agents.map(a => a.sig);
       this.policy = POLICIES.includes(cfg.policy) ? cfg.policy : "argmax";
       this.order = normPrio(cfg.order, n);            // tourniquet : s(t) = order[t mod n]
+      this.word = Array.isArray(cfg.word) ? cfg.word : null;   // suite imposée : s(t) = word[t]
       this.chi = CHIS.includes(cfg.chi) ? cfg.chi : "prio";
       const prio = normPrio(cfg.prio, n);
       this.rank = new Int32Array(n); prio.forEach((i, r) => { this.rank[i] = r; });
@@ -180,6 +183,7 @@ const Model = (() => {
 
     choose(t, o) {
       const n = this.n, lam = this.lam, u = this._u;
+      if (this.word) return [this.word[t] | 0, 1];
       if (this.policy === "rr") return [this.order[t % n], 1];
       const best = [0];
       for (let i = 1; i < n; i++) {

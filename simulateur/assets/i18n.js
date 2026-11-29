@@ -10,7 +10,7 @@ const I18N = {
     app_title: "Simulateur de frustration",
     app_sub: "Partager une ressource : service et équité",
 
-    tab_sim: "Simulation", tab_ana: "Analyse", tab_model: "Modèle", tab_about: "À propos",
+    tab_sim: "Simulation", tab_ana: "Analyse", tab_play: "À vous de jouer", tab_model: "Modèle", tab_about: "À propos",
 
     play: "Lancer", pause: "Pause", back: "−1", fwd: "+1", to_zero: "t = 0",
     back_title: "Reculer d'un instant (←)", fwd_title: "Avancer d'un instant (→)",
@@ -125,6 +125,23 @@ const I18N = {
     per_opts: { u: "état u(t)", un: "état normalisé u/λ", y: "part reçue y(t), et besoin x", r: "retard moyen r(t) = x − y(t)", d: "écart à la moyenne δ(t)", m: "moyenne de u depuis 0", g: "gaspillage cumulé par agent" },
     ser_max: "max", ser_mean: "moyenne", ser_min: "min", ser_e: "e(t)", ser_sum: "Σ u", ser_gamma: "Γ(t)",
 
+    g_intro: "Un GPU, trois files d'images. Chaque heure, λ images arrivent dans chaque file, et le GPU traite jusqu'à σ images de la file de la personne servie. Retard = u/λ : les images en attente, comptées en heures d'arrivées.",
+    g_normal: "GPU normal", g_hot: "GPU qui chauffe",
+    g_undo: "Annuler", g_undo_title: "Annuler le dernier pas (Retour arrière)",
+    g_reset: "Remise à zéro", g_reset_title: "Revenir à t = 0 : files vides, mot effacé",
+    g_rule: "Et la règle ?", g_rule_title: "Superposer, en pointillés, ce qu'aurait donné la règle « servir le plus grand u/λ » sur le même nombre de pas, depuis le même départ",
+    g_serve_title: "Servir {a} pendant une heure (touche {k})",
+    g_delay: "retard",
+    g_queue_0: "aucune image en attente", g_queue_1: "1 image en attente", g_queue_n: "{u} images en attente",
+    g_params: "λ = {l} · σ = {s} images/h",
+    g_word: "Vos choix", g_rule_word: "La règle",
+    g_empty: "Cliquez sur une personne, ou tapez A, B ou C, pour la servir pendant une heure.",
+    g_waste_1: "1 image de capacité perdue chez {a}", g_waste_n: "{g} images de capacité perdues chez {a}",
+    g_ylabel: "retard u/λ (h)",
+    g_legend: "Trait plein : vos choix ; pointillés : la règle « plus grand u/λ » (ex æquo : A, puis B, puis C).",
+    g_hint: "Raccourcis : A, B, C servent Alice, Bob, Charlie · Retour arrière annule le dernier pas.",
+    g_rule_series: "{a} (règle)",
+
     evolving: "Ce simulateur accompagne une thèse en cours : il évoluera avec elle.",
 
     about_hello: "Bonjour, je suis",
@@ -153,7 +170,7 @@ const I18N = {
     app_title: "Frustration simulator",
     app_sub: "Sharing a resource: service and fairness",
 
-    tab_sim: "Simulation", tab_ana: "Analysis", tab_model: "Model", tab_about: "About",
+    tab_sim: "Simulation", tab_ana: "Analysis", tab_play: "Your turn", tab_model: "Model", tab_about: "About",
 
     play: "Play", pause: "Pause", back: "−1", fwd: "+1", to_zero: "t = 0",
     back_title: "Step back (←)", fwd_title: "Step forward (→)",
@@ -267,6 +284,23 @@ const I18N = {
     per_title: "Per agent",
     per_opts: { u: "state u(t)", un: "normalized state u/λ", y: "received share y(t), and need x", r: "average lag r(t) = x − y(t)", d: "deviation from the mean δ(t)", m: "mean of u since 0", g: "cumulative waste per agent" },
     ser_max: "max", ser_mean: "mean", ser_min: "min", ser_e: "e(t)", ser_sum: "Σ u", ser_gamma: "Γ(t)",
+
+    g_intro: "One GPU, three image queues. Every hour, λ images join each queue, and the GPU processes up to σ images from the queue of the person served. Delay = u/λ: the waiting images, counted in hours of arrivals.",
+    g_normal: "Normal GPU", g_hot: "Overheating GPU",
+    g_undo: "Undo", g_undo_title: "Undo the last step (Backspace)",
+    g_reset: "Reset", g_reset_title: "Back to t = 0: empty queues, word cleared",
+    g_rule: "And the rule?", g_rule_title: "Overlay, dashed, what the rule “serve the largest u/λ” would have done over the same number of steps, from the same start",
+    g_serve_title: "Serve {a} for one hour (key {k})",
+    g_delay: "delay",
+    g_queue_0: "no image waiting", g_queue_1: "1 image waiting", g_queue_n: "{u} images waiting",
+    g_params: "λ = {l} · σ = {s} images/h",
+    g_word: "Your choices", g_rule_word: "The rule",
+    g_empty: "Click a person, or press A, B or C, to serve them for one hour.",
+    g_waste_1: "1 image of capacity wasted on {a}", g_waste_n: "{g} images of capacity wasted on {a}",
+    g_ylabel: "delay u/λ (h)",
+    g_legend: "Solid: your choices; dashed: the rule “largest u/λ” (ties: A, then B, then C).",
+    g_hint: "Shortcuts: A, B, C serve Alice, Bob, Charlie · Backspace undoes the last step.",
+    g_rule_series: "{a} (rule)",
 
     evolving: "This simulator accompanies an ongoing PhD thesis and will evolve with it.",
 
