@@ -40,6 +40,11 @@ const PRESETS = {
   rr3:   { agents: [[0, 1, 2], [0, 1, 5], [0, 1, 10]], policy: "rr" },
   // l'équilibre eq5, avec une puissance ×0,8 (X = 5/4) de t = 40 à 100
   pfam:  { agents: [[0, 1, 10], [0, 3, 20], [0, 1, 5], [0, 1, 4], [0, 3, 10]], powers: [{ f: 0.8, t0: 40, t1: 100 }] },
+  // les actes de la présentation : un GPU partagé, λ = 2, 3, 1 et σ = 10, 6, 4 (σ = 8, 5, 3 quand il chauffe)
+  acte1:    { agents: [[0, 2, 10], [0, 3, 6], [0, 1, 4]], policy: "rr" },
+  acte2:    { agents: [[0, 2, 10], [0, 3, 6], [0, 1, 4]], policy: "argmax", chi: "prio" },
+  acte3:    { agents: [[0, 2, 8], [0, 3, 5], [0, 1, 3]], policy: "argmax", chi: "prio" },
+  mensonge: { agents: [[0, 2, 8], [0, 3, 5], [0, 1, 3]], policy: "argmax", chi: "prio", decl: [null, null, 0.5] },   // C déclare λ = 0,5
 };
 /* ---------- À vous de jouer : un GPU partagé par trois personnes ; u en images, λ et σ en images par heure ---------- */
 const GAME = {
@@ -48,14 +53,6 @@ const GAME = {
   avatars: { alice: "assets/avatars/alice.png", bob: "assets/avatars/bob.png", charlie: "assets/avatars/charlie.png" },   // par nom ; sinon l'initiale
   gpus: { normal: { lam: [2, 3, 1], sig: [10, 6, 4] }, hot: { lam: [2, 3, 1], sig: [8, 5, 3] } },
   policies: ["manuel", "tourniquet", "regle"],
-  // scénarios nommés, accessibles par ?scenario=… (les paramètres explicites de l'URL l'emportent)
-  scenarios: {
-    acte1:    { politique: "tourniquet", gpu: "normal" },
-    acte2:    { politique: "regle", gpu: "normal" },
-    acte3:    { politique: "regle", gpu: "hot" },
-    jeu:      { politique: "manuel", gpu: "normal" },
-    mensonge: { politique: "regle", gpu: "hot", declare: [null, null, 0.5] },   // Charlie déclare λ = 0,5 au lieu de 1
-  },
   hours: 12, maxHours: 2000, maxAgents: 8, maxWord: 2000,
 };
 /* Couleurs du jeu (style.css) : --gK fond, --gK-ink courbes et chiffres, --gK-on texte posé sur le fond */
@@ -73,7 +70,7 @@ const avar = i => `var(--a${i % 8})`;                // pour le HTML
 /* ---------- État ---------- */
 const state = {
   lang: "fr", tab: "sim", preset: "eq5",
-  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [] },
+  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [], names: null, decl: null },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
   game: null,                        // à vous de jouer : { agents, policy, hours, word, t, rule }, voir sceneGame
@@ -83,6 +80,7 @@ let sim, info, asym = null;
 let tc = 0, playing = false, lastTs = 0, dirty = true, lastT = -1, hover = null;
 let tablesStale = true, lastTables = 0;
 let step = null;                   // pas animé en cours : { from, to, t0 }
+let stopAt = null;                 // la lecture s'arrête en passant cet instant (paramètre « heures » d'un lien)
 const STEP_MS = 350;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -103,6 +101,10 @@ const xStr = Xf => (Xf.q === 1 ? String(Xf.p) : `${Xf.p}/${Xf.q}`);
 /* Puissance de la ressource à l'instant t : segment { p, q } du facteur F(t), besoins et charge sous F(t) */
 const infoAt = t => sim.seg(Math.max(0, t)).info;
 const fLabel = g => "×" + fmt(g.p / g.q);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Nom d'un agent de la simulation : celui donné (lien ?noms=…), sinon sa lettre. À échapper avant tout innerHTML. */
+const aname = i => (state.cfg.names && state.cfg.names[i]) || NAMES[i];
+const chipName = i => `<span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` + (state.cfg.names && state.cfg.names[i] ? ` <span class="nm">${esc(state.cfg.names[i])}</span>` : "");
 
 /* ---------- Formules (KaTeX, embarqué dans assets/vendor) ---------- */
 const TEX_MACROS = { "\\A": "\\mathcal{A}", "\\T": "\\mathcal{T}", "\\indic": "\\mathbf{1}", "\\argmax": "\\operatorname*{arg\\,max}", "\\argmin": "\\operatorname*{arg\\,min}" };
@@ -175,7 +177,7 @@ function meanAt(t, norm) {
 }
 function mainSeries() {
   const S = [], norm = state.norm;
-  for (let i = 0; i < sim.n; i++) S.push({ id: "a" + i, color: acol(i), label: NAMES[i], hidden: hidden.has(i), width: 2,
+  for (let i = 0; i < sim.n; i++) S.push({ id: "a" + i, color: acol(i), label: esc(aname(i)), hidden: hidden.has(i), width: 2,
     value: t => (sim.has(t) ? (norm ? sim.U(t, i) / sim.lam[i] : sim.U(t, i)) : null) });
   if (state.mean) S.push({ id: "mean", color: Charts.css("--muted"), label: tr("mean_label"), dash: [4, 4], width: 1.4, endLabel: false, value: t => meanAt(t, norm) });
   return S;
@@ -206,7 +208,7 @@ function perSeries() {
       m: t => sim.meanU(t, i),
       g: t => (sim.has(t) ? sim.GAc(t, i) : null),
     }[k];
-    S.push({ id: "a" + i, color: acol(i), label: NAMES[i], hidden: hidden.has(i), value: f });
+    S.push({ id: "a" + i, color: acol(i), label: esc(aname(i)), hidden: hidden.has(i), value: f });
     if (k === "y" && !hidden.has(i)) refs.push({ id: "a" + i, y: x, color: acol(i), dash: [2, 4] });
   }
   return { S, refs, integer: k === "u" || k === "d" };
@@ -264,9 +266,10 @@ function frame(ts) {
     if (p >= 1) { tc = step.to; step = null; }
     dirty = true;
   } else if (playing) {
-    const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+    const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0, before = tc;
     tc = Math.min(MAX_T, tc + dt * SPEEDS[state.speedIdx]);
     if (tc >= MAX_T) setPlaying(false);
+    if (stopAt !== null && before < stopAt && tc >= stopAt) { tc = stopAt; setPlaying(false); }   // fin de la démonstration
   }
   gameTick(ts);
   lastTs = ts;
@@ -313,7 +316,7 @@ function renderReadout() {
   $("tnow").textContent = T;
   // largeurs fixes (lettre, mention des ex æquo toujours réservée) : rien ne bouge pendant la lecture
   const k = sim.served(T), nt = sim.ties(T);
-  $("servsw").style.background = avar(k); $("servname").textContent = NAMES[k];
+  $("servsw").style.background = avar(k); $("servname").textContent = aname(k);
   $("servtie").textContent = nt > 1 ? `(${tr("tip_tie", { k: nt })})` : "";
   // charge à l'instant t, sous la puissance F(t) ; le tableau des agents garde la charge de base
   const g = sim.seg(T), I = g.info, pw = g.p !== g.q;
@@ -337,7 +340,7 @@ function renderTables() {
     for (let t = tA; t <= T; t++) { const v = sim.U(t, i); if (v < lo) lo = v; if (v > hi) hi = v; }
     const y = sim.y(T, i), r = y === null ? null : I.x[i] - y, m = sim.meanU(T, i), ga = sim.GAc(T, i);
     su += sim.U(T, i); sm += m; sg += ga;
-    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${sim.lam[i]}</td><td>${fmt(sim.sigAt(T, i))}</td>` +
+    h += `<tr data-agent="${i}"><td>${chipName(i)}</td><td>${sim.lam[i]}</td><td>${fmt(sim.sigAt(T, i))}</td>` +
       `<td title="${fmt(I.x[i])}">${fracStr(sim.lam[i] * g.q, sim.sig[i] * g.p)}</td><td>${fmt(sim.U(T, i))}</td><td>${sim.Nc(T, i)}</td><td>${fmt(y)}</td>` +
       `<td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(m)}</td><td>${fmt(lo)} / ${fmt(hi)}</td><td>${fmt(ga)}</td></tr>`;
   }
@@ -364,7 +367,7 @@ function renderAsym() {
   let h = `<thead><tr>${C.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
   A.agents.forEach((a, i) => {
     const r = A.load.x[i] - a.y;
-    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${fmt(a.hi)}</td><td>${fmt(a.lo)}</td><td>${fmt(a.mean)}</td>` +
+    h += `<tr data-agent="${i}"><td>${chipName(i)}</td><td>${fmt(a.hi)}</td><td>${fmt(a.lo)}</td><td>${fmt(a.mean)}</td>` +
       `<td>${fmt(a.y)}</td><td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(a.gamma)}</td></tr>`;
   });
   tab.innerHTML = h + "</tbody>";
@@ -394,9 +397,9 @@ function legend(el, items, toggle) {
   });
 }
 function renderLegends() {
-  const ag = Array.from({ length: sim.n }, (_, i) => ({ id: "a" + i, agent: i, color: avar(i), label: `${NAMES[i]} <span class="muted">λ=${sim.lam[i]} σ=${sim.sig[i]}</span>`, off: hidden.has(i) }));
+  const ag = Array.from({ length: sim.n }, (_, i) => ({ id: "a" + i, agent: i, color: avar(i), label: `${esc(aname(i))} <span class="muted">λ=${sim.lam[i]} σ=${sim.sig[i]}</span>`, off: hidden.has(i) }));
   legend($("legend"), state.mean ? [...ag, { id: "mean", color: "var(--muted)", label: tr("mean_label"), dash: true }] : ag, true);
-  legend($("perlegend"), ag.map(a => ({ ...a, label: NAMES[a.agent] })), true);
+  legend($("perlegend"), ag.map(a => ({ ...a, label: esc(aname(a.agent)) })), true);
   legend($("globlegend"), globSeries().map(s => ({ id: s.id, color: s.color, label: s.label })), false);
   $("maintitle").innerHTML = tr(state.norm ? "main_title_norm" : "main_title");
   histRef = null;                                          // libellé de la référence : remis par drawHist
@@ -413,7 +416,7 @@ function flash(html, id = "agentmsg") {
 function renderAgents() {
   const tb = $("agents"), A = state.cfg.agents;
   tb.innerHTML = A.map((a, i) => `<tr data-agent="${i}">` +
-    `<td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td>` +
+    `<td><span class="chip" style="background:${avar(i)}" title="${esc(aname(i))}">${NAMES[i]}</span></td>` +
     `<td><input type="number" id="ag-${i}-u0" min="0" step="1" value="${a.u0}" aria-label="u(0) ${NAMES[i]}"></td>` +
     `<td><input type="number" id="ag-${i}-lam" min="1" step="1" value="${a.lam}" aria-label="λ ${NAMES[i]}"></td>` +
     `<td><input type="number" id="ag-${i}-sig" min="${a.lam + 1}" step="1" value="${a.sig}" aria-label="σ ${NAMES[i]}"></td>` +
@@ -426,6 +429,7 @@ function renderAgents() {
   tb.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
     const d = +b.dataset.del, drop = L => L.filter(i => i !== d).map(i => (i > d ? i - 1 : i));
     state.cfg.agents.splice(d, 1); state.cfg.prio = drop(state.cfg.prio); state.cfg.order = drop(state.cfg.order);
+    for (const k of ["names", "decl"]) if (state.cfg[k]) { state.cfg[k].splice(d, 1); if (state.cfg[k].every(v => v === null)) state.cfg[k] = null; }
     state.cfg.boosts = state.cfg.boosts.filter(x => x.agent !== d).map(x => ({ ...x, agent: x.agent > d ? x.agent - 1 : x.agent }));
     hidden.clear(); renderPolicy(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
   }));
@@ -443,6 +447,7 @@ function commitAgent(inp) {
     if (!Number.isInteger(v) || v < 1) { flash(tr("err_lam")); inp.value = a.lam; return; }
     a.lam = v;
     if (a.sig <= a.lam) { a.sig = a.lam + 1; flash(tr("err_sigma", { a: NAMES[i], v: a.sig })); }
+    renderDecl();
   } else {
     if (!Number.isInteger(v) || v <= a.lam) { a.sig = Math.max(a.lam + 1, Number.isInteger(v) ? v : a.sig); flash(tr("err_sigma", { a: NAMES[i], v: a.sig })); }
     else a.sig = v;
@@ -534,9 +539,9 @@ function commitPower(inp) {
 
 /* =============================================================================
    À vous de jouer : un GPU partagé, une scène lisible au fond d'une salle. Trois politiques : « manuel » (un clic,
-   ou A, B, C…, sert une personne pendant une heure), « tourniquet » et « regle » (servir le plus grand u/λ̂, où λ̂
-   sont les λ déclarés). Retard = u/λ (vrais λ), en heures. « Et la règle ? » superpose la règle depuis le même départ.
-   Tout le réglage peut venir de l'URL (sceneFromURL, voir le README) ; « Copier le lien » fait l'inverse.
+   ou A, B, C…, sert une personne pendant une heure), « tourniquet » et « regle » (servir le plus grand u/λ).
+   Retard = u/λ, en heures. « Et la règle ? » superpose la règle depuis le même départ.
+   Un lien ?politique=manuel (ou ?scenario=jeu) ouvre directement cet onglet (readURL).
    ============================================================================= */
 let gsim = null, grule = null;
 /* Transition : l'instant affiché gtc glisse vers le nombre de pas (ease-out). gdraw est la trajectoire tracée :
@@ -546,34 +551,29 @@ let gplay = false, gnext = 0;                          // lecture automatique (t
 const GSTEP_MS = 450, MARK = 40;                     // durée d'un pas animé ; diamètre des avatars sur le tracé
 const marks = Array.from({ length: 8 }, () => ({ dx: 0 }));   // décalage horizontal (lissé) de chaque avatar
 const gIds = n => Array.from({ length: n }, (_, i) => i);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const noAccent = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-/** Scène d'un scénario nommé (ou la scène par défaut : manuel, GPU normal, Alice, Bob, Charlie) */
-function sceneGame(key) {
-  const sc = GAME.scenarios[key] || GAME.scenarios.jeu, P = GAME.gpus[sc.gpu];
-  return { agents: P.lam.map((lam, i) => ({ name: GAME.names[i], lam, sig: P.sig[i], u0: 0, decl: sc.declare ? sc.declare[i] : null })),
-    policy: sc.politique, hours: GAME.hours, word: [], t: 0, rule: false };
+/** Scène par défaut : manuel, GPU normal, Alice, Bob et Charlie */
+function sceneGame() {
+  const P = GAME.gpus.normal;
+  return { agents: P.lam.map((lam, i) => ({ name: GAME.names[i], lam, sig: P.sig[i], u0: 0 })), policy: "manuel", hours: GAME.hours, word: [], t: 0, rule: false };
 }
 const gAgents = () => state.game.agents;
-const isLie = a => a.decl !== null && a.decl !== a.lam;
-const lies = () => gAgents().some(isLie);
-/** Superposition « Et la règle ? » (manuel, tourniquet), ou « Et sans mensonge ? » (règle, si quelqu'un ment) */
-const overlayKind = () => (state.game.policy !== "regle" ? "rule" : lies() ? "honest" : null);
+/** Superposition « Et la règle ? » : en manuel et avec le tourniquet (avec la règle, elle serait identique) */
+const overlayKind = () => (state.game.policy !== "regle" ? "rule" : null);
 const gameT = () => (state.game.policy === "manuel" ? state.game.word.length : state.game.t);
 const simAgents = () => gAgents().map(a => ({ u0: a.u0, lam: a.lam, sig: a.sig }));
-const ruleCfg = honest => ({ agents: simAgents(), policy: "argmax", chi: "prio", prio: gIds(gAgents().length),
-  decl: !honest && lies() ? gAgents().map(a => a.decl ?? a.lam) : undefined });
+const ruleCfg = () => ({ agents: simAgents(), policy: "argmax", chi: "prio", prio: gIds(gAgents().length) });
 
 /** Recalcule les trajectoires après un changement (réglage, mot) ; how = "fwd", "back" ou "jump" (sans animation). */
 function gameBuild(how) {
   const G = state.game, auto = G.policy !== "manuel", T = gameT();
   const old = gdraw && gsim && gdraw.len >= gsim.len ? gdraw : gsim;
-  gsim = new Model.Sim(G.policy === "tourniquet" ? { agents: simAgents(), policy: "rr" } : G.policy === "regle" ? ruleCfg(false)
+  gsim = new Model.Sim(G.policy === "tourniquet" ? { agents: simAgents(), policy: "rr" } : G.policy === "regle" ? ruleCfg()
     : { agents: simAgents(), word: G.word.slice() });
   gsim.ensure(auto ? G.hours : T);
   const ov = overlayKind();
-  grule = ov ? new Model.Sim(ruleCfg(ov === "honest")) : null;
+  grule = ov ? new Model.Sim(ruleCfg()) : null;
   if (grule) grule.ensure(auto ? G.hours : T);
   gameShow(T, how, how === "back" && !auto ? old : gsim);
 }
@@ -668,7 +668,7 @@ function renderWords(pop) {
   }
   const fs = parseFloat(getComputedStyle(A).fontSize) || 21.6, n = Math.max(2, Math.floor((A.clientWidth + 4) / (1.65 * fs + 4)));
   A.innerHTML = wordHtml(G.policy === "manuel" ? G.word : servedWord(gsim, T), n, pop);
-  $("grl").textContent = tr(ov === "honest" ? "g_honest_word" : "g_rule_word");
+  $("grl").textContent = tr("g_rule_word");
   R.innerHTML = R.hidden ? "" : wordHtml(servedWord(grule, T), n, pop);
 }
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
@@ -683,7 +683,7 @@ function renderGameButtons() {
   $("gfirst").disabled = $("gprev").disabled = !T; $("gnext").disabled = T >= G.hours;
   $("gplaytxt").textContent = tr(gplay ? "pause" : "play"); $("gplayico").setAttribute("d", ICONS[gplay ? "pause" : "play"]);
   const R = $("grule"); R.hidden = !ov;
-  R.textContent = tr(ov === "honest" ? "g_honest" : "g_rule"); R.title = tr(ov === "honest" ? "g_honest_title" : "g_rule_title");
+  R.textContent = tr("g_rule"); R.title = tr("g_rule_title");
   R.setAttribute("aria-pressed", !!(G.rule && ov));
 }
 function renderGame() {
@@ -692,29 +692,27 @@ function renderGame() {
   renderGameButtons();
   const L = $("gload");
   L.textContent = `X = ${xStr(I.Xf)} · ${tr("regime_" + I.regime)}`; L.className = "pill regime " + I.regime; L.title = tr("regime_tip_" + I.regime);
-  const liars = A.filter(isLie).map(a => tr("g_intro_lie", { a: a.name, d: nf1.format(a.decl), l: a.lam }));
-  $("gintro").textContent = [tr("g_intro"), tr("g_intro_" + G.policy), ...(G.policy === "manuel" ? [] : liars)].join(" ");
+  $("gintro").textContent = tr("g_intro") + " " + tr("g_intro_" + G.policy);
   $("gt").textContent = T;
   A.forEach((a, i) => {
     const u = gsim.U(T, i), el = $(`g-ret-${i}`), v = nf1.format(u / a.lam);
     if (el.textContent !== v) { el.textContent = v; if (gaction !== "jump") restart(el, "bump"); }
     $(`g-q-${i}`).textContent = tr(u === 0 ? "g_queue_0" : u === 1 ? "g_queue_1" : "g_queue_n", { u });
-    $(`g-par-${i}`).innerHTML = isLie(a) ? tr("g_params_lie", { l: a.lam, d: `<b class="lie">${nf1.format(a.decl)}</b>`, s: a.sig }) : tr("g_params", { l: a.lam, s: a.sig });
+    $(`g-par-${i}`).textContent = tr("g_params", { l: a.lam, s: a.sig });
   });
   // gaspillage du dernier pas : capacité du GPU que la file de la personne servie n'a pas pu remplir (avant les mots : il prend sa place)
   const g = T ? gsim.waste(T - 1) : 0, Wm = $("gwaste"), msg = g > 0 ? tr(g === 1 ? "g_waste_1" : "g_waste_n", { g: fmt(g), a: A[gsim.served(T - 1)].name }) : "";
   if (Wm.textContent !== msg || (msg && fwd)) { Wm.textContent = msg; if (msg) restart(Wm, "show"); }
   renderWords(fwd);
-  $("glegend").textContent = G.rule && ov ? tr(ov === "honest" ? "g_legend_honest" : manual ? "g_legend" : "g_legend_rr") : "";
+  $("glegend").textContent = G.rule && ov ? tr(manual ? "g_legend" : "g_legend_rr") : "";
   $("ghint").textContent = manual ? tr("g_hint", { keys: NAMES.slice(0, A.length).split("").join(", "), names: A.map(a => a.name).join(", ") }) : tr("g_hint_auto", { h: G.hours });
-  if (!$("gsettings").hidden) $("glink").value = scenarioURL();
 }
 function drawPlay() {
   if (!gdraw) return false;
   const G = state.game, A = G.agents, ov = overlayKind(), S = [], val = (M, i) => t => (M.has(t) ? M.U(t, i) / M.lam[i] : null);
   A.forEach((a, i) => S.push({ id: "a" + i, color: gink(i), label: esc(a.name), width: 3.5, value: val(gdraw, i) }));
   if (G.rule && grule) A.forEach((a, i) =>
-    S.push({ id: "r" + i, color: gink(i), label: tr(ov === "honest" ? "g_honest_series" : "g_rule_series", { a: esc(a.name) }), width: 2.4, dash: [8, 7], value: val(grule, i) }));
+    S.push({ id: "r" + i, color: gink(i), label: tr("g_rule_series", { a: esc(a.name) }), width: 2.4, dash: [8, 7], value: val(grule, i) }));
   // les avatars font office d'étiquettes : pas de noms en bout de courbe, mais de la place à droite pour eux
   const moving = charts.play.draw({ series: S, x0: 0, x1: Math.max(G.hours, gtc + 1), tEnd: gtc, endLabels: false, integerY: true, yLabel: tr("g_ylabel"),
     ribbon: { served: t => gdraw.served(t), color: gfill, textColor: gon, name: k => NAMES[k], servedLabel: tr("tip_served") } });
@@ -758,18 +756,11 @@ function setGamePolicy(p) {
 function setGameGpu(k) {
   const G = state.game, P = GAME.gpus[k]; setGplay(false);
   const keep = G.agents.length === 3;
-  G.agents = P.lam.map((lam, i) => ({ name: keep ? G.agents[i].name : GAME.names[i], lam, sig: P.sig[i], u0: keep ? G.agents[i].u0 : 0, decl: keep ? G.agents[i].decl : null }));
+  G.agents = P.lam.map((lam, i) => ({ name: keep ? G.agents[i].name : GAME.names[i], lam, sig: P.sig[i], u0: keep ? G.agents[i].u0 : 0 }));
   G.word = []; G.t = 0;                                    // nouveau GPU : on repart de zéro
   renderPlayers(); renderGSettings(); gameBuild("jump");
 }
-function loadScene(k) {
-  setGplay(false); const rule = state.game.rule;
-  state.game = sceneGame(k); state.game.rule = rule;
-  renderPlayers(); renderGSettings(); gameBuild("jump");
-}
 function renderGSettings() {
-  $("gscen").innerHTML = Object.keys(GAME.scenarios).map(k => `<button type="button" class="btn small" data-scen="${k}">${tr("g_sc_" + k)}</button>`).join("");
-  $("gscen").querySelectorAll("[data-scen]").forEach(b => b.addEventListener("click", () => loadScene(b.dataset.scen)));
   const A = gAgents();
   $("gagents").innerHTML = A.map((a, i) => `<tr data-agent="${i}">` +
     `<td><span class="chip gchip" style="${gvar(i)}">${NAMES[i]}</span></td>` +
@@ -777,7 +768,6 @@ function renderGSettings() {
     `<td><input type="number" id="ga-${i}-lam" min="1" step="1" value="${a.lam}" aria-label="λ ${NAMES[i]}"></td>` +
     `<td><input type="number" id="ga-${i}-sig" min="${a.lam + 1}" step="1" value="${a.sig}" aria-label="σ ${NAMES[i]}"></td>` +
     `<td><input type="number" id="ga-${i}-u0" min="0" step="1" value="${a.u0}" aria-label="u(0) ${NAMES[i]}"></td>` +
-    `<td><input type="number" id="ga-${i}-decl" min="0.001" step="any" value="${a.decl ?? ""}" placeholder="${a.lam}" aria-label="${tr("g_col_decl")} ${NAMES[i]}"></td>` +
     `<td>${A.length > 1 ? `<button class="del" type="button" data-gdel="${i}" title="${tr("g_remove", { a: esc(a.name) })}" aria-label="${tr("g_remove", { a: esc(a.name) })}">×</button>` : ""}</td></tr>`).join("");
   $("gagents").querySelectorAll("input").forEach(inp => {
     inp.addEventListener("change", () => commitGAgent(inp));
@@ -790,7 +780,6 @@ function renderGSettings() {
   $("gaddagent").disabled = A.length >= GAME.maxAgents;
   $("gaddagent").title = A.length >= GAME.maxAgents ? tr("g_full") : "";
   $("ghours").value = state.game.hours;
-  $("glink").value = scenarioURL();
 }
 function commitGAgent(inp) {
   const [, si, key] = inp.id.split("-"), i = +si, a = gAgents()[i], raw = inp.value.trim(), v = Number(raw);
@@ -802,23 +791,24 @@ function commitGAgent(inp) {
   } else if (key === "lam") {
     if (!Number.isInteger(v) || v < 1) return bad(tr("err_lam"), a.lam);
     a.lam = v; if (a.sig <= v) { a.sig = v + 1; flash(tr("err_sigma", { a: NAMES[i], v: a.sig }), "gsetmsg"); }
-    if (a.decl === v) a.decl = null;
   } else if (key === "sig") {
     if (!Number.isInteger(v) || v <= a.lam) return bad(tr("err_sigma", { a: NAMES[i], v: a.sig }), a.sig);
     a.sig = v;
-  } else if (key === "u0") {
+  } else {
     if (!Number.isInteger(v) || v < 0) return bad(tr("err_u0"), a.u0);
     a.u0 = v;
-  } else if (raw === "") a.decl = null;
-  else if (!(v > 0) || !/^\d+(\.\d{1,3})?$/.test(raw)) return bad(tr("g_err_decl"), a.decl ?? "");
-  else a.decl = v === a.lam ? null : v;
+  }
   // ligne mise à jour sur place : le focus reste où il est (Tab vers la case suivante)
-  $(`ga-${i}-sig`).value = a.sig; $(`ga-${i}-sig`).min = a.lam + 1; $(`ga-${i}-decl`).placeholder = a.lam; $(`ga-${i}-decl`).value = a.decl ?? "";
+  $(`ga-${i}-sig`).value = a.sig; $(`ga-${i}-sig`).min = a.lam + 1;
   if (key === "lam" || key === "sig") renderGameButtons();
   gameBuild("jump");
 }
 
-/* ---------- Liens de scénario : ?scenario=…&lambda=…&sigma=…&noms=…&u0=…&politique=…&heures=…&declare=… ---------- */
+/* =============================================================================
+   Liens de scénario pour la simulation : ?scenario=…&lambda=…&sigma=…&noms=…&u0=…&politique=…&heures=…&declare=…
+   (aussi après un « # », si une diapo perd la partie « ? »). « politique=manuel » (ou scenario=jeu) ouvre
+   « À vous de jouer » avec ces agents. Voir le README.
+   ============================================================================= */
 const URL_KEYS = ["scenario", "lambda", "sigma", "noms", "u0", "politique", "heures", "declare"];
 /** Liste d'entiers ≥ min séparés par des virgules, ou null */
 function intList(s, min) {
@@ -830,89 +820,129 @@ function declList(s) {
   const L = s.split(/[,;]/).map(x => x.trim());
   return L.every(x => x === "" || (/^\d{1,6}(\.\d{1,3})?$/.test(x) && +x > 0)) ? L.map(x => (x === "" ? null : Number(x))) : null;
 }
-/**
- * Scène décrite par l'URL (paramètres après « ? », ou après « # » si une diapo perd la partie « ? »), ou null.
- * Ordre : valeurs par défaut, puis le scénario nommé, puis les paramètres explicites. Un paramètre invalide
- * garde sa valeur par défaut et ajoute un avertissement.
- */
-function sceneFromURL() {
+/** Réglage complet d'un scénario du menu, tel que l'ouvre un lien ?scenario=… (politique par défaut : la règle) */
+function presetCfg(key) {
+  const P = PRESETS[key], id = gIds(P.agents.length);
+  return { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: P.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
+    chi: P.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })),
+    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })), names: P.names ? P.names.slice() : null, decl: P.decl ? P.decl.slice() : null };
+}
+function urlParams() {
   const P = new URLSearchParams(location.search), h = location.hash.slice(1);
   if (h && !h.startsWith("s=")) new URLSearchParams(h).forEach((v, k) => { if (!P.has(k)) P.set(k, v); });
+  return P;
+}
+/**
+ * Réglage décrit par l'URL, ou null : { kind: "sim", cfg, stopAt, warnings } ou { kind: "game", game, warnings }.
+ * Ordre : valeurs par défaut (eq5 pour la simulation, GPU normal pour le jeu), puis le scénario nommé, puis
+ * les paramètres explicites. Un paramètre invalide garde sa valeur par défaut et ajoute un avertissement.
+ */
+function readURL() {
+  const P = urlParams();
   if (!URL_KEYS.some(k => P.has(k))) return null;
   const W = [], get = k => P.get(k).trim();
   P.forEach((_, k) => { if (!URL_KEYS.includes(k) && k !== "lang") W.push(tr("url_unknown", { p: k })); });
-  let key = null;
-  if (P.has("scenario")) { key = get("scenario").toLowerCase(); if (!GAME.scenarios[key]) { W.push(tr("url_scenario", { v: get("scenario") })); key = null; } }
-  const g = sceneGame(key), A0 = g.agents, n0 = A0.length;
+  let key = null, pol = null;
+  if (P.has("scenario")) { const v = get("scenario"); key = v.toLowerCase(); if (key !== "jeu" && !(key in PRESETS)) { W.push(tr("url_scenario", { v })); key = null; } }
+  if (P.has("politique")) { const v = noAccent(get("politique").toLowerCase()); if (GAME.policies.includes(v)) pol = v; else W.push(tr("url_policy", { v: get("politique") })); }
+  const manual = pol === "manuel" || (pol === null && key === "jeu");
+  const gpu = GAME.gpus.normal, base = key && key !== "jeu" ? presetCfg(key)
+    : manual || key === "jeu" ? { ...presetCfg("acte2"), agents: gpu.lam.map((lam, i) => ({ u0: 0, lam, sig: gpu.sig[i] })) } : presetCfg("eq5");
+  const A0 = base.agents, n0 = A0.length;
   let lam = A0.map(a => a.lam);
-  if (P.has("lambda")) { const L = intList(get("lambda"), 1); if (L && L.length <= GAME.maxAgents) lam = L; else W.push(tr("url_lambda")); }
-  const n = lam.length, same = n === n0;
-  const count = (p, k) => W.push(tr("url_count", { p, k, n }));
+  if (P.has("lambda")) { const L = intList(get("lambda"), 1); if (L && L.length <= Model.MAX_AGENTS) lam = L; else W.push(tr("url_lambda")); }
+  const n = lam.length, same = n === n0, id = gIds(n), count = (p, k) => W.push(tr("url_count", { p, k, n }));
   let sig = same && A0.every((a, i) => a.sig > lam[i]) ? A0.map(a => a.sig) : lam.map(l => (n + 1) * l);
   if (P.has("sigma")) {
     const L = intList(get("sigma"), 1);
     if (!L) W.push(tr("url_int", { p: "sigma" })); else if (L.length !== n) count("sigma", L.length);
-    else if (L.some((s, i) => s <= lam[i])) W.push(tr("url_sigma")); else sig = L;
+    else if (L.some((v, i) => v <= lam[i])) W.push(tr("url_sigma")); else sig = L;
   }
-  let names = same ? A0.map(a => a.name) : GAME.names.slice(0, n);
+  let names = manual ? GAME.names.slice(0, n) : same ? base.names : null;
   if (P.has("noms")) { const L = get("noms").split(",").map(x => x.trim()); if (L.length === n && L.every(x => x && x.length <= 24)) names = L; else W.push(tr("url_names", { n })); }
-  let u0 = lam.map(() => 0);
+  let u0 = same ? A0.map(a => a.u0) : lam.map(() => 0);
   if (P.has("u0")) { const L = intList(get("u0"), 0); if (!L) W.push(tr("url_int0", { p: "u0" })); else if (L.length !== n) count("u0", L.length); else u0 = L; }
-  let decl = same ? A0.map(a => a.decl) : lam.map(() => null);
-  if (P.has("declare")) { const L = declList(get("declare")); if (!L) W.push(tr("url_decl")); else if (L.length !== n) count("declare", L.length); else decl = L; }
-  let policy = g.policy;
-  if (P.has("politique")) { const v = noAccent(get("politique").toLowerCase()); if (GAME.policies.includes(v)) policy = v; else W.push(tr("url_policy", { v: get("politique") })); }
-  let hours = g.hours;
-  if (P.has("heures")) { const v = get("heures"); if (/^\d{1,4}$/.test(v) && +v >= 1 && +v <= GAME.maxHours) hours = +v; else W.push(tr("url_hours")); }
-  const agents = lam.map((l, i) => ({ name: names[i], lam: l, sig: sig[i], u0: u0[i], decl: decl[i] === null || decl[i] === l ? null : decl[i] }));
-  return { game: { agents, policy, hours, word: [], t: 0, rule: false }, warnings: W };
-}
-/** Lien vers la scène actuelle : un scénario nommé s'il correspond, sinon les seuls paramètres qui diffèrent du défaut */
-function scenarioURL() {
-  const G = state.game, A = G.agents, n = A.length, q = [];
-  const same = s => s.policy === G.policy && s.agents.length === n && s.agents.every((b, i) => { const a = A[i];
-    return a.name === b.name && a.lam === b.lam && a.sig === b.sig && a.u0 === b.u0 && (a.decl ?? a.lam) === (b.decl ?? b.lam); });
-  const key = Object.keys(GAME.scenarios).find(k => same(sceneGame(k)));
-  if (key) q.push(["scenario", key]);
-  else {
-    const d = sceneGame(null).agents, lam = A.map(a => a.lam), sig = A.map(a => a.sig);
-    const lamDiff = n !== d.length || lam.some((l, i) => l !== d[i].lam), defNames = n === d.length ? d.map(a => a.name) : GAME.names.slice(0, n);
-    if (G.policy !== sceneGame(null).policy) q.push(["politique", G.policy]);
-    if (lamDiff) q.push(["lambda", lam.join(",")]);
-    if (lamDiff || sig.some((s, i) => s !== d[i].sig)) q.push(["sigma", sig.join(",")]);
-    if (A.some((a, i) => a.name !== defNames[i])) q.push(["noms", A.map(a => a.name).join(",")]);
-    if (A.some(a => a.u0)) q.push(["u0", A.map(a => a.u0).join(",")]);
-    if (A.some(isLie)) q.push(["declare", A.map(a => a.decl ?? a.lam).join(",")]);
+  let decl = same ? base.decl : null;
+  if (P.has("declare")) {
+    const L = declList(get("declare"));
+    if (manual) W.push(tr("url_decl_manual")); else if (!L) W.push(tr("url_decl")); else if (L.length !== n) count("declare", L.length); else decl = L;
   }
-  if (G.hours !== GAME.hours) q.push(["heures", G.hours]);
+  let hours = null;
+  if (P.has("heures")) { const v = get("heures"); if (/^\d{1,6}$/.test(v) && +v >= 1 && +v <= (manual ? GAME.maxHours : MAX_T)) hours = +v; else W.push(tr("url_hours")); }
+  if (manual) {
+    const agents = lam.map((l, i) => ({ name: names[i], lam: l, sig: sig[i], u0: u0[i] }));
+    return { kind: "game", game: { agents, policy: "manuel", hours: hours || GAME.hours, word: [], t: 0, rule: false }, warnings: W };
+  }
+  decl = decl && decl.map((v, i) => (v === null || v === lam[i] ? null : v));
+  const cfg = { agents: lam.map((l, i) => ({ u0: u0[i], lam: l, sig: sig[i] })),
+    policy: pol === "tourniquet" ? "rr" : pol === "regle" ? "argmax" : base.policy,
+    order: same ? base.order : id.slice(), chi: same ? base.chi : "prio", prio: same ? base.prio : id.slice(), seed: 1,
+    boosts: base.boosts.filter(b => b.agent < n), powers: base.powers,
+    names: names && names.some((v, i) => v && v !== NAMES[i]) ? names : null, decl: decl && decl.some(v => v !== null) ? decl : null };
+  return { kind: "sim", cfg, stopAt: hours, warnings: W };
+}
+/* Comparaisons pour retrouver un scénario du menu : noms et λ déclarés ramenés à une forme canonique */
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const canonNames = c => (c.names && c.names.some((v, i) => v && v !== NAMES[i]) ? c.names.map((v, i) => v || NAMES[i]) : null);
+const canonDecl = c => (c.decl && c.decl.some((v, i) => v !== null && v !== c.agents[i].lam) ? c.decl.map((v, i) => (v === null || v === c.agents[i].lam ? null : v)) : null);
+const cfgShape = c => ({ agents: c.agents, boosts: c.boosts, powers: c.powers, names: canonNames(c), decl: canonDecl(c) });
+/** Scénario du menu ayant les mêmes agents, apports, puissances, noms et λ déclarés ; d'abord avec la même politique
+    (acte1 et acte2 ne diffèrent que par elle), sinon une autre, que le lien précisera */
+function matchPreset(c) {
+  const fits = (k, samePolicy) => { const p = presetCfg(k); return (!samePolicy || p.policy === c.policy) && sameJSON(cfgShape(p), cfgShape(c)) &&
+    (c.policy === "rr" ? sameJSON(c.order, p.order) : c.chi === "prio" && sameJSON(c.prio, p.prio)); };
+  const K = Object.keys(PRESETS);
+  return K.find(k => fits(k, true)) || K.find(k => fits(k, false)) || null;
+}
+/**
+ * Lien vers le réglage de la simulation : ?scenario=… s'il correspond à un scénario du menu, sinon les paramètres
+ * qui le décrivent. Si le réglage a des options que les paramètres ne décrivent pas (apports, puissance, ex æquo
+ * autres que A, B, C…), c'est le lien complet #s=… (full = true).
+ */
+function simLink() {
+  const c = state.cfg, n = c.agents.length, id = gIds(n), q = [];
+  const key = matchPreset(c);
+  if (key) {
+    q.push(["scenario", key]);
+    if (c.policy !== presetCfg(key).policy) q.push(["politique", c.policy === "rr" ? "tourniquet" : "regle"]);
+  } else {
+    const simple = !c.boosts.length && !c.powers.length && (c.policy === "rr" ? sameJSON(c.order, id) : c.chi === "prio" && sameJSON(c.prio, id));
+    if (!simple) return { url: shareLink(), full: true };
+    if (c.policy === "rr") q.push(["politique", "tourniquet"]);
+    q.push(["lambda", c.agents.map(a => a.lam).join(",")], ["sigma", c.agents.map(a => a.sig).join(",")]);
+    const N = canonNames(c), D = canonDecl(c);
+    if (N) q.push(["noms", N.join(",")]);
+    if (c.agents.some(a => a.u0)) q.push(["u0", c.agents.map(a => a.u0).join(",")]);
+    if (D) q.push(["declare", D.map((v, i) => v ?? c.agents[i].lam).join(",")]);
+  }
+  if (stopAt !== null) q.push(["heures", stopAt]);
   if (state.lang === "en") q.push(["lang", "en"]);
   const enc = v => encodeURIComponent(String(v)).replace(/%2C/gi, ",");
-  return location.href.split(/[?#]/)[0] + (q.length ? "?" + q.map(([k, v]) => `${k}=${enc(v)}`).join("&") : "");
+  return { url: location.href.split(/[?#]/)[0] + (q.length ? "?" + q.map(([k, v]) => `${k}=${enc(v)}`).join("&") : ""), full: false };
 }
-async function copyScenarioLink() {
-  const url = scenarioURL(); $("glink").value = url;
-  try { await navigator.clipboard.writeText(url); toast(tr("g_copied")); }
-  catch (e) { $("glink").focus(); $("glink").select(); window.prompt("URL", url); }
+async function copySimLink() {
+  const { url, full } = simLink();
+  try { await navigator.clipboard.writeText(url); toast(tr(full ? "toast_copied_full" : "toast_copied")); }
+  catch (e) { window.prompt("URL", url); }
 }
-function showGWarn(W) {
-  $("gwarn").hidden = !W.length;
-  $("gwarntxt").textContent = W.length ? `${tr("url_head")} ${W.join(" · ")} — ${tr("url_tail")}` : "";
+function showUrlWarn(W) {
+  $("urlwarn").hidden = !W.length;
+  $("urlwarntxt").textContent = W.length ? `${tr("url_head")} ${W.join(" · ")} — ${tr("url_tail")}` : "";
   if (W.length) console.warn("[convivium] " + W.join(" ; "));
 }
 /** Scène sauvegardée (localStorage, lien #s=) : vérifiée, ou convertie depuis l'ancien format { preset, word, rule } */
 function validGame(G) {
   if (!G || typeof G !== "object") return null;
   if (!Array.isArray(G.agents)) {                                    // ancien format : GPU normal / qui chauffe, mode manuel
-    const g = sceneGame(null), P = GAME.gpus[G.preset in GAME.gpus ? G.preset : "normal"];
+    const g = sceneGame(), P = GAME.gpus[G.preset in GAME.gpus ? G.preset : "normal"];
     g.agents.forEach((a, i) => { a.sig = P.sig[i]; });
     if (Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => k === 0 || k === 1 || k === 2)) g.word = G.word.slice();
     g.rule = G.rule === true; return g;
   }
   const n = G.agents.length;
   if (n < 1 || n > GAME.maxAgents) return null;
-  const agents = G.agents.map(a => ({ name: String(a.name ?? "").replace(/,/g, " ").trim().slice(0, 24), lam: Number(a.lam), sig: Number(a.sig), u0: Number(a.u0),
-    decl: a.decl === null || a.decl === undefined ? null : Number(a.decl) }));
-  if (!agents.every(a => a.name && Number.isInteger(a.lam) && a.lam >= 1 && Number.isInteger(a.sig) && a.sig > a.lam && Number.isInteger(a.u0) && a.u0 >= 0 && (a.decl === null || a.decl > 0))) return null;
+  const agents = G.agents.map(a => ({ name: String(a.name ?? "").replace(/,/g, " ").trim().slice(0, 24), lam: Number(a.lam), sig: Number(a.sig), u0: Number(a.u0) }));
+  if (!agents.every(a => a.name && Number.isInteger(a.lam) && a.lam >= 1 && Number.isInteger(a.sig) && a.sig > a.lam && Number.isInteger(a.u0) && a.u0 >= 0)) return null;
   const policy = GAME.policies.includes(G.policy) ? G.policy : "manuel";
   const hours = Number.isInteger(G.hours) && G.hours >= 1 && G.hours <= GAME.maxHours ? G.hours : GAME.hours;
   const word = Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => Number.isInteger(k) && k >= 0 && k < n) ? G.word.slice() : [];
@@ -930,7 +960,8 @@ function loadPreset(key) {
   state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })),
     policy: P.policy || state.cfg.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
     chi: P.chi || state.cfg.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })),
-    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })) };
+    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })),
+    names: P.names ? P.names.slice() : null, decl: P.decl ? P.decl.slice() : null };
   hidden.clear();
   step = null; tc = 0; renderAll(); rebuild(); renderLegends();
 }
@@ -951,8 +982,33 @@ function renderPolicy() {
   renderOrder("prio"); renderOrder("order");
   $("chihint").textContent = tr("chi_hint_" + state.cfg.chi);
   $("reroll").hidden = state.cfg.chi !== "random";
+  $("declbox").hidden = rr;
+  renderDecl();
   renderRrWarn();
 }
+/* λ déclarés (règle u/λ̂) : un champ par agent, vide = le vrai λ ; le résumé compte les mensonges */
+const declLies = () => (state.cfg.decl || []).reduce((n, v, i) => n + (v !== null && v !== undefined && v !== state.cfg.agents[i].lam ? 1 : 0), 0);
+function renderDecl() {
+  const A = state.cfg.agents, D = state.cfg.decl, k = declLies();
+  $("declsum").textContent = k ? tr(k > 1 ? "decl_sum_n" : "decl_sum_1", { k }) : tr("decl_sum_0");
+  $("declbox").classList.toggle("lie", k > 0);
+  if (k && !$("declbox").open) $("declbox").open = true;
+  $("declgrid").innerHTML = A.map((a, i) => `<label data-agent="${i}"><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` +
+    `<input type="number" id="dl-${i}" min="0.001" step="any" value="${D && D[i] !== null && D[i] !== a.lam ? D[i] : ""}" placeholder="${a.lam}" aria-label="${tr("decl_label")} ${NAMES[i]}"></label>`).join("");
+  $("declgrid").querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("change", () => commitDecl(inp));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  });
+}
+function commitDecl(inp) {
+  const i = +inp.id.split("-")[1], a = state.cfg.agents[i], raw = inp.value.trim(), v = Number(raw);
+  if (raw !== "" && (!(v > 0) || !/^\d+(\.\d{1,3})?$/.test(raw))) { flash(tr("err_decl"), "declmsg"); inp.value = state.cfg.decl && state.cfg.decl[i] !== null ? state.cfg.decl[i] : ""; return; }
+  const D = state.cfg.decl || A0(state.cfg.agents.length);
+  D[i] = raw === "" || v === a.lam ? null : v;
+  state.cfg.decl = D.some(x => x !== null) ? D : null;
+  custom(); rebuild(); renderDecl();
+}
+const A0 = n => Array.from({ length: n }, () => null);
 /* « A », « A et B », « A, B et C » */
 function joinNames(L) {
   const N = L.map(i => NAMES[i]), and = tr("and");
@@ -1066,7 +1122,10 @@ function validCfg(c) {
   const powers = (Array.isArray(c.powers) ? c.powers : []).map(w => ({ f: Number(w.f), t0: Number(w.t0), t1: w.t1 === null || w.t1 === undefined || w.t1 === "" ? null : Number(w.t1) }))
     .filter(w => Model.powerK(w.f) !== null && Number.isInteger(w.t0) && w.t0 >= 0 && w.t0 <= MAX_T && (w.t1 === null || (Number.isInteger(w.t1) && w.t1 > w.t0 && w.t1 <= MAX_T)))
     .slice(0, Model.POWER.maxPeriods);
-  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers };
+  const names = Array.isArray(c.names) && c.names.length === n ? c.names.map(v => (typeof v === "string" && v.trim() ? v.replace(/,/g, " ").trim().slice(0, 24) : null)) : null;
+  const decl = Array.isArray(c.decl) && c.decl.length === n && c.decl.every(v => v === null || Number(v) > 0) ? c.decl.map(v => (v === null ? null : Number(v))) : null;
+  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers,
+    names: names && names.some(v => v) ? names : null, decl: decl && decl.some(v => v !== null) ? decl : null };
 }
 function restore(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -1187,11 +1246,6 @@ function importJson(file) {
   };
   rd.readAsText(file);
 }
-async function copyLink() {
-  const url = shareLink();
-  try { await navigator.clipboard.writeText(url); toast(tr("toast_copied")); }
-  catch (e) { window.prompt("URL", url); }
-}
 
 /* =============================================================================
    Branchements
@@ -1222,7 +1276,9 @@ function wire() {
   $("addagent").addEventListener("click", () => {
     if (state.cfg.agents.length >= Model.MAX_AGENTS) return;
     const k = state.cfg.agents.length;
-    state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(k); state.cfg.order.push(k); renderPolicy(); custom(); renderAgents(); rebuild(); renderLegends();
+    state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(k); state.cfg.order.push(k);
+    for (const key of ["names", "decl"]) if (state.cfg[key]) state.cfg[key].push(null);
+    renderPolicy(); custom(); renderAgents(); rebuild(); renderLegends();
     $(`ag-${state.cfg.agents.length - 1}-lam`).focus();
   });
   $("addboost").addEventListener("click", () => {
@@ -1251,7 +1307,7 @@ function wire() {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !gset.hidden) { gsetShow(false); gbtn.focus(); } });
   $("gaddagent").addEventListener("click", () => {
     const G = state.game, n = G.agents.length; if (n >= GAME.maxAgents) return;
-    setGplay(false); G.agents.push({ name: GAME.names[n], lam: 1, sig: 4, u0: 0, decl: null }); G.word = []; G.t = 0;
+    setGplay(false); G.agents.push({ name: GAME.names[n], lam: 1, sig: 4, u0: 0 }); G.word = []; G.t = 0;
     renderPlayers(); renderGSettings(); gameBuild("jump"); $(`ga-${n}-lam`).focus();
   });
   $("ghours").addEventListener("change", e => {
@@ -1259,9 +1315,13 @@ function wire() {
     if (!Number.isInteger(v) || v < 1 || v > GAME.maxHours) { flash(tr("g_err_hours"), "gsetmsg"); e.target.value = G.hours; return; }
     setGplay(false); G.hours = v; G.t = Math.min(G.t, v); gameBuild("jump");
   });
-  $("gcopy").addEventListener("click", copyScenarioLink);
-  $("glink").addEventListener("focus", e => e.target.select());
-  $("gwarnx").addEventListener("click", () => { $("gwarn").hidden = true; });
+  $("urlwarnx").addEventListener("click", () => { $("urlwarn").hidden = true; });
+  $("copyscen").addEventListener("click", copySimLink);
+  $("declreset").addEventListener("click", () => { state.cfg.decl = null; custom(); rebuild(); renderDecl(); });
+  $("stopat").addEventListener("change", e => {
+    const raw = e.target.value.trim(), v = Number(raw);
+    if (raw === "") stopAt = null; else if (Number.isInteger(v) && v >= 1 && v <= MAX_T) stopAt = v; else e.target.value = stopAt ?? "";
+  });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
   $("mean").addEventListener("change", e => { state.mean = e.target.checked; renderLegends(); dirty = true; save(); });
@@ -1284,7 +1344,7 @@ function wire() {
     else if (k === "png") { if (state.tab !== "sim") { setTab("sim"); render(); } exportPng("main"); }
     else if (k === "json") exportJson();
     else if (k === "import") $("importfile").click();
-    else if (k === "link") copyLink();
+    else if (k === "link") copySimLink();
   });
   $("importfile").addEventListener("change", e => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ""; });
 
@@ -1345,18 +1405,27 @@ function wire() {
   if (!ok) { try { ok = restore(JSON.parse(localStorage.getItem(STORE))); } catch (e) { ok = false; } tc = 0; }
   const qlang = new URLSearchParams(location.search).get("lang");   // ?lang=fr|en l'emporte (lien depuis l'accueil)
   if (qlang === "fr" || qlang === "en") state.lang = qlang;
-  // lien de scénario (?scenario=…, ?lambda=…) : il l'emporte sur la dernière session et ouvre « À vous de jouer »
-  const scene = sceneFromURL();
-  if (scene) { state.game = scene.game; state.tab = "play"; }
-  if (!state.game) state.game = sceneGame(null);
-  if (!ok) { const P = PRESETS.eq5, id = P.agents.map((_, i) => i); state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id.slice(), chi: "prio", prio: id, seed: 1, boosts: [], powers: [] }; }
+  if (!ok) state.cfg = presetCfg("eq5");                // première visite : le scénario par défaut
+  // lien de scénario (?scenario=…, ?lambda=…) : il l'emporte sur la dernière session
+  const scene = readURL();
+  if (scene && scene.kind === "game") { state.game = scene.game; state.tab = "play"; }
+  if (scene && scene.kind === "sim") {
+    state.cfg = scene.cfg; state.preset = matchPreset(scene.cfg) || "custom"; state.tab = "sim"; tc = 0; step = null;
+    stopAt = scene.stopAt;
+    if (stopAt) {                                       // fenêtre de 0 à « heures », lecture assez rapide pour finir en 15 s au plus
+      state.win = Math.max(10, Math.min(300, stopAt)); state.whole = false;
+      while (stopAt / SPEEDS[state.speedIdx] > 15 && state.speedIdx < SPEEDS.length - 1) state.speedIdx++;
+    }
+  }
+  if (!state.game) state.game = sceneGame();
 
   wire();
   renderAll();
   rebuild();
   gameBuild("jump");
   renderLegends();
-  if (scene) showGWarn(scene.warnings);
+  if (scene) showUrlWarn(scene.warnings);
+  $("stopat").value = stopAt ?? "";
   setTab(state.tab);
   setPlaying(!m && state.tab !== "play" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   requestAnimationFrame(frame);
