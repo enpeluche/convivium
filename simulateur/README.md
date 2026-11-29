@@ -10,7 +10,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 
 | Fichier | Rôle |
 |---|---|
-| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple), charge X, parts de référence, détection de période |
+| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple), apports ponctuels et puissance de la ressource (calcul exact), charge X, parts de référence, détection de période |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
 | `assets/app.js` | Interface : éditeur d'agents, lecture, tableaux, exports, sauvegarde. **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
@@ -21,7 +21,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 ## Ajouter un scénario
 
 1. Ajouter une entrée dans `PRESETS` (`app.js`) : `[u(0), λ, σ]` par agent, avec σ > λ.
-   Champs facultatifs : `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) et `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois).
+   Champs facultatifs : `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
 2. Ajouter son nom et sa description dans `presets`, en français et en anglais (`i18n.js`).
 
 ## Raccourcis

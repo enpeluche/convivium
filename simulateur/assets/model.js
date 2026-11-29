@@ -22,6 +22,12 @@
    Augmentation de ressource : un apport ponctuel { agent i, instant t, quantité q } donne, une seule fois,
    σ_i := σ_i + q à l'instant t. Si i est servi en t : u_i(t+1) = max(0, u_i(t) + λ_i − σ_i − q) ;
    sinon l'apport lui revient quand même : u_i(t+1) = max(0, u_i(t) + λ_i − q). Ce qui passe sous 0 est gaspillé.
+
+   Puissance de la ressource : une période { f, t0, t1 } (f ∈ {0,5 ; 0,6 ; … ; 2}, t1 = null : jamais finie)
+   multiplie tous les σ_i par f aux instants t0 ≤ t < t1 ; les périodes qui se chevauchent se multiplient :
+     σ_i(t) = F(t)·σ_i, F(t) = Π f_k,  d'où x_i(t) = x_i / F(t) et X(t) = X / F(t).
+   F(t)·σ_i n'est pas toujours entier : on calcule en entiers en multipliant u, λ, σ et les apports par D,
+   le dénominateur commun des F(t) (cf. la remarque de l'onglet Modèle) ; les accesseurs redivisent par D.
    ============================================================================= */
 "use strict";
 
@@ -30,6 +36,7 @@ const Model = (() => {
   const MAX_AGENTS = 8;
   const CHIS = ["prio", "rot", "random"];
   const POLICIES = ["argmax", "rr"];
+  const POWER = { min: 5, max: 20, den: 10, maxPeriods: 6 };   // f = k/10, k = 5 … 20 (×0,5 … ×2)
 
   /* ---------- Petits outils numériques ---------- */
   function mulberry(seed) {
@@ -46,11 +53,11 @@ const Model = (() => {
   const fracAdd = (A, B) => frac(A.p * B.q + B.p * A.q, A.q * B.q);
 
   /* ---------- Grandeurs statiques ---------- */
-  /** Besoins x_i = λ_i/σ_i, charge X (exacte) et régime. */
-  function load(agents) {
+  /** Besoins x_i = λ_i/(F·σ_i), charge X (exacte) et régime, pour un facteur de puissance F = { p, q } (1 par défaut). */
+  function load(agents, F = { p: 1, q: 1 }) {
     let Xf = { p: 0, q: 1 };
-    const x = agents.map(a => a.lam / a.sig);
-    for (const a of agents) Xf = fracAdd(Xf, frac(a.lam, a.sig));
+    const x = agents.map(a => (a.lam * F.q) / (a.sig * F.p));
+    for (const a of agents) Xf = fracAdd(Xf, frac(a.lam * F.q, a.sig * F.p));
     const X = Xf.p / Xf.q;
     const regime = Xf.p < Xf.q ? "abondance" : Xf.p === Xf.q ? "equilibre" : "famine";
     return { x, X, Xf, regime };
@@ -75,13 +82,35 @@ const Model = (() => {
     return ok ? prio.slice() : Array.from({ length: n }, (_, i) => i);
   }
 
+  /** Facteur f d'une période, en dixièmes (5 … 20), ou null s'il n'est pas sur l'échelle. */
+  function powerK(f) {
+    const k = Math.round(f * POWER.den);
+    return Number.isFinite(f) && Math.abs(f * POWER.den - k) < 1e-9 && k >= POWER.min && k <= POWER.max ? k : null;
+  }
+  /**
+   * Découpe [0, ∞) en segments [a, b) de facteur constant F = p/q (fraction réduite), les segments voisins
+   * de même facteur étant fusionnés. Le dernier segment a b = Infinity : c'est le régime final.
+   */
+  function powerSegments(powers) {
+    const P = (powers || []).filter(w => powerK(w.f) !== null && w.t0 >= 0 && (w.t1 === null || w.t1 === undefined || w.t1 > w.t0));
+    const cuts = [...new Set([0, ...P.map(w => w.t0), ...P.filter(w => w.t1 != null).map(w => w.t1)])].sort((a, b) => a - b);
+    const segs = [];
+    cuts.forEach((a, j) => {
+      let F = { p: 1, q: 1 };
+      for (const w of P) if (w.t0 <= a && (w.t1 == null || a < w.t1)) F = frac(F.p * powerK(w.f), F.q * POWER.den);
+      const b = j + 1 < cuts.length ? cuts[j + 1] : Infinity, last = segs[segs.length - 1];
+      if (last && last.p === F.p && last.q === F.q) last.b = b; else segs.push({ a, b, p: F.p, q: F.q });
+    });
+    return segs;
+  }
+
   /* ---------- Simulation ----------
      Stockage compact : un grand tableau typé par grandeur, ligne t = instant t (n colonnes),
-     agrandi par doublement. Environ 32·n octets par instant.
+     agrandi par doublement. Environ 32·n octets par instant. États et gaspillage stockés × D (entiers).
        U(t, i)   état u_i(t)                         (t = 0 … len)
        Nc(t, i)  services reçus avant t, N_i(t)
        SUm(t, i) Σ_{k<t} u_i(k)                      (pour les moyennes)
-       GAc(t, i) Σ_{k<t} γ_i(k)                      (gaspillage normalisé cumulé)
+       GAc(t, i) Σ_{k<t} γ_i(k)                      (gaspillage normalisé cumulé, γ = g / σ_i(t))
        served(t), waste(t) = g_{s(t)}(t), ties(t) = nombre d'ex æquo départagés par χ  (t < len)
   */
   class Sim {
@@ -96,6 +125,15 @@ const Model = (() => {
       this.rank = new Int32Array(n); prio.forEach((i, r) => { this.rank[i] = r; });
       this.rot = 0;                                   // tourniquet : premier candidat à la prochaine égalité
       this.rng = mulberry(9001 + 7919 * (cfg.seed || 1));
+      // puissance : segments de facteur constant, échelle entière D, σ_i(t)·D par segment, besoins par segment
+      this.segs = powerSegments(cfg.powers);
+      const D = this.D = this.segs.reduce((m, g) => m / gcd(m, g.q) * g.q, 1);
+      for (const g of this.segs) {
+        g.sigD = Float64Array.from(this.sig, s => s * g.p * (D / g.q));
+        g.info = load(cfg.agents, g);
+      }
+      this.lamD = Float64Array.from(this.lam, l => l * D);
+      this.si = 0;                                    // segment de l'instant this.len
       // apports ponctuels : instant t → Float64Array(n) des quantités (cumulées si plusieurs)
       this.boost = new Map(); this.lastBoost = -1;
       for (const b of cfg.boosts || []) {
@@ -104,9 +142,11 @@ const Model = (() => {
         this.boost.get(b.t)[b.agent] += b.q;
         if (b.t > this.lastBoost) this.lastBoost = b.t;
       }
+      // à partir de tStable, la règle ne change plus (dernier apport passé, facteur final atteint)
+      this.tStable = Math.max(this.lastBoost + 1, this.segs[this.segs.length - 1].a);
       this.len = 0; this.cap = 0;
       this.alloc(1024);
-      cfg.agents.forEach((a, i) => { this._u[i] = a.u0; });
+      cfg.agents.forEach((a, i) => { this._u[i] = a.u0 * D; });
     }
     alloc(cap) {
       const n = this.n, rows = (cap + 1) * n;
@@ -117,17 +157,21 @@ const Model = (() => {
       this.cap = cap;
     }
 
-    U(t, i) { return this._u[t * this.n + i]; }
+    U(t, i) { return this._u[t * this.n + i] / this.D; }
     Nc(t, i) { return this._N[t * this.n + i]; }
-    SUm(t, i) { return this._SU[t * this.n + i]; }
+    SUm(t, i) { return this._SU[t * this.n + i] / this.D; }
     GAc(t, i) { return this._GA[t * this.n + i]; }
-    row(t) { return this._u.subarray(t * this.n, (t + 1) * this.n); }
+    row(t) { return Array.from(this._u.subarray(t * this.n, (t + 1) * this.n), v => v / this.D); }
+    rowKey(t) { return Array.prototype.join.call(this._u.subarray(t * this.n, (t + 1) * this.n), ","); }   // entiers exacts
     Nrow(t) { return this._N.subarray(t * this.n, (t + 1) * this.n); }
     has(t) { return t >= 0 && t <= this.len; }
     served(t) { return t < this.len ? this._s[t] : null; }
     ties(t) { return t < this.len ? this._t[t] : 0; }
-    waste(t) { return t < this.len ? this._g[t] : null; }
+    waste(t) { return t < this.len ? this._g[t] / this.D : null; }
     boostAt(t) { return this.boost.get(t) || null; }                                         // apports en t, ou null
+    /** Segment de puissance de l'instant t : { a, b, p, q, info: { x, X, Xf, regime } } */
+    seg(t) { const S = this.segs; let j = S.length - 1; while (j > 0 && S[j].a > t) j--; return S[j]; }
+    sigAt(t, i) { const g = this.seg(t); return this.sig[i] * g.p / g.q; }                    // σ_i(t) = F(t)·σ_i
 
     /* Grandeurs dérivées */
     y(t, i) { return t >= 1 && t <= this.len ? this.Nc(t, i) / t : null; }                   // part reçue
@@ -154,20 +198,21 @@ const Model = (() => {
     }
 
     step() {
-      const t = this.len, n = this.n;
+      const t = this.len, n = this.n, D = this.D;
       if (t + 1 >= this.cap) this.alloc(this.cap * 2);
       const o = t * n, p = o + n, u = this._u;
       const [k, nt] = this.choose(t, o);
-      const B = this.boost.get(t);
+      while (this.si + 1 < this.segs.length && this.segs[this.si + 1].a <= t) this.si++;
+      const sig = this.segs[this.si].sigD, B = this.boost.get(t);
       let waste = 0;
       for (let i = 0; i < n; i++) {
-        const q = B ? B[i] : 0;
-        let v = u[o + i] + this.lam[i] - (i === k ? this.sig[i] : 0) - q, w = 0;
+        const q = B ? B[i] * D : 0;
+        let v = u[o + i] + this.lamD[i] - (i === k ? sig[i] : 0) - q, w = 0;
         if (v < 0 && (i === k || q > 0)) { w = -v; v = 0; }
         u[p + i] = v; waste += w;
         this._N[p + i] = this._N[o + i] + (i === k ? 1 : 0);
         this._SU[p + i] = this._SU[o + i] + u[o + i];
-        this._GA[p + i] = this._GA[o + i] + w / this.sig[i];
+        this._GA[p + i] = this._GA[o + i] + w / sig[i];
       }
       this._s[t] = k; this._g[t] = waste; this._t[t] = nt;
       this.len = t + 1;
@@ -175,31 +220,35 @@ const Model = (() => {
     ensure(T) { while (this.len < T) this.step(); }
   }
 
-  /** Tourniquet simple : agents dont le besoin dépasse la part 1/n (x_i > 1/n, en entiers n·λ_i > σ_i), donc dont l'état diverge. */
-  function rrOver(agents) {
+  /** Tourniquet simple : agents dont le besoin dépasse la part 1/n (x_i > 1/n, en entiers n·λ_i·q > σ_i·p pour F = p/q), donc dont l'état diverge. */
+  function rrOver(agents, F = { p: 1, q: 1 }) {
     const n = agents.length, L = [];
-    agents.forEach((a, i) => { if (n * a.lam > a.sig) L.push(i); });
+    agents.forEach((a, i) => { if (n * a.lam * F.q > a.sig * F.p) L.push(i); });
     return L;
   }
+  /** Facteur de puissance final (après la dernière période qui se termine). */
+  function finalPower(powers) { const S = powerSegments(powers); return S[S.length - 1]; }
 
   /**
    * Régime asymptotique : avec une politique déterministe, l'état suivant ne dépend que de l'état courant
    * (et de la position du tourniquet χ, ou de t mod n pour le tourniquet simple) ; la trajectoire est donc
    * ultimement périodique dès qu'un état se répète (on ne cherche la répétition qu'après le dernier apport ponctuel).
-   * Renvoie { status, tau0, tau, word, agents: [{ mean, lo, hi, y, gamma }] } ; status "diverge" donne aussi over (agents x_i > 1/n).
+   * La recherche commence quand la règle ne change plus (dernier apport passé, facteur de puissance final F atteint).
+   * Renvoie { status, F, load, tau0, tau, word, agents: [{ mean, lo, hi, y, gamma }] }, où load = besoins et charge
+   * sous F ; status "diverge" donne aussi over (agents x_i > 1/n).
    */
-  function asymptotic(cfg, X, limit = 60000) {
-    const rr = cfg.policy === "rr";
-    if (rr) { const over = rrOver(cfg.agents); if (over.length) return { status: "diverge", over }; }
+  function asymptotic(cfg, limit = 60000) {
+    const rr = cfg.policy === "rr", F = finalPower(cfg.powers), L = load(cfg.agents, F);
+    if (rr) { const over = rrOver(cfg.agents, F); if (over.length) return { status: "diverge", over, F, load: L }; }
     else {
-      if (cfg.chi === "random") return { status: "random" };
-      if (X > 1 + 1e-12) return { status: "famine" };
+      if (cfg.chi === "random") return { status: "random", F, load: L };
+      if (L.Xf.p > L.Xf.q) return { status: "famine", F, load: L };
     }
     const S = new Sim(cfg), seen = new Map(), rot = !rr && S.chi === "rot";
-    for (let t = 0; t <= limit + S.lastBoost + 1; t++) {
+    for (let t = 0; t <= limit + S.tStable; t++) {
       if (t > S.len) S.step();
-      if (t <= S.lastBoost) continue;
-      const key = Array.prototype.join.call(S.row(t), ",") + (rot ? "|" + S.rot : rr ? "|" + (t % S.n) : "");
+      if (t < S.tStable) continue;
+      const key = S.rowKey(t) + (rot ? "|" + S.rot : rr ? "|" + (t % S.n) : "");
       const t0 = seen.get(key);
       if (t0 !== undefined) {
         const tau = t - t0, n = S.n, ag = [];
@@ -209,12 +258,12 @@ const Model = (() => {
           ag.push({ mean: sum / tau, lo, hi, y: (S.Nc(t, i) - S.Nc(t0, i)) / tau, gamma: (S.GAc(t, i) - S.GAc(t0, i)) / tau });
         }
         let word = ""; for (let k = t0; k < t; k++) word += NAMES[S.served(k)];
-        return { status: "ok", tau0: t0, tau, word, agents: ag };
+        return { status: "ok", F, load: L, tau0: t0, tau, word, agents: ag };
       }
       seen.set(key, t);
     }
-    return { status: "limit", limit };
+    return { status: "limit", limit, F, load: L };
   }
 
-  return { NAMES, MAX_AGENTS, CHIS, POLICIES, Sim, load, reference, asymptotic, rrOver, normPrio, frac, mulberry };
+  return { NAMES, MAX_AGENTS, CHIS, POLICIES, POWER, Sim, load, reference, asymptotic, rrOver, powerK, powerSegments, finalPower, normPrio, frac, mulberry };
 })();

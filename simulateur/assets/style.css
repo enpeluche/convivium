@@ -179,6 +179,26 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .priolist.cycle li + li::before { content: "→"; }
 .priolist.cycle::after { content: "↻"; color: var(--muted); font-size: 1.05rem; margin-left: 4px; }
 
+/* augmentation de ressource : sous-titres, périodes de puissance */
+.subhead { font-size: 0.84rem; font-weight: 600; }
+.subhead.gap { margin-top: 10px; }
+.powers { display: grid; gap: 8px; }
+.pw { display: grid; gap: 6px; padding: 8px 6px 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.pw-top { display: grid; grid-template-columns: 2.9rem minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.pw-f { font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.pw-f.up { color: var(--plus); }
+.pw-f.down { color: var(--minus); }
+.pw-scale { display: grid; padding-top: 6px; }
+.pw-ticks { position: relative; height: 14px; font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pw-ticks span { position: absolute; top: 0; left: calc(8px + var(--p) * (100% - 16px)); transform: translateX(-50%); }
+.pw-bot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.8rem; color: var(--muted); }
+.pw-bot label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pw-bot input { width: 4.6rem; padding: 3px 5px; font-size: 0.84rem; }
+.pw-x { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.pw-x.abondance { color: var(--plus); }
+.pw-x.equilibre { color: var(--warn); }
+.pw-x.famine { color: var(--minus); }
+
 /* tableau des agents */
 .tablewrap { overflow-x: auto; }
 table.edit { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -194,6 +214,7 @@ table.edit input.bad { border-color: var(--minus); }
 table.edit.boost select { padding: 4px 5px 4px 10px; font-size: 0.86rem; font-weight: 600; min-width: 3.6rem; }
 table.edit.boost td:first-child { width: 4.2rem; }
 .tip .boostline { color: var(--boost-strong); font-weight: 600; margin-top: 2px; }
+.tip .powline { color: var(--muted); font-weight: 600; margin-top: 2px; }
 .del { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 7px; border-radius: 5px; font-size: 1rem; }
 .del:hover { color: var(--minus); background: var(--bg); }
 .msg { margin: 0; font-size: 0.8rem; color: var(--warn); }
