@@ -26,7 +26,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 
 ## À vous de jouer
 
-L'onglet « À vous de jouer » sert aux présentations : un GPU partagé par Alice, Bob et Charlie (u en images, λ et σ en images par heure, un pas = une heure). Chaque clic sur une personne, ou chaque touche A, B ou C, la sert pendant une heure ; le retard u/λ est tracé en heures et le mot construit s'affiche au-dessus. « Et la règle ? » superpose en pointillés ce qu'aurait donné « servir le plus grand u/λ » (ex æquo : A, puis B, puis C) depuis le même départ. Préréglages « GPU normal » (λ = 2, 3, 1 ; σ = 10, 6, 4) et « GPU qui chauffe » (σ = 8, 5, 3), dans `GAME` (`app.js`).
+L'onglet « À vous de jouer » sert aux présentations : un GPU partagé par Alice, Bob et Charlie (u en images, λ et σ en images par heure, un pas = une heure). Chaque clic sur une personne, ou chaque touche A, B ou C, la sert pendant une heure ; le retard u/λ est tracé en heures et le mot construit s'affiche au-dessus. « Et la règle ? » superpose en pointillés ce qu'aurait donné « servir le plus grand u/λ » (ex æquo : A, puis B, puis C) depuis le même départ. Préréglages « GPU normal » (λ = 2, 3, 1 ; σ = 10, 6, 4) et « GPU qui chauffe » (σ = 8, 5, 3), dans `GAME` (`app.js`). Les avatars sont des images carrées dans `assets/avatars/` (affichées en rond) ; les couleurs du jeu (Alice bleu, Bob jaune, Charlie rouge) sont les variables `--g0` à `--g2` de `style.css`, distinctes de celles des agents du simulateur.
 
 ## Raccourcis
 

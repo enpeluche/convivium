@@ -20,6 +20,11 @@
   --plus: #2f8a3a; --minus: #c92a3a; --warn: #b7791f;
   --boost: #f5c518; --boost-strong: #c99a00;
 
+  /* « À vous de jouer » : Alice bleu, Bob jaune, Charlie rouge (fond, courbes et chiffres, texte sur le fond) */
+  --g0: #2d6fd6; --g0-ink: #2d6fd6; --g0-on: #ffffff;
+  --g1: #f7d02c; --g1-ink: #b38900; --g1-on: #3b2a00;
+  --g2: #d8262f; --g2-ink: #d8262f; --g2-on: #ffffff;
+
   /* couleurs des agents A … H */
   --a0: #7451eb; --a1: #e0565b; --a2: #1a9e8f; --a3: #d98e04; --a4: #2f6fdb; --a5: #c2409a; --a6: #6b8e23; --a7: #8a5a3c;
   color-scheme: light;
@@ -32,6 +37,7 @@
     --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
     --plus: #5cc66a; --minus: #ff6b75; --warn: #e2a64a;
     --boost: #f5c518; --boost-strong: #f5c518;
+    --g0: #3f7fe6; --g0-ink: #7aa7ff; --g1-ink: #f7d02c; --g2: #e0434b; --g2-ink: #ff6b70;
     --a0: #9d85ff; --a1: #ff7a7f; --a2: #3cc8b6; --a3: #ffb02e; --a4: #6f9bff; --a5: #f06bbd; --a6: #a3c94a; --a7: #c9915c;
     color-scheme: dark;
   }
@@ -373,17 +379,16 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .player:focus-visible { outline: 4px solid var(--c); outline-offset: 3px; }
 .player.hit .phead { animation: hit .4s ease-out; }
 @keyframes hit { from { filter: brightness(1.4); } to { filter: none; } }
-.phead { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--c); color: #fff; }
-.avatar { width: 50px; height: 50px; flex: none; display: block; border-radius: 50%; overflow: hidden; background: #fff; }
-.avsvg { display: block; width: 100%; height: 100%; }
-.avsvg .skin { fill: var(--c); }
-.avsvg .hair { fill: color-mix(in srgb, var(--c) 45%, #1b1226); }
+.phead { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--c); color: var(--co); }
+.avatar { width: 52px; height: 52px; flex: none; display: block; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.avatar img, .gmark img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
 .pname { flex: 1; font-size: 1.9rem; font-weight: 700; letter-spacing: -0.01em; }
-.phead kbd { font: 700 1.35rem var(--font); min-width: 2.3rem; text-align: center; padding: 1px 8px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.18); }
+.phead kbd { font: 700 1.35rem var(--font); min-width: 2.3rem; text-align: center; padding: 1px 8px; border-radius: 8px;
+  border: 2px solid color-mix(in srgb, currentColor 60%, transparent); background: color-mix(in srgb, currentColor 14%, transparent); }
 /* corps : « retard » puis le gros chiffre à gauche, la file et les paramètres à droite */
 .pbody { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: end; padding: 6px 16px 10px; }
 .plab { grid-column: 1 / -1; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); font-weight: 650; }
-.pret { grid-row: 2 / span 2; color: var(--c); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pret { grid-row: 2 / span 2; color: var(--ci); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pret b { display: inline-block; font-size: 3.4rem; font-weight: inherit; transform-origin: left bottom; }
 .pret b.bump { animation: bump .45s ease-out; }
 @keyframes bump { 30% { transform: scale(1.14); } }
@@ -403,10 +408,10 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .gchips .muted { width: 1em; flex: none; text-align: center; }
 .gclock { font-size: 1.3rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gclock b { font-size: 2rem; color: var(--fg); }
-.gchips b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65em; height: 1.85em; border-radius: 6px; background: var(--c); color: #fff; font-weight: 700; }
+.gchips b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.65em; height: 1.85em; border-radius: 6px; background: var(--c); color: var(--co); font-weight: 700; }
 .gchips b.pop { animation: pop .4s cubic-bezier(.2, .9, .3, 1.35); }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } }
-.gchips.rule b { background: transparent; color: var(--c); border: 2px dashed var(--c); }
+.gchips.rule b { background: transparent; color: var(--ci); border: 2px dashed var(--ci); }
 .gwords .wl { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); font-weight: 650; white-space: nowrap; }
 .gempty { font-size: 1.15rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gwaste { margin: 0; font-size: 1.3rem; font-weight: 650; color: var(--warn); white-space: nowrap; }
@@ -415,7 +420,7 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 /* avatars posés en tête de courbe (positionnés par placeMarks, au-dessus du tracé, sous l'infobulle) */
 .gmarks { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .gmark { position: absolute; left: 0; top: 0; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: #fff;
-  border: 3px solid var(--c); box-shadow: 0 2px 8px rgba(39, 26, 56, 0.3); will-change: transform; transition: opacity .2s; }
+  border: 3px solid var(--ci); box-shadow: 0 2px 8px rgba(39, 26, 56, 0.3); will-change: transform; transition: opacity .2s; }
 .gmark.dim { opacity: 0.3; }
 @media (max-height: 740px) { .gintro { display: none; } }
 @media (max-width: 760px) {
