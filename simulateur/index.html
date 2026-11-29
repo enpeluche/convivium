@@ -67,6 +67,8 @@
       <label class="knob"><span><span data-i18n="horizon">Horizon</span> <b id="winval"></b></span>
         <input type="range" id="win" min="10" max="300" step="10"></label>
       <label class="toggle small"><input type="checkbox" id="whole"> <span data-i18n="whole"></span></label>
+      <label class="knob stop" data-i18n-title="stop_title"><span data-i18n="stop_at">Arrêt à t =</span>
+        <input type="number" id="stopat" min="1" step="1" placeholder="—"></label>
     </div>
     <div class="row status">
       <span class="clock"><span data-i18n="t_now">instant</span> <b>t = <span id="tnow">0</span></b></span>
@@ -74,6 +76,8 @@
       <span class="pill regime" id="load"></span>
     </div>
   </div>
+
+  <p class="urlwarn" id="urlwarn" role="status" hidden><span aria-hidden="true">⚠</span><span id="urlwarntxt"></span><button class="x" id="urlwarnx" type="button" aria-label="×">×</button></p>
 
   <main>
     <!-- ============ Simulation ============ -->
@@ -83,6 +87,7 @@
           <label class="label" for="preset" data-i18n="scenario">Scénario</label>
           <select id="preset"></select>
           <p class="hint" id="presethint"></p>
+          <button class="link" id="copyscen" type="button" data-i18n="copy_scen" data-i18n-title="copy_scen_title">Copier le lien de ce scénario</button>
         </div>
 
         <div class="group">
@@ -115,6 +120,13 @@
             <p class="hint" id="chihint"></p>
             <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
           </div>
+
+          <details class="declbox" id="declbox">
+            <summary><span data-i18n="decl_label">λ déclarés</span> <span class="muted" id="declsum"></span></summary>
+            <div class="declgrid" id="declgrid"></div>
+            <p class="msg" id="declmsg" role="status" hidden></p>
+            <p class="hint"><span data-i18n="decl_hint"></span> <button class="link small" id="declreset" type="button" data-i18n="decl_reset"></button></p>
+          </details>
 
           <div class="group" id="rrbox" hidden>
             <div class="prio">
@@ -259,9 +271,8 @@
 
         <!-- réglages de la scène et lien à copier (panneau sous la barre) -->
         <div class="gsettings card" id="gsettings" hidden>
-          <div class="gs-row"><span class="label" data-i18n="g_set_scen">Scénarios</span><span class="gs-scen" id="gscen"></span></div>
           <div class="tablewrap"><table class="edit gs-tab">
-            <thead><tr><th></th><th data-i18n="g_col_name">nom</th><th>λ</th><th>σ</th><th>u(0)</th><th data-i18n="g_col_decl">λ déclaré</th><th></th></tr></thead>
+            <thead><tr><th></th><th data-i18n="g_col_name">nom</th><th>λ</th><th>σ</th><th>u(0)</th><th></th></tr></thead>
             <tbody id="gagents"></tbody>
           </table></div>
           <p class="msg" id="gsetmsg" role="status" hidden></p>
@@ -270,13 +281,8 @@
             <label class="gs-hours"><span data-i18n="g_hours">Heures</span> <input type="number" id="ghours" min="1" max="2000" step="1"></label>
           </div>
           <p class="hint" data-i18n="g_set_hint"></p>
-          <div class="gs-link">
-            <button class="btn primary" id="gcopy" type="button" data-i18n="g_copy">Copier le lien de ce scénario</button>
-            <input type="text" id="glink" readonly data-i18n-aria="g_link">
-          </div>
         </div>
       </div>
-      <p class="gwarn" id="gwarn" role="status" hidden><span aria-hidden="true">⚠</span><span id="gwarntxt"></span><button class="x" id="gwarnx" type="button" aria-label="×">×</button></p>
       <p class="gintro" id="gintro"></p>
 
       <div class="players" id="players"></div>
