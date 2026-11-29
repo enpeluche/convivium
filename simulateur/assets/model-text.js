@@ -153,6 +153,34 @@ u_i(t) = u_i(0) + t\,\sigma_i\, r_i(t) + \sum_{k=0}^{t-1} g_i(k).
 \]
 Hors gaspillage, \(\sigma_i r_i(t)\) est la pente moyenne de l'état entre \(0\) et \(t\).</div>
 
+<h3>Augmentation de ressource</h3>
+<div class="box def"><span class="tag">Définition — apport ponctuel</span>
+Un apport \((i, t, q)\) retire, une seule fois, \(q\) unités de plus à l'état de l'agent \(i\) à l'instant \(t\), qu'il soit servi ou non :
+\[
+u_i(t+1) = \max\bigl(0,\; u_i(t) + \lambda_i - \sigma_i\,\indic\bigl[s(t) = i\bigr] - q\bigr).
+\]
+Ce qui passe sous \(0\) est gaspillé.</div>
+<div class="box def"><span class="tag">Définition — puissance de la ressource</span>
+Une période de puissance \((f, t_0, t_1)\), avec \(f \in \{0{,}5 ; 0{,}6 ; \dots ; 2\}\) et \(t_1 \in \mathbb{N} \cup \{\infty\}\), multiplie toutes les capacités de service par \(f\) aux instants \(t_0 \leq t < t_1\). Les périodes qui se chevauchent se multiplient :
+\[
+F(t) = \prod_{k \,:\, t_{0,k} \leq t < t_{1,k}} f_k,
+\qquad
+\sigma_i(t) = F(t)\,\sigma_i,
+\qquad
+x_i(t) = \frac{x_i}{F(t)},
+\qquad
+X(t) = \frac{X}{F(t)} .
+\]
+La dynamique, le gaspillage et les besoins s'écrivent avec \(\sigma_i(t)\) à la place de \(\sigma_i\). Un facteur \(F > 1\) peut faire passer de la famine à l'abondance, un facteur \(F < 1\) l'inverse.</div>
+<div class="box rem"><span class="tag">Remarque</span>
+\(F(t)\,\sigma_i\) n'est pas toujours entier : les états deviennent des multiples de \(1/D\), où \(D\) est le dénominateur commun des facteurs \(F(t)\). Le simulateur calcule exactement, en multipliant tout par \(D\) (voir la note en fin de page). Si \(F(t)\,\sigma_i \leq \lambda_i\), servir \(i\) ne fait plus baisser son état.</div>
+<div class="box rem"><span class="tag">Remarque — frustration pondérée</span>
+À puissance constante et hors apports, diviser la dynamique par \(\sigma_i(t)\) et sommer donne
+\[
+\sum_{i \in \A} \frac{u_i(t+1) - u_i(t)}{\sigma_i(t)} = X(t) - 1 + \sum_{i \in \A} \gamma_i(t).
+\]
+À l'équilibre, \(\sum_i u_i / \sigma_i\) ne peut donc pas baisser : la frustration accumulée pendant une famine passagère reste.</div>
+
 <h3>Régime asymptotique</h3>
 <div class="box def"><span class="tag">Définition — suite ultimement périodique</span>
 \((v(t))_{t}\) est ultimement périodique s'il existe \(\tau_0 \in \mathbb{N}\) et \(\tau \geq 1\) tels que \(v(t + \tau) = v(t)\) pour tout \(t \geq \tau_0\). Le plus petit \(\tau\) est la <b>période</b>, le plus petit \(\tau_0\) la <b>prépériode</b>.</div>
@@ -169,7 +197,7 @@ Si \(u_i\) est ultimement périodique, de période \(\tau_i\) et de prépériode
 \[
 \bar u_i = \frac{1}{\tau_i} \sum_{t=\tau_{0,i}}^{\tau_{0,i} + \tau_i - 1} u_i(t).
 \]
-Avec une politique déterministe, l'état suivant ne dépend que de l'état courant (et de la position du tourniquet \(\chi\), ou de \(t \bmod n\) pour le tourniquet simple) : dès qu'un état se répète, la trajectoire est ultimement périodique. L'onglet <b>Analyse</b> détecte \(\tau\) et \(\tau_0\) et affiche \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
+Avec une politique déterministe, l'état suivant ne dépend que de l'état courant (et de la position du tourniquet \(\chi\), ou de \(t \bmod n\) pour le tourniquet simple) : dès qu'un état se répète après le dernier apport et le dernier changement de puissance, la trajectoire est ultimement périodique. L'onglet <b>Analyse</b> détecte \(\tau\) et \(\tau_0\) et affiche \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
 
 <h3>Grandeurs sur les agents</h3>
 \[
@@ -297,6 +325,34 @@ u_i(t) = u_i(0) + t\,\sigma_i\, r_i(t) + \sum_{k=0}^{t-1} g_i(k).
 \]
 Without waste, \(\sigma_i r_i(t)\) is the average slope of the state between \(0\) and \(t\).</div>
 
+<h3>Resource augmentation</h3>
+<div class="box def"><span class="tag">Definition — one-off boost</span>
+A boost \((i, t, q)\) removes, once, \(q\) extra units from the state of agent \(i\) at time \(t\), whether it is served or not:
+\[
+u_i(t+1) = \max\bigl(0,\; u_i(t) + \lambda_i - \sigma_i\,\indic\bigl[s(t) = i\bigr] - q\bigr).
+\]
+What falls below \(0\) is wasted.</div>
+<div class="box def"><span class="tag">Definition — resource power</span>
+A power period \((f, t_0, t_1)\), with \(f \in \{0.5, 0.6, \dots, 2\}\) and \(t_1 \in \mathbb{N} \cup \{\infty\}\), multiplies every service capacity by \(f\) at times \(t_0 \leq t < t_1\). Overlapping periods multiply:
+\[
+F(t) = \prod_{k \,:\, t_{0,k} \leq t < t_{1,k}} f_k,
+\qquad
+\sigma_i(t) = F(t)\,\sigma_i,
+\qquad
+x_i(t) = \frac{x_i}{F(t)},
+\qquad
+X(t) = \frac{X}{F(t)} .
+\]
+The dynamics, the waste and the needs are written with \(\sigma_i(t)\) instead of \(\sigma_i\). A factor \(F > 1\) can turn scarcity into abundance, a factor \(F < 1\) the reverse.</div>
+<div class="box rem"><span class="tag">Remark</span>
+\(F(t)\,\sigma_i\) is not always an integer: states become multiples of \(1/D\), where \(D\) is the common denominator of the factors \(F(t)\). The simulator computes exactly, by multiplying everything by \(D\) (see the note at the end of the page). If \(F(t)\,\sigma_i \leq \lambda_i\), serving \(i\) no longer decreases its state.</div>
+<div class="box rem"><span class="tag">Remark — weighted frustration</span>
+At constant power and without boosts, dividing the dynamics by \(\sigma_i(t)\) and summing gives
+\[
+\sum_{i \in \A} \frac{u_i(t+1) - u_i(t)}{\sigma_i(t)} = X(t) - 1 + \sum_{i \in \A} \gamma_i(t).
+\]
+At balance, \(\sum_i u_i / \sigma_i\) therefore cannot decrease: the frustration accumulated during a temporary scarcity remains.</div>
+
 <h3>Asymptotic regime</h3>
 <div class="box def"><span class="tag">Definition — ultimately periodic sequence</span>
 \((v(t))_{t}\) is ultimately periodic if there exist \(\tau_0 \in \mathbb{N}\) and \(\tau \geq 1\) such that \(v(t + \tau) = v(t)\) for all \(t \geq \tau_0\). The smallest \(\tau\) is the <b>period</b>, the smallest \(\tau_0\) the <b>pre-period</b>.</div>
@@ -313,7 +369,7 @@ If \(u_i\) is ultimately periodic, with period \(\tau_i\) and pre-period \(\tau_
 \[
 \bar u_i = \frac{1}{\tau_i} \sum_{t=\tau_{0,i}}^{\tau_{0,i} + \tau_i - 1} u_i(t).
 \]
-With a deterministic policy, the next state depends only on the current one (and on the position of the round robin \(\chi\), or on \(t \bmod n\) for the simple round robin): as soon as a state repeats, the trajectory is ultimately periodic. The <b>Analysis</b> tab detects \(\tau\) and \(\tau_0\) and shows \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
+With a deterministic policy, the next state depends only on the current one (and on the position of the round robin \(\chi\), or on \(t \bmod n\) for the simple round robin): as soon as a state repeats after the last boost and the last power change, the trajectory is ultimately periodic. The <b>Analysis</b> tab detects \(\tau\) and \(\tau_0\) and shows \(\hat u_i\), \(\check u_i\), \(\bar u_i\).</div>
 
 <h3>Quantities over agents</h3>
 \[

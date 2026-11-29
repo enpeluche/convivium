@@ -139,6 +139,7 @@
 
         <div class="group">
           <span class="label" data-i18n="boosts">Augmentation de ressource</span>
+          <span class="subhead" data-i18n="boost_once">Apports ponctuels</span>
           <p class="hint" data-i18n="boost_hint"></p>
           <div class="tablewrap" id="boosttab"><table class="edit boost">
             <thead><tr><th data-i18n="col_boost_agent">agent</th><th>t</th><th data-i18n="col_boost_q">quantité</th><th></th></tr></thead>
@@ -146,6 +147,13 @@
           </table></div>
           <p class="msg" id="boostmsg" role="status" hidden></p>
           <button class="link" id="addboost" type="button" data-i18n="add_boost"></button>
+
+          <span class="subhead gap" data-i18n="power">Puissance de la ressource</span>
+          <p class="hint" data-i18n="power_hint"></p>
+          <div class="powers" id="powers" hidden></div>
+          <datalist id="pwticks"><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
+          <p class="msg" id="powermsg" role="status" hidden></p>
+          <button class="link" id="addpower" type="button" data-i18n="add_power"></button>
         </div>
 
         <div class="group">

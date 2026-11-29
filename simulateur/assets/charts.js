@@ -41,7 +41,8 @@ const Charts = (() => {
        series: [{ id, color, label, width, dash, value: t => nombre | null, hidden }],
        x0, x1, tEnd,               // fenêtre en abscisse, instant courant (réel)
        ribbon: { served: t => k, color: k => couleur, name: k => lettre,
-                 boostTimes: [t…], boost: t => [{ i, q }] | null } | null,   // apports ponctuels : colonne jaune
+                 boostTimes: [t…], boost: t => [{ i, q }] | null,             // apports ponctuels : colonne jaune
+                 powers: [{ a, b, up, label }], power: t => label | null } | null,  // puissance : fond vert (up) ou rouge
        refs: [{ y, color, label, dash }],
        endLabels: bool, integerY: bool, yLabel: texte
      }
@@ -101,6 +102,8 @@ const Charts = (() => {
         const B = S.ribbon.boost && S.ribbon.boost(t);
         if (B && B.length) head += `<div class="boostline">${S.ribbon.boostLabel} ` +
           B.map(b => `<span class="sw" style="background:${S.ribbon.color(b.i)}"></span>${S.ribbon.name(b.i)} +${b.q}`).join(", ") + `</div>`;
+        const P = S.ribbon.power && S.ribbon.power(t);
+        if (P) head += `<div class="powline">${S.ribbon.powerLabel} ${P}</div>`;
       }
       this.tip.innerHTML = head + rows.map(({ s, v }) =>
         `<div class="${s.id === this.hoverId ? "on" : ""}"><span class="sw" style="background:${s.color}"></span>${s.label}<span class="v">${fmt(v)}</span></div>`).join("");
@@ -189,6 +192,18 @@ const Charts = (() => {
         g.beginPath(); g.moveTo(L, Y(r.y)); g.lineTo(L + pw, Y(r.y)); g.stroke();
       }
       g.globalAlpha = 1; g.setLineDash([]);
+
+      // puissance de la ressource : fond teinté sur [a, b) jusqu'à l'instant courant, bornes en pointillés
+      const pows = [];
+      if (spec.ribbon && spec.ribbon.powers) for (const P of spec.ribbon.powers) {
+        const a = Math.max(P.a, x0), b = Math.min(P.b, x1, tEnd); if (b <= a) continue;
+        const xa = X(a), xb = X(b), col = css(P.up ? "--plus" : "--minus");
+        g.fillStyle = col; g.globalAlpha = 0.08; g.fillRect(xa, T, xb - xa, ph);
+        g.globalAlpha = 0.7; g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([3, 3]);
+        for (const [t, x] of [[P.a, xa], [P.b, xb]]) if (t >= x0 && t <= Math.min(x1, tEnd)) { g.beginPath(); g.moveTo(Math.round(x) + 0.5, T); g.lineTo(Math.round(x) + 0.5, T + ph); g.stroke(); }
+        g.setLineDash([]); g.globalAlpha = 1;
+        pows.push({ xa, xb, col, label: P.label });
+      }
 
       // apports ponctuels de ressource : colonne jaune entre t et t + 1, trait à gauche, étiquette en haut
       const boosts = [];
@@ -293,6 +308,13 @@ const Charts = (() => {
             x += w + 3;
           }
         }
+      }
+      // étiquettes de puissance « ×1,2 », en bas à gauche de chaque période (si la place suffit)
+      g.font = `600 10px ${css("--font")}`; g.textBaseline = "middle"; g.textAlign = "left";
+      for (const { xa, xb, col, label } of pows) {
+        const w = g.measureText(label).width + 8; if (xb - xa < w + 4) continue;
+        g.fillStyle = col; g.globalAlpha = 0.9; g.beginPath(); g.roundRect ? g.roundRect(xa + 3, T + ph - 19, w, 15, 4) : g.rect(xa + 3, T + ph - 19, w, 15); g.fill();
+        g.globalAlpha = 1; g.fillStyle = "#fff"; g.fillText(label, xa + 7, T + ph - 11);
       }
       g.strokeStyle = css("--line"); g.lineWidth = 1; g.strokeRect(L + 0.5, T + 0.5, pw - 1, ph - 1);
 

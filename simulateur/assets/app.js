@@ -38,6 +38,8 @@ const PRESETS = {
   phase: { agents: [[2, 1, 2], [0, 1, 2]], chi: "prio", prio: [1, 0], boosts: [{ agent: 0, t: 6, q: 1 }] },
   // tourniquet simple en abondance : la part 1/3 ne couvre pas le besoin x_A = 1/2
   rr3:   { agents: [[0, 1, 2], [0, 1, 5], [0, 1, 10]], policy: "rr" },
+  // l'équilibre eq5, avec une puissance ×0,8 (X = 5/4) de t = 40 à 100
+  pfam:  { agents: [[0, 1, 10], [0, 3, 20], [0, 1, 5], [0, 1, 4], [0, 3, 10]], powers: [{ f: 0.8, t0: 40, t1: 100 }] },
 };
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const MAX_T = 200000;
@@ -51,7 +53,7 @@ const avar = i => `var(--a${i % 8})`;                // pour le HTML
 /* ---------- État ---------- */
 const state = {
   lang: "fr", tab: "sim", preset: "eq5",
-  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [] },
+  cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [] },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
 };
@@ -76,6 +78,10 @@ function setFormats() {
 }
 const fmt = v => (v === null || v === undefined || !isFinite(v) ? "—" : nf3.format(Math.abs(v) < 5e-10 ? 0 : v));
 const fracStr = (p, q) => { const f = Model.frac(p, q); return f.q === 1 ? String(f.p) : `${f.p}/${f.q}`; };
+const xStr = Xf => (Xf.q === 1 ? String(Xf.p) : `${Xf.p}/${Xf.q}`);
+/* Puissance de la ressource à l'instant t : segment { p, q } du facteur F(t), besoins et charge sous F(t) */
+const infoAt = t => sim.seg(Math.max(0, t)).info;
+const fLabel = g => "×" + fmt(g.p / g.q);
 
 /* ---------- Formules (KaTeX, embarqué dans assets/vendor) ---------- */
 const TEX_MACROS = { "\\A": "\\mathcal{A}", "\\T": "\\mathcal{T}", "\\indic": "\\mathbf{1}", "\\argmax": "\\operatorname*{arg\\,max}", "\\argmin": "\\operatorname*{arg\\,min}" };
@@ -89,10 +95,10 @@ function renderMath() {
 }
 /* Repère « scénario courant » sur la barre des régimes de l'onglet Modèle (X de 0 à 2). */
 function renderRegMark() {
-  const m = $("regmark"); if (!m || !info) return;
-  const Xs = info.Xf.q === 1 ? String(info.Xf.p) : `${info.Xf.p}/${info.Xf.q}`;
-  m.style.left = (Math.max(0, Math.min(2, info.X)) / 2 * 100) + "%";
-  m.className = "here " + info.regime;
+  const m = $("regmark"); if (!m || !sim) return;
+  const I = infoAt(Math.floor(tc)), Xs = xStr(I.Xf);
+  m.style.left = (Math.max(0, Math.min(2, I.X)) / 2 * 100) + "%";
+  m.className = "here " + I.regime;
   $("regmarklab").textContent = `${state.lang === "fr" ? "scénario courant" : "current scenario"} : X = ${Xs}`.replace(" :", state.lang === "fr" ? " :" : ":");
 }
 
@@ -109,10 +115,11 @@ function rebuild() {
   lastT = -1; dirty = true;
   renderRegMark();
   renderRrWarn();
+  renderPowerX();
   save();
 }
 function getAsym() {
-  if (!asym) asym = Model.asymptotic(state.cfg, info.X);
+  if (!asym) asym = Model.asymptotic(state.cfg);
   return asym;
 }
 function windowRange() {
@@ -136,7 +143,9 @@ function ribbon() {
   return { served: t => sim.served(t), color: acol, name: k => NAMES[k],
     servedLabel: tr("tip_served"), ties: t => sim.ties(t), tieLabel: k => tr("tip_tie", { k }),
     boost: t => { const B = sim.boostAt(t); if (!B) return null; const L = []; B.forEach((q, i) => { if (q > 0) L.push({ i, q }); }); return L; },
-    boostLabel: tr("tip_boost"), boostTimes: [...sim.boost.keys()].sort((a, b) => a - b) };
+    boostLabel: tr("tip_boost"), boostTimes: [...sim.boost.keys()].sort((a, b) => a - b),
+    powers: sim.segs.filter(g => g.p !== g.q).map(g => ({ a: g.a, b: g.b, up: g.p > g.q, label: fLabel(g) })),
+    power: t => { const g = sim.seg(t); return g.p !== g.q ? fLabel(g) : null; }, powerLabel: tr("tip_power") };
 }
 function meanAt(t, norm) {
   if (!sim.has(t)) return null;
@@ -164,14 +173,14 @@ function globSeries() {
   }
 }
 function perSeries() {
-  const S = [], refs = [], k = state.per;
+  const S = [], refs = [], k = state.per, now = infoAt(Math.floor(tc));
   for (let i = 0; i < sim.n; i++) {
-    const x = info.x[i], lam = sim.lam[i];
+    const x = now.x[i], lam = sim.lam[i];
     const f = {
       u: t => (sim.has(t) ? sim.U(t, i) : null),
       un: t => (sim.has(t) ? sim.U(t, i) / lam : null),
       y: t => sim.y(t, i),
-      r: t => { const y = sim.y(t, i); return y === null ? null : x - y; },
+      r: t => { const y = sim.y(t, i); return y === null ? null : infoAt(t).x[i] - y; },   // besoin à l'instant t
       d: t => (sim.has(t) ? sim.U(t, i) - meanAt(t, false) : null),
       m: t => sim.meanU(t, i),
       g: t => (sim.has(t) ? sim.GAc(t, i) : null),
@@ -197,10 +206,10 @@ function drawPer() {
 }
 function histData() {
   const T = Math.floor(tc), n = sim.n, [x0] = windowRange();
-  let y = null, msg = "";
+  let y = null, msg = "", I = infoAt(T);                 // besoins à l'instant t, ou du régime final sur une période
   if (state.histsrc === "per") {
     const A = getAsym();
-    if (A.status === "ok") y = A.agents.map(a => a.y);
+    if (A.status === "ok") { y = A.agents.map(a => a.y); I = A.load; }
     else msg = tr("hist_no_period");
   }
   if (!y && state.histsrc === "win") {
@@ -209,14 +218,17 @@ function histData() {
   }
   if (!y && T >= 1) y = Array.from({ length: n }, (_, i) => sim.Nc(T, i) / T);
   if (!y) msg = tr("hist_none");
-  const R = Model.reference(info.x, info.X);
-  const showRef = info.regime !== "equilibre";
-  return { x: info.x, y, names: [...NAMES.slice(0, n)], colors: Array.from({ length: n }, (_, i) => acol(i)),
-    ref: showRef ? R.y : null, theta: info.regime === "abondance" ? R.theta : null, msg };
+  const R = Model.reference(I.x, I.X);
+  const showRef = I.regime !== "equilibre";
+  return { x: I.x, y, names: [...NAMES.slice(0, n)], colors: Array.from({ length: n }, (_, i) => acol(i)),
+    ref: showRef ? R.y : null, theta: I.regime === "abondance" ? R.theta : null, msg, regime: I.regime };
 }
+let histRef = null;                // libellé de la référence affiché sous l'histogramme (dépend du régime à l'instant t)
 function drawHist() {
   const D = histData();
   charts.hist.draw(D);
+  const ref = D.regime === "abondance" ? tr("hist_ref_theta") : D.regime === "famine" ? tr("hist_ref_famine") : "";
+  if (ref !== histRef) { histRef = ref; $("histref").hidden = !ref; $("histreflab").innerHTML = ref; }
   $("histmsg").textContent = D.msg;
   $("histmsg").hidden = !D.msg;
 }
@@ -280,11 +292,13 @@ function renderReadout() {
   const k = sim.served(T), nt = sim.ties(T);
   $("servsw").style.background = avar(k); $("servname").textContent = NAMES[k];
   $("servtie").textContent = nt > 1 ? `(${tr("tip_tie", { k: nt })})` : "";
-  const Xs = info.Xf.q === 1 ? String(info.Xf.p) : `${info.Xf.p}/${info.Xf.q}`;
-  L.textContent = `X = ${Xs} · ${tr("regime_" + info.regime)}`;
-  L.className = "pill regime " + info.regime;
-  L.title = tr("regime_tip_" + info.regime);
-  $("xtotal").textContent = Xs; $("xtotal").title = fmt(info.X);
+  // charge à l'instant t, sous la puissance F(t) ; le tableau des agents garde la charge de base
+  const g = sim.seg(T), I = g.info, pw = g.p !== g.q;
+  L.textContent = `X = ${xStr(I.Xf)} · ${tr("regime_" + I.regime)}` + (pw ? ` · ${fLabel(g)}` : "");
+  L.className = "pill regime " + I.regime;
+  L.title = tr("regime_tip_" + I.regime) + (pw ? " " + tr("power_tip", { f: fLabel(g), X: xStr(info.Xf) }) : "");
+  $("xtotal").textContent = xStr(info.Xf); $("xtotal").title = fmt(info.X);
+  renderRegMark();
 }
 
 function renderTables() {
@@ -294,18 +308,18 @@ function renderTables() {
   const C = tr("now_cols");
   let h = `<thead><tr>${C.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
   let su = 0, sm = 0, sg = 0;
+  const g = sim.seg(T), I = g.info;
   for (let i = 0; i < n; i++) {
     let lo = Infinity, hi = -Infinity;
     for (let t = tA; t <= T; t++) { const v = sim.U(t, i); if (v < lo) lo = v; if (v > hi) hi = v; }
-    const y = sim.y(T, i), r = y === null ? null : info.x[i] - y, m = sim.meanU(T, i), g = sim.GAc(T, i);
-    su += sim.U(T, i); sm += m; sg += g;
-    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${sim.lam[i]}</td><td>${sim.sig[i]}</td>` +
-      `<td title="${fmt(info.x[i])}">${fracStr(sim.lam[i], sim.sig[i])}</td><td>${sim.U(T, i)}</td><td>${sim.Nc(T, i)}</td><td>${fmt(y)}</td>` +
-      `<td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(m)}</td><td>${lo} / ${hi}</td><td>${fmt(g)}</td></tr>`;
+    const y = sim.y(T, i), r = y === null ? null : I.x[i] - y, m = sim.meanU(T, i), ga = sim.GAc(T, i);
+    su += sim.U(T, i); sm += m; sg += ga;
+    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${sim.lam[i]}</td><td>${fmt(sim.sigAt(T, i))}</td>` +
+      `<td title="${fmt(I.x[i])}">${fracStr(sim.lam[i] * g.q, sim.sig[i] * g.p)}</td><td>${fmt(sim.U(T, i))}</td><td>${sim.Nc(T, i)}</td><td>${fmt(y)}</td>` +
+      `<td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(m)}</td><td>${fmt(lo)} / ${fmt(hi)}</td><td>${fmt(ga)}</td></tr>`;
   }
-  const Xs = info.Xf.q === 1 ? String(info.Xf.p) : `${info.Xf.p}/${info.Xf.q}`;
-  h += `</tbody><tfoot><tr><td>${tr("now_total")}</td><td></td><td></td><td>${Xs}</td><td>${su}</td><td>${T}</td><td>${T ? 1 : "—"}</td>` +
-    `<td>${T ? fmt(info.X - 1) : "—"}</td><td>${fmt(sm)}</td><td></td><td>${fmt(sg)}</td></tr></tfoot>`;
+  h += `</tbody><tfoot><tr><td>${tr("now_total")}</td><td></td><td></td><td>${xStr(I.Xf)}</td><td>${fmt(su)}</td><td>${T}</td><td>${T ? 1 : "—"}</td>` +
+    `<td>${T ? fmt(I.X - 1) : "—"}</td><td>${fmt(sm)}</td><td></td><td>${fmt(sg)}</td></tr></tfoot>`;
   $("nowtab").innerHTML = h;
   renderAsym();
   bindRowHover();
@@ -326,8 +340,8 @@ function renderAsym() {
   const C = tr("asym_cols");
   let h = `<thead><tr>${C.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
   A.agents.forEach((a, i) => {
-    const r = info.x[i] - a.y;
-    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${a.hi}</td><td>${a.lo}</td><td>${fmt(a.mean)}</td>` +
+    const r = A.load.x[i] - a.y;
+    h += `<tr data-agent="${i}"><td><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span></td><td>${fmt(a.hi)}</td><td>${fmt(a.lo)}</td><td>${fmt(a.mean)}</td>` +
       `<td>${fmt(a.y)}</td><td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(a.gamma)}</td></tr>`;
   });
   tab.innerHTML = h + "</tbody>";
@@ -362,8 +376,7 @@ function renderLegends() {
   legend($("perlegend"), ag.map(a => ({ ...a, label: NAMES[a.agent] })), true);
   legend($("globlegend"), globSeries().map(s => ({ id: s.id, color: s.color, label: s.label })), false);
   $("maintitle").innerHTML = tr(state.norm ? "main_title_norm" : "main_title");
-  const ref = info.regime === "abondance" ? tr("hist_ref_theta") : info.regime === "famine" ? tr("hist_ref_famine") : "";
-  $("histref").hidden = !ref; $("histreflab").innerHTML = ref;
+  histRef = null;                                          // libellé de la référence : remis par drawHist
   syncHover();
 }
 
@@ -449,6 +462,53 @@ function commitBoost(inp) {
   custom(); rebuild();
 }
 
+/* ---------- Puissance de la ressource : tous les σ_i multipliés par f, de t0 à t1 exclu (t1 vide : jamais fini) ---------- */
+function renderPowers() {
+  const box = $("powers"), W = state.cfg.powers, P = Model.POWER;
+  box.hidden = !W.length;
+  const ticks = [5, 10, 15, 20].map(k => `<span style="--p:${(k - P.min) / (P.max - P.min)}">${nf1.format(k / P.den)}</span>`).join("");
+  box.innerHTML = W.map((w, j) => `<div class="pw">` +
+    `<div class="pw-top"><b class="pw-f" id="pw-${j}-lab"></b>` +
+    `<div class="pw-scale"><input type="range" id="pw-${j}-f" min="${P.min}" max="${P.max}" step="1" value="${Model.powerK(w.f)}" list="pwticks" aria-label="${tr("power_f")}">` +
+    `<div class="pw-ticks" aria-hidden="true">${ticks}</div></div>` +
+    `<button class="del" type="button" data-pdel="${j}" title="${tr("remove_power")}" aria-label="${tr("remove_power")}">×</button></div>` +
+    `<div class="pw-bot"><label>${tr("power_from")} <input type="number" id="pw-${j}-t0" min="0" step="1" value="${w.t0}" aria-label="t0"></label>` +
+    `<label>${tr("power_to")} <input type="number" id="pw-${j}-t1" min="1" step="1" value="${w.t1 ?? ""}" placeholder="∞" aria-label="t1" title="${tr("power_never")}"></label>` +
+    `<span class="pw-x" id="pw-${j}-x" title="${tr("power_x_tip")}"></span></div></div>`).join("");
+  renderPowerX();
+  box.querySelectorAll("input[type=range]").forEach(inp => inp.addEventListener("input", () => {
+    const j = +inp.id.split("-")[1]; state.cfg.powers[j].f = +inp.value / P.den; renderPowerX(); custom(); rebuild();
+  }));
+  box.querySelectorAll("input[type=number]").forEach(inp => {
+    inp.addEventListener("change", () => commitPower(inp));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  });
+  box.querySelectorAll("[data-pdel]").forEach(b => b.addEventListener("click", () => {
+    state.cfg.powers.splice(+b.dataset.pdel, 1); custom(); renderPowers(); rebuild();
+  }));
+  $("addpower").disabled = W.length >= P.maxPeriods;
+  $("addpower").title = W.length >= P.maxPeriods ? tr("power_full") : "";
+}
+/* Facteur affiché, et charge X/f pendant la période (seule) : mis à jour sur place */
+function renderPowerX() {
+  state.cfg.powers.forEach((w, j) => {
+    const lab = $(`pw-${j}-lab`), xs = $(`pw-${j}-x`); if (!lab) return;
+    const k = Model.powerK(w.f), F = Model.frac(k, Model.POWER.den), L = Model.load(state.cfg.agents, { p: F.p, q: F.q });
+    lab.textContent = "×" + nf1.format(k / Model.POWER.den); lab.className = "pw-f" + (k > Model.POWER.den ? " up" : k < Model.POWER.den ? " down" : "");
+    xs.textContent = `X → ${xStr(L.Xf)}`; xs.className = "pw-x " + L.regime;
+  });
+}
+function commitPower(inp) {
+  const [, sj, key] = inp.id.split("-"), w = state.cfg.powers[+sj], raw = inp.value.trim(), v = Number(raw);
+  if (key === "t0") {
+    if (raw === "" || !Number.isInteger(v) || v < 0 || v > MAX_T || (w.t1 !== null && v >= w.t1)) { flash(tr("err_power_t0"), "powermsg"); inp.value = w.t0; return; }
+    w.t0 = v;
+  } else if (raw === "") w.t1 = null;
+  else if (!Number.isInteger(v) || v <= w.t0 || v > MAX_T) { flash(tr("err_power_t1"), "powermsg"); inp.value = w.t1 ?? ""; return; }
+  else w.t1 = v;
+  custom(); rebuild();
+}
+
 /* =============================================================================
    Scénarios, politique, options
    ============================================================================= */
@@ -458,7 +518,8 @@ function loadPreset(key) {
   const id = Array.from({ length: P.agents.length }, (_, i) => i);
   state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })),
     policy: P.policy || state.cfg.policy || "argmax", order: P.order ? P.order.slice() : id.slice(),
-    chi: P.chi || state.cfg.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })) };
+    chi: P.chi || state.cfg.chi || "prio", prio: P.prio ? P.prio.slice() : id.slice(), seed: 1, boosts: (P.boosts || []).map(b => ({ ...b })),
+    powers: (P.powers || []).map(w => ({ f: w.f, t0: w.t0, t1: w.t1 ?? null })) };
   hidden.clear();
   step = null; tc = 0; renderAll(); rebuild(); renderLegends();
 }
@@ -488,11 +549,11 @@ function joinNames(L) {
 }
 /* Tourniquet simple : message pour les agents dont le besoin dépasse la part 1/n (leur état diverge). */
 function overMsg(key, over) {
-  const n = state.cfg.agents.length, a = state.cfg.agents[over[0]];
-  return tr(key + (over.length > 1 ? "_many" : "_one"), { a: joinNames(over), n, x: fracStr(a.lam, a.sig) });
+  const n = state.cfg.agents.length, a = state.cfg.agents[over[0]], F = Model.finalPower(state.cfg.powers);
+  return tr(key + (over.length > 1 ? "_many" : "_one"), { a: joinNames(over), n, x: fracStr(a.lam * F.q, a.sig * F.p) });
 }
 function renderRrWarn() {
-  const W = $("rrwarn"), over = state.cfg.policy === "rr" ? Model.rrOver(state.cfg.agents) : [];
+  const W = $("rrwarn"), over = state.cfg.policy === "rr" ? Model.rrOver(state.cfg.agents, Model.finalPower(state.cfg.powers)) : [];
   W.hidden = !over.length;
   W.innerHTML = over.length ? overMsg("rr_warn", over) : "";
 }
@@ -560,7 +621,7 @@ function applyLang() {
   $("playtxt").textContent = tr(playing ? "pause" : "play");
 }
 function renderAll() {
-  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderAbout();
+  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderAbout();
 }
 function setTab(t) {
   state.tab = t;
@@ -588,7 +649,10 @@ function validCfg(c) {
   const prio = c.chi === "max" ? id.slice().reverse() : Model.normPrio(c.prio, n);
   const boosts = (Array.isArray(c.boosts) ? c.boosts : []).map(b => ({ agent: Number(b.agent), t: Number(b.t), q: Number(b.q) }))
     .filter(b => Number.isInteger(b.agent) && b.agent >= 0 && b.agent < n && Number.isInteger(b.t) && b.t >= 0 && b.t <= MAX_T && Number.isInteger(b.q) && b.q >= 1);
-  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts };
+  const powers = (Array.isArray(c.powers) ? c.powers : []).map(w => ({ f: Number(w.f), t0: Number(w.t0), t1: w.t1 === null || w.t1 === undefined || w.t1 === "" ? null : Number(w.t1) }))
+    .filter(w => Model.powerK(w.f) !== null && Number.isInteger(w.t0) && w.t0 >= 0 && w.t0 <= MAX_T && (w.t1 === null || (Number.isInteger(w.t1) && w.t1 > w.t0 && w.t1 <= MAX_T)))
+    .slice(0, Model.POWER.maxPeriods);
+  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers };
 }
 function restore(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -630,6 +694,8 @@ function download(name, blob) {
 const csvNum = v => (v === null || v === undefined || !isFinite(v) ? "" : String(Math.round(v * 1e9) / 1e9));
 const csv = rows => rows.map(r => r.join(",")).join("\n") + "\n";
 function stamp() { return `${sim.n}ag_${state.cfg.agents.map(a => `${a.lam}-${a.sig}`).join("_")}`; }
+/* Périodes de puissance, pour l'en-tête des CSV : f@t0-t1 (inf : jamais finie) */
+const powerMeta = () => state.cfg.powers.map(w => `${w.f}@${w.t0}-${w.t1 ?? "inf"}`).join(" ") || "none";
 /* Politique, pour l'en-tête des CSV */
 function policyMeta() {
   const c = state.cfg, word = L => L.map(i => NAMES[i]).join("");
@@ -638,27 +704,28 @@ function policyMeta() {
 
 function exportTraj() {
   const T = Math.floor(tc), n = sim.n, L = [...NAMES.slice(0, n)];
-  const rows = [["t", "served", "ties", ...L.map(a => "u_" + a), ...L.map(a => "N_" + a), ...L.map(a => "y_" + a), "waste_g", "Gamma"]];
+  const rows = [["t", "served", "ties", ...L.map(a => "u_" + a), ...L.map(a => "N_" + a), ...L.map(a => "y_" + a), "waste_g", "Gamma", "power_F"]];
   for (let t = 0; t <= T; t++) {
-    rows.push([t, t < T ? NAMES[sim.served(t)] : "", t < T ? sim.ties(t) : "", ...sim.row(t), ...sim.Nrow(t),
-      ...L.map((_, i) => (t ? csvNum(sim.Nc(t, i) / t) : "")), t < T ? sim.waste(t) : "", csvNum(sim.gamma(t))]);
+    const g = sim.seg(t);
+    rows.push([t, t < T ? NAMES[sim.served(t)] : "", t < T ? sim.ties(t) : "", ...sim.row(t).map(csvNum), ...sim.Nrow(t),
+      ...L.map((_, i) => (t ? csvNum(sim.Nc(t, i) / t) : "")), t < T ? csvNum(sim.waste(t)) : "", csvNum(sim.gamma(t)), csvNum(g.p / g.q)]);
   }
-  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; ${policyMeta()} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"}\n`;
+  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; ${policyMeta()} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"} ; powers=${powerMeta()}\n`;
   download(`trajectoire_${stamp()}_t${T}.csv`, new Blob([meta + csv(rows)], { type: "text/csv" }));
 }
 function exportAgents() {
-  const T = Math.floor(tc), A = getAsym(), ok = A.status === "ok";
+  const T = Math.floor(tc), A = getAsym(), ok = A.status === "ok", I = infoAt(T);
   const head = ["agent", "u0", "lambda", "sigma", "x", "u_t", "N_t", "y_t", "r_t", "mean_u_since_0", "Gamma_i"];
   if (ok) head.push("peak", "trough", "mean_period", "y_period", "gamma_per_step", "tau", "tau0");
   const rows = [head];
   for (let i = 0; i < sim.n; i++) {
     const y = sim.y(T, i);
-    const r = [NAMES[i], state.cfg.agents[i].u0, sim.lam[i], sim.sig[i], csvNum(info.x[i]), sim.U(T, i), sim.Nc(T, i), csvNum(y),
-      csvNum(y === null ? null : info.x[i] - y), csvNum(sim.meanU(T, i)), csvNum(sim.GAc(T, i))];
-    if (ok) { const a = A.agents[i]; r.push(a.hi, a.lo, csvNum(a.mean), csvNum(a.y), csvNum(a.gamma), A.tau, A.tau0); }
+    const r = [NAMES[i], state.cfg.agents[i].u0, sim.lam[i], csvNum(sim.sigAt(T, i)), csvNum(I.x[i]), csvNum(sim.U(T, i)), sim.Nc(T, i), csvNum(y),
+      csvNum(y === null ? null : I.x[i] - y), csvNum(sim.meanU(T, i)), csvNum(sim.GAc(T, i))];
+    if (ok) { const a = A.agents[i]; r.push(csvNum(a.hi), csvNum(a.lo), csvNum(a.mean), csvNum(a.y), csvNum(a.gamma), A.tau, A.tau0); }
     rows.push(r);
   }
-  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${info.Xf.p}/${info.Xf.q} ; ${policyMeta()}\n` + csv(rows)], { type: "text/csv" }));
+  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${xStr(I.Xf)} ; power_F=${csvNum(sim.seg(T).p / sim.seg(T).q)} ; ${policyMeta()} ; powers=${powerMeta()}\n` + csv(rows)], { type: "text/csv" }));
 }
 /** Image d'un tracé : titre et légende au-dessus, fond opaque, sans le survol. */
 function exportPng(which) {
@@ -675,8 +742,8 @@ function exportPng(which) {
   g.fillStyle = Charts.css("--panel"); g.fillRect(0, 0, out.width, out.height);
   g.scale(dpr, dpr);
   g.fillStyle = Charts.css("--fg"); g.font = `600 14px ${Charts.css("--font")}`; g.textBaseline = "top";
-  const Xs = info.Xf.q === 1 ? String(info.Xf.p) : `${info.Xf.p}/${info.Xf.q}`;
-  g.fillText(`${title}   ·   X = ${Xs} (${tr("regime_" + info.regime)})   ·   t = ${Math.floor(tc)}`, 46, 10);
+  const I = infoAt(Math.floor(tc));
+  g.fillText(`${title}   ·   X = ${xStr(I.Xf)} (${tr("regime_" + I.regime)})   ·   t = ${Math.floor(tc)}`, 46, 10);
   // légende
   let x = 46; g.font = `12px ${Charts.css("--font")}`; g.textBaseline = "middle";
   const items = legId ? [...$(legId).querySelectorAll("button")].filter(b => !b.classList.contains("off")).map(b => { const c = getComputedStyle(b.querySelector("i")).backgroundColor; return { c: /^rgba\(.*,\s*0\)$|transparent/.test(c) ? Charts.css("--muted") : c, l: b.textContent }; })
@@ -746,6 +813,11 @@ function wire() {
     state.cfg.boosts.push({ agent: 0, t: Math.floor(tc), q: 1 }); custom(); renderBoosts(); rebuild();
     $(`bo-${state.cfg.boosts.length - 1}-agent`).focus();
   });
+  $("addpower").addEventListener("click", () => {
+    if (state.cfg.powers.length >= Model.POWER.maxPeriods) return;
+    state.cfg.powers.push({ f: 1.5, t0: Math.floor(tc), t1: null }); custom(); renderPowers(); rebuild();
+    $(`pw-${state.cfg.powers.length - 1}-f`).focus();
+  });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
   $("mean").addEventListener("change", e => { state.mean = e.target.checked; renderLegends(); dirty = true; save(); });
@@ -789,7 +861,7 @@ function wire() {
   // redimensionnement et thème
   const ro = new ResizeObserver(() => { dirty = true; });
   document.querySelectorAll(".chartbox").forEach(b => ro.observe(b));
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { Charts.clearCss(); renderAgents(); renderBoosts(); renderLegends(); lastT = -1; dirty = true; });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { Charts.clearCss(); renderAgents(); renderBoosts(); renderPowers(); renderLegends(); lastT = -1; dirty = true; });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { dirty = true; });
 }
 
@@ -810,7 +882,7 @@ function wire() {
   if (!ok) { try { ok = restore(JSON.parse(localStorage.getItem(STORE))); } catch (e) { ok = false; } tc = 0; }
   const qlang = new URLSearchParams(location.search).get("lang");   // ?lang=fr|en l'emporte (lien depuis l'accueil)
   if (qlang === "fr" || qlang === "en") state.lang = qlang;
-  if (!ok) { const P = PRESETS.eq5, id = P.agents.map((_, i) => i); state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id.slice(), chi: "prio", prio: id, seed: 1, boosts: [] }; }
+  if (!ok) { const P = PRESETS.eq5, id = P.agents.map((_, i) => i); state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id.slice(), chi: "prio", prio: id, seed: 1, boosts: [], powers: [] }; }
 
   wire();
   renderAll();
