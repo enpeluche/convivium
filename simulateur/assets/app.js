@@ -43,11 +43,20 @@ const PRESETS = {
 };
 /* ---------- À vous de jouer : un GPU partagé par trois personnes ; u en images, λ et σ en images par heure ---------- */
 const GAME = {
-  names: ["Alice", "Bob", "Charlie"],
-  keys: "abc",
-  avatars: ["assets/avatars/alice.png", "assets/avatars/bob.png", "assets/avatars/charlie.png"],   // images carrées, affichées en rond
-  presets: { normal: { lam: [2, 3, 1], sig: [10, 6, 4] }, hot: { lam: [2, 3, 1], sig: [8, 5, 3] } },
-  maxWord: 2000,
+  names: ["Alice", "Bob", "Charlie", "Diane", "Émile", "Fanny", "Gaston", "Hélène"],   // noms par défaut : initiales = touches A … H
+  keys: "abcdefgh",
+  avatars: { alice: "assets/avatars/alice.png", bob: "assets/avatars/bob.png", charlie: "assets/avatars/charlie.png" },   // par nom ; sinon l'initiale
+  gpus: { normal: { lam: [2, 3, 1], sig: [10, 6, 4] }, hot: { lam: [2, 3, 1], sig: [8, 5, 3] } },
+  policies: ["manuel", "tourniquet", "regle"],
+  // scénarios nommés, accessibles par ?scenario=… (les paramètres explicites de l'URL l'emportent)
+  scenarios: {
+    acte1:    { politique: "tourniquet", gpu: "normal" },
+    acte2:    { politique: "regle", gpu: "normal" },
+    acte3:    { politique: "regle", gpu: "hot" },
+    jeu:      { politique: "manuel", gpu: "normal" },
+    mensonge: { politique: "regle", gpu: "hot", declare: [null, null, 0.5] },   // Charlie déclare λ = 0,5 au lieu de 1
+  },
+  hours: 12, maxHours: 2000, maxAgents: 8, maxWord: 2000,
 };
 /* Couleurs du jeu (style.css) : --gK fond, --gK-ink courbes et chiffres, --gK-on texte posé sur le fond */
 const gvar = i => `--c:var(--g${i});--ci:var(--g${i}-ink);--co:var(--g${i}-on)`;
@@ -67,7 +76,7 @@ const state = {
   cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [] },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
-  game: { preset: "normal", word: [], rule: false },   // à vous de jouer : préréglage, agents servis, règle superposée
+  game: null,                        // à vous de jouer : { agents, policy, hours, word, t, rule }, voir sceneGame
 };
 const hidden = new Set();          // agents masqués dans les tracés
 let sim, info, asym = null;
@@ -524,115 +533,199 @@ function commitPower(inp) {
 }
 
 /* =============================================================================
-   À vous de jouer : un clic (ou A, B, C) sert une personne pendant une heure, un pas de plus.
-   Retard = u/λ, en heures. « Et la règle ? » superpose servir-le-plus-grand-u/λ depuis le même départ.
+   À vous de jouer : un GPU partagé, une scène lisible au fond d'une salle. Trois politiques : « manuel » (un clic,
+   ou A, B, C…, sert une personne pendant une heure), « tourniquet » et « regle » (servir le plus grand u/λ̂, où λ̂
+   sont les λ déclarés). Retard = u/λ (vrais λ), en heures. « Et la règle ? » superpose la règle depuis le même départ.
+   Tout le réglage peut venir de l'URL (sceneFromURL, voir le README) ; « Copier le lien » fait l'inverse.
    ============================================================================= */
 let gsim = null, grule = null;
 /* Transition : l'instant affiché gtc glisse vers le nombre de pas (ease-out). gdraw est la trajectoire tracée :
-   pendant un retour en arrière (annuler, remise à zéro), c'est l'ancienne, plus longue, que l'on « rembobine ». */
+   pendant un retour en arrière en mode manuel (annuler, remise à zéro), c'est l'ancienne, plus longue, que l'on « rembobine ». */
 let gdraw = null, gtc = 0, gstep = null, gaction = "jump";
+let gplay = false, gnext = 0;                          // lecture automatique (tourniquet, règle)
 const GSTEP_MS = 450, MARK = 40;                     // durée d'un pas animé ; diamètre des avatars sur le tracé
-const marks = [0, 1, 2].map(() => ({ dx: 0 }));       // décalage horizontal (lissé) de chaque avatar
-const gameAgents = () => { const P = GAME.presets[state.game.preset]; return P.lam.map((lam, i) => ({ u0: 0, lam, sig: P.sig[i] })); };
-const ruleSim = agents => new Model.Sim({ agents, policy: "argmax", chi: "prio", prio: [0, 1, 2] });
-/** Nouveau mot ; how = "fwd" (un pas de plus), "back" (annuler, remise à zéro) ou "jump" (sans animation). */
-function gameSet(word, how) {
-  const agents = gameAgents(), T = word.length, old = gdraw && gdraw.len >= (gsim ? gsim.len : 0) ? gdraw : gsim;
-  state.game.word = word; gaction = how;
-  gsim = new Model.Sim({ agents, word: word.slice() }); gsim.ensure(T);
-  if (how === "jump" || !grule) grule = ruleSim(agents);
-  grule.ensure(T);
+const marks = Array.from({ length: 8 }, () => ({ dx: 0 }));   // décalage horizontal (lissé) de chaque avatar
+const gIds = n => Array.from({ length: n }, (_, i) => i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const noAccent = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/** Scène d'un scénario nommé (ou la scène par défaut : manuel, GPU normal, Alice, Bob, Charlie) */
+function sceneGame(key) {
+  const sc = GAME.scenarios[key] || GAME.scenarios.jeu, P = GAME.gpus[sc.gpu];
+  return { agents: P.lam.map((lam, i) => ({ name: GAME.names[i], lam, sig: P.sig[i], u0: 0, decl: sc.declare ? sc.declare[i] : null })),
+    policy: sc.politique, hours: GAME.hours, word: [], t: 0, rule: false };
+}
+const gAgents = () => state.game.agents;
+const isLie = a => a.decl !== null && a.decl !== a.lam;
+const lies = () => gAgents().some(isLie);
+/** Superposition « Et la règle ? » (manuel, tourniquet), ou « Et sans mensonge ? » (règle, si quelqu'un ment) */
+const overlayKind = () => (state.game.policy !== "regle" ? "rule" : lies() ? "honest" : null);
+const gameT = () => (state.game.policy === "manuel" ? state.game.word.length : state.game.t);
+const simAgents = () => gAgents().map(a => ({ u0: a.u0, lam: a.lam, sig: a.sig }));
+const ruleCfg = honest => ({ agents: simAgents(), policy: "argmax", chi: "prio", prio: gIds(gAgents().length),
+  decl: !honest && lies() ? gAgents().map(a => a.decl ?? a.lam) : undefined });
+
+/** Recalcule les trajectoires après un changement (réglage, mot) ; how = "fwd", "back" ou "jump" (sans animation). */
+function gameBuild(how) {
+  const G = state.game, auto = G.policy !== "manuel", T = gameT();
+  const old = gdraw && gsim && gdraw.len >= gsim.len ? gdraw : gsim;
+  gsim = new Model.Sim(G.policy === "tourniquet" ? { agents: simAgents(), policy: "rr" } : G.policy === "regle" ? ruleCfg(false)
+    : { agents: simAgents(), word: G.word.slice() });
+  gsim.ensure(auto ? G.hours : T);
+  const ov = overlayKind();
+  grule = ov ? new Model.Sim(ruleCfg(ov === "honest")) : null;
+  if (grule) grule.ensure(auto ? G.hours : T);
+  gameShow(T, how, how === "back" && !auto ? old : gsim);
+}
+/** Anime l'instant affiché jusqu'à T */
+function gameShow(T, how, drawSim, dur) {
+  gaction = how;
   if (how === "jump" || reduceMotion.matches) { gtc = T; gstep = null; gdraw = gsim; }
-  else { gdraw = how === "back" && old ? old : gsim; gstep = { from: gtc, to: T, t0: performance.now() }; }
+  else { gdraw = drawSim || gsim; gstep = { from: gtc, to: T, t0: performance.now(), dur: dur || GSTEP_MS }; }
   renderGame(); dirty = true; save();
 }
+/* Manuel : servir, annuler, tout effacer */
 function gameServe(i) {
-  if (state.game.word.length >= GAME.maxWord) return;
-  gameSet([...state.game.word, i], "fwd");
+  const G = state.game;
+  if (G.policy !== "manuel" || i >= G.agents.length || G.word.length >= GAME.maxWord) return;
+  G.word.push(i); gameBuild("fwd");
   const b = document.querySelector(`.player[data-agent="${i}"]`);
   if (b) { b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit"); }   // relance l'éclair du bouton
 }
-function gameUndo() { if (state.game.word.length) gameSet(state.game.word.slice(0, -1), "back"); }
-function gameReset() { if (state.game.word.length) gameSet([], "back"); }
-/** Pas animé du jeu, appelé à chaque image */
-function gameTick(ts) {
-  if (!gstep) return;
-  const p = Math.min(1, (ts - gstep.t0) / GSTEP_MS), e = 1 - Math.pow(1 - p, 3);
-  gtc = gstep.from + (gstep.to - gstep.from) * e;
-  if (p >= 1) { gtc = gstep.to; gstep = null; gdraw = gsim; }
-  dirty = true;
+function gameUndo() { if (state.game.word.length) { state.game.word.pop(); gameBuild("back"); } }
+function gameReset() {
+  const G = state.game; setGplay(false);
+  if (G.policy === "manuel") { if (G.word.length) { G.word = []; gameBuild("back"); } }
+  else if (G.t) gameGo(0, "back");
 }
-const avatarImg = i => `<img src="${GAME.avatars[i]}" alt="" draggable="false">`;
-const avatar = i => `<span class="avatar" aria-hidden="true">${avatarImg(i)}</span>`;
-/* Les trois gros boutons, et les trois avatars posés sur le tracé ; les chiffres sont mis à jour sur place par renderGame */
+/* Tourniquet, règle : la trajectoire est calculée sur G.hours heures, on se déplace dedans */
+function gameGo(T, how, dur) {
+  const G = state.game; G.t = Math.max(0, Math.min(G.hours, T)); gameShow(G.t, how, gsim, dur);
+}
+function gameStepBy(d) {
+  const G = state.game; setGplay(false);
+  const to = Math.max(0, Math.min(G.hours, G.t + d)); if (to !== G.t) gameGo(to, d > 0 ? "fwd" : "back");
+}
+const gStepDur = () => Math.max(250, Math.min(700, 10000 / state.game.hours));   // durée d'une heure en lecture
+function setGplay(p) {
+  const G = state.game;
+  gplay = !!p && G.policy !== "manuel";
+  if (gplay && G.t >= G.hours) gameGo(0, "jump");          // relancer depuis le début
+  gnext = 0; renderGameButtons();
+}
+/** Pas animé du jeu et lecture automatique, appelés à chaque image */
+function gameTick(ts) {
+  if (gstep) {
+    const p = Math.min(1, (ts - gstep.t0) / gstep.dur), e = 1 - Math.pow(1 - p, 3);
+    gtc = gstep.from + (gstep.to - gstep.from) * e;
+    if (p >= 1) { gtc = gstep.to; gstep = null; gdraw = gsim; gnext = ts + gStepDur() * 0.35; }
+    dirty = true;
+  } else if (gplay && ts >= gnext) {
+    if (state.game.t >= state.game.hours) setGplay(false);
+    else gameGo(state.game.t + 1, "fwd", gStepDur() * 0.65);
+  }
+}
+
+/* Avatars : une image si le nom en a une (assets/avatars), sinon l'initiale */
+function avatarInner(i) {
+  const nm = gAgents()[i].name, src = GAME.avatars[noAccent(nm).trim().toLowerCase()];
+  return src ? `<img src="${src}" alt="" draggable="false">` : `<span class="avl">${esc((Array.from(nm.trim())[0] || NAMES[i]).toUpperCase())}</span>`;
+}
+const avatar = i => `<span class="avatar" aria-hidden="true">${avatarInner(i)}</span>`;
+/* Les gros boutons (des cartes simples hors du mode manuel) et les avatars posés sur le tracé ;
+   les chiffres sont mis à jour sur place par renderGame */
 function renderPlayers() {
-  $("players").innerHTML = GAME.names.map((nm, i) => {
-    const K = GAME.keys[i].toUpperCase(), t = tr("g_serve_title", { a: nm, k: K });
-    return `<button type="button" class="player" data-agent="${i}" style="${gvar(i)}" aria-keyshortcuts="${K}" title="${t}">` +
-      `<span class="phead">${avatar(i)}<span class="pname">${nm}</span><kbd>${K}</kbd></span>` +
+  const A = gAgents(), manual = state.game.policy === "manuel", box = $("players");
+  box.classList.toggle("auto", !manual);
+  box.innerHTML = A.map((a, i) => {
+    const K = NAMES[i], nm = esc(a.name), tag = manual ? "button" : "div";
+    const attrs = manual ? `type="button" aria-keyshortcuts="${K}" title="${tr("g_serve_title", { a: nm, k: K })}"` : "";
+    return `<${tag} ${attrs} class="player" data-agent="${i}" style="${gvar(i)}">` +
+      `<span class="phead">${avatar(i)}<span class="pname">${nm}</span>${manual ? `<kbd>${K}</kbd>` : ""}</span>` +
       `<span class="pbody"><span class="plab">${tr("g_delay")}</span><span class="pret"><b id="g-ret-${i}">0</b><small>h</small></span>` +
-      `<span class="psub" id="g-q-${i}"></span><span class="psub" id="g-par-${i}"></span></span></button>`;
+      `<span class="psub" id="g-q-${i}"></span><span class="psub" id="g-par-${i}"></span></span></${tag}>`;
   }).join("");
-  $("players").querySelectorAll(".player").forEach(b => b.addEventListener("click", () => gameServe(+b.dataset.agent)));
-  $("gmarks").innerHTML = GAME.names.map((nm, i) => `<span class="gmark" id="gmark-${i}" style="${gvar(i)}">${avatarImg(i)}</span>`).join("");
+  if (manual) box.querySelectorAll(".player").forEach(b => b.addEventListener("click", () => gameServe(+b.dataset.agent)));
+  $("gmarks").innerHTML = A.map((a, i) => `<span class="gmark" id="gmark-${i}" style="${gvar(i)}">${avatarInner(i)}</span>`).join("");
   renderGame();
 }
 /* Mot en cases colorées, sur une ligne : les n derniers pas (« … » devant s'il en manque) ; la dernière case « éclot »
-   quand on vient de l'ajouter. Vos choix et la règle montrent la même fenêtre, alignée lettre à lettre. */
+   quand on vient de l'ajouter. Les deux lignes montrent la même fenêtre, alignée lettre à lettre. */
 function wordHtml(W, n, pop) {
   const cut = W.length > n, V = cut ? W.slice(-(n - 1)) : W;
   return (cut ? `<span class="muted">…</span>` : "") +
     V.map((k, j) => `<b style="${gvar(k)}"${pop && j === V.length - 1 ? ` class="pop"` : ""}>${NAMES[k]}</b>`).join("");
 }
+const servedWord = (M, T) => Array.from({ length: T }, (_, t) => M.served(t));
+const keyList = n => { const K = NAMES.slice(0, n).split(""); return K.length < 2 ? K.join("") : K.slice(0, -1).join(", ") + tr("or") + K[K.length - 1]; };
 function renderWords(pop) {
-  const G = state.game, W = G.word, T = W.length, A = $("gword"), R = $("gruleword");
-  $("gwl").textContent = T ? tr("g_word") : "";
-  $("grl").hidden = R.hidden = !(G.rule && T);
-  if (!T) { A.innerHTML = `<span class="gempty">${tr("g_empty")}</span>`; R.innerHTML = ""; return; }
+  const G = state.game, T = gameT(), A = $("gword"), R = $("gruleword"), ov = overlayKind();
+  $("gwl").textContent = T ? tr(G.policy === "manuel" ? "g_word" : "g_word_" + G.policy) : "";
+  $("grl").hidden = R.hidden = !(G.rule && ov && T);
+  if (!T) {
+    const msg = G.policy === "manuel" ? tr("g_empty", { keys: keyList(G.agents.length) }) : tr("g_empty_" + G.policy, { h: G.hours });
+    A.innerHTML = `<span class="gempty">${esc(msg)}</span>`; R.innerHTML = ""; return;
+  }
   const fs = parseFloat(getComputedStyle(A).fontSize) || 21.6, n = Math.max(2, Math.floor((A.clientWidth + 4) / (1.65 * fs + 4)));
-  A.innerHTML = wordHtml(W, n, pop);
-  $("grl").textContent = tr("g_rule_word");
-  R.innerHTML = R.hidden ? "" : wordHtml(Array.from({ length: T }, (_, t) => grule.served(t)), n, pop);
+  A.innerHTML = wordHtml(G.policy === "manuel" ? G.word : servedWord(gsim, T), n, pop);
+  $("grl").textContent = tr(ov === "honest" ? "g_honest_word" : "g_rule_word");
+  R.innerHTML = R.hidden ? "" : wordHtml(servedWord(grule, T), n, pop);
 }
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+/* Boutons de la barre (qui dépendent de la politique et de la lecture) */
+function renderGameButtons() {
+  const G = state.game, T = gameT(), manual = G.policy === "manuel", ov = overlayKind();
+  $("gpolicy").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === G.policy));
+  const A = G.agents, gpu = Object.keys(GAME.gpus).find(k => A.length === 3 && A.every((a, i) => a.lam === GAME.gpus[k].lam[i] && a.sig === GAME.gpus[k].sig[i]));
+  $("gpreset").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === gpu));
+  $("gctl-manual").hidden = !manual; $("gctl-auto").hidden = manual;
+  $("gundo").disabled = $("greset").disabled = !T;
+  $("gfirst").disabled = $("gprev").disabled = !T; $("gnext").disabled = T >= G.hours;
+  $("gplaytxt").textContent = tr(gplay ? "pause" : "play"); $("gplayico").setAttribute("d", ICONS[gplay ? "pause" : "play"]);
+  const R = $("grule"); R.hidden = !ov;
+  R.textContent = tr(ov === "honest" ? "g_honest" : "g_rule"); R.title = tr(ov === "honest" ? "g_honest_title" : "g_rule_title");
+  R.setAttribute("aria-pressed", !!(G.rule && ov));
+}
 function renderGame() {
   if (!gsim || !$("g-ret-0")) return;
-  const G = state.game, W = G.word, T = W.length, P = GAME.presets[G.preset], I = Model.load(gameAgents()), fwd = gaction === "fwd";
-  $("gpreset").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === G.preset));
-  $("grule").setAttribute("aria-pressed", G.rule);
-  $("gundo").disabled = !T;
+  const G = state.game, A = G.agents, T = gameT(), manual = G.policy === "manuel", fwd = gaction === "fwd", I = Model.load(A), ov = overlayKind();
+  renderGameButtons();
   const L = $("gload");
   L.textContent = `X = ${xStr(I.Xf)} · ${tr("regime_" + I.regime)}`; L.className = "pill regime " + I.regime; L.title = tr("regime_tip_" + I.regime);
+  const liars = A.filter(isLie).map(a => tr("g_intro_lie", { a: a.name, d: nf1.format(a.decl), l: a.lam }));
+  $("gintro").textContent = [tr("g_intro"), tr("g_intro_" + G.policy), ...(G.policy === "manuel" ? [] : liars)].join(" ");
   $("gt").textContent = T;
-  GAME.names.forEach((_, i) => {
-    const u = gsim.U(T, i), el = $(`g-ret-${i}`), v = nf1.format(u / P.lam[i]);
+  A.forEach((a, i) => {
+    const u = gsim.U(T, i), el = $(`g-ret-${i}`), v = nf1.format(u / a.lam);
     if (el.textContent !== v) { el.textContent = v; if (gaction !== "jump") restart(el, "bump"); }
     $(`g-q-${i}`).textContent = tr(u === 0 ? "g_queue_0" : u === 1 ? "g_queue_1" : "g_queue_n", { u });
-    $(`g-par-${i}`).textContent = tr("g_params", { l: P.lam[i], s: P.sig[i] });
+    $(`g-par-${i}`).innerHTML = isLie(a) ? tr("g_params_lie", { l: a.lam, d: `<b class="lie">${nf1.format(a.decl)}</b>`, s: a.sig }) : tr("g_params", { l: a.lam, s: a.sig });
   });
   // gaspillage du dernier pas : capacité du GPU que la file de la personne servie n'a pas pu remplir (avant les mots : il prend sa place)
-  const g = T ? gsim.waste(T - 1) : 0, Wm = $("gwaste"), msg = g > 0 ? tr(g === 1 ? "g_waste_1" : "g_waste_n", { g: fmt(g), a: GAME.names[W[T - 1]] }) : "";
+  const g = T ? gsim.waste(T - 1) : 0, Wm = $("gwaste"), msg = g > 0 ? tr(g === 1 ? "g_waste_1" : "g_waste_n", { g: fmt(g), a: A[gsim.served(T - 1)].name }) : "";
   if (Wm.textContent !== msg || (msg && fwd)) { Wm.textContent = msg; if (msg) restart(Wm, "show"); }
   renderWords(fwd);
-  $("glegend").textContent = G.rule ? tr("g_legend") : "";
+  $("glegend").textContent = G.rule && ov ? tr(ov === "honest" ? "g_legend_honest" : manual ? "g_legend" : "g_legend_rr") : "";
+  $("ghint").textContent = manual ? tr("g_hint", { keys: NAMES.slice(0, A.length).split("").join(", "), names: A.map(a => a.name).join(", ") }) : tr("g_hint_auto", { h: G.hours });
+  if (!$("gsettings").hidden) $("glink").value = scenarioURL();
 }
 function drawPlay() {
   if (!gdraw) return false;
-  const S = [], val = (M, i) => t => (M.has(t) ? M.U(t, i) / M.lam[i] : null);
-  for (let i = 0; i < 3; i++) S.push({ id: "a" + i, color: gink(i), label: GAME.names[i], width: 3.5, value: val(gdraw, i) });
-  if (state.game.rule) for (let i = 0; i < 3; i++)
-    S.push({ id: "r" + i, color: gink(i), label: tr("g_rule_series", { a: GAME.names[i] }), width: 2.4, dash: [8, 7], value: val(grule, i) });
+  const G = state.game, A = G.agents, ov = overlayKind(), S = [], val = (M, i) => t => (M.has(t) ? M.U(t, i) / M.lam[i] : null);
+  A.forEach((a, i) => S.push({ id: "a" + i, color: gink(i), label: esc(a.name), width: 3.5, value: val(gdraw, i) }));
+  if (G.rule && grule) A.forEach((a, i) =>
+    S.push({ id: "r" + i, color: gink(i), label: tr(ov === "honest" ? "g_honest_series" : "g_rule_series", { a: esc(a.name) }), width: 2.4, dash: [8, 7], value: val(grule, i) }));
   // les avatars font office d'étiquettes : pas de noms en bout de courbe, mais de la place à droite pour eux
-  const moving = charts.play.draw({ series: S, x0: 0, x1: Math.max(12, gtc + 1), tEnd: gtc, endLabels: false, integerY: true, yLabel: tr("g_ylabel"),
+  const moving = charts.play.draw({ series: S, x0: 0, x1: Math.max(G.hours, gtc + 1), tEnd: gtc, endLabels: false, integerY: true, yLabel: tr("g_ylabel"),
     ribbon: { served: t => gdraw.served(t), color: gfill, textColor: gon, name: k => NAMES[k], servedLabel: tr("tip_served") } });
-  return placeMarks(S) || moving;
+  return placeMarks(S, A.length) || moving;
 }
-/* Avatars en tête de courbe, à l'instant affiché ; ceux qui se chevauchent se rangent côte à côte (A, B, C),
+/* Avatars en tête de courbe, à l'instant affiché ; ceux qui se chevauchent se rangent côte à côte (A, B, C…),
    comme au départ où tous valent 0. Le décalage horizontal est lissé pour que les regroupements ne sautent pas. */
-function placeMarks(S) {
+function placeMarks(S, n) {
   const G = charts.play.geom; if (!G || !$("gmark-0")) return false;
   const t0 = Math.floor(gtc), fr = gtc - t0, hov = charts.play.hoverId;
-  const pts = [0, 1, 2].map(i => {
+  const pts = gIds(n).map(i => {
     const v0 = S[i].value(t0), v1 = S[i].value(t0 + 1), v = v1 === null || fr === 0 ? v0 : v0 + (v1 - v0) * fr;
     return { i, x: G.X(gtc), y: Math.max(G.T, Math.min(G.T + G.ph, G.Y(v ?? 0))) };
   }).sort((a, b) => a.y - b.y || a.i - b.i);
@@ -648,12 +741,183 @@ function placeMarks(S) {
       const m = marks[p.i], target = (j - half) * step + shift;
       m.dx += (target - m.dx) * (reduceMotion.matches ? 1 : 0.3);
       if (Math.abs(target - m.dx) < 0.3) m.dx = target; else moving = true;
-      const el = $(`gmark-${p.i}`);
+      const el = $(`gmark-${p.i}`); if (!el) return;
       el.style.transform = `translate(${(p.x + m.dx - MARK / 2).toFixed(1)}px, ${(p.y - MARK / 2).toFixed(1)}px)`;
       el.classList.toggle("dim", !!hov && hov !== "a" + p.i && hov !== "r" + p.i);
     });
   }
   return moving;
+}
+
+/* ---------- Réglages de la scène (politique, GPU, personnes, heures) ---------- */
+function setGamePolicy(p) {
+  const G = state.game; if (p === G.policy) return;
+  setGplay(false); G.policy = p; G.word = []; G.t = 0;
+  renderPlayers(); gameBuild("jump");
+}
+function setGameGpu(k) {
+  const G = state.game, P = GAME.gpus[k]; setGplay(false);
+  const keep = G.agents.length === 3;
+  G.agents = P.lam.map((lam, i) => ({ name: keep ? G.agents[i].name : GAME.names[i], lam, sig: P.sig[i], u0: keep ? G.agents[i].u0 : 0, decl: keep ? G.agents[i].decl : null }));
+  G.word = []; G.t = 0;                                    // nouveau GPU : on repart de zéro
+  renderPlayers(); renderGSettings(); gameBuild("jump");
+}
+function loadScene(k) {
+  setGplay(false); const rule = state.game.rule;
+  state.game = sceneGame(k); state.game.rule = rule;
+  renderPlayers(); renderGSettings(); gameBuild("jump");
+}
+function renderGSettings() {
+  $("gscen").innerHTML = Object.keys(GAME.scenarios).map(k => `<button type="button" class="btn small" data-scen="${k}">${tr("g_sc_" + k)}</button>`).join("");
+  $("gscen").querySelectorAll("[data-scen]").forEach(b => b.addEventListener("click", () => loadScene(b.dataset.scen)));
+  const A = gAgents();
+  $("gagents").innerHTML = A.map((a, i) => `<tr data-agent="${i}">` +
+    `<td><span class="chip gchip" style="${gvar(i)}">${NAMES[i]}</span></td>` +
+    `<td><input type="text" id="ga-${i}-name" value="${esc(a.name)}" maxlength="24" aria-label="${tr("g_col_name")} ${NAMES[i]}"></td>` +
+    `<td><input type="number" id="ga-${i}-lam" min="1" step="1" value="${a.lam}" aria-label="λ ${NAMES[i]}"></td>` +
+    `<td><input type="number" id="ga-${i}-sig" min="${a.lam + 1}" step="1" value="${a.sig}" aria-label="σ ${NAMES[i]}"></td>` +
+    `<td><input type="number" id="ga-${i}-u0" min="0" step="1" value="${a.u0}" aria-label="u(0) ${NAMES[i]}"></td>` +
+    `<td><input type="number" id="ga-${i}-decl" min="0.001" step="any" value="${a.decl ?? ""}" placeholder="${a.lam}" aria-label="${tr("g_col_decl")} ${NAMES[i]}"></td>` +
+    `<td>${A.length > 1 ? `<button class="del" type="button" data-gdel="${i}" title="${tr("g_remove", { a: esc(a.name) })}" aria-label="${tr("g_remove", { a: esc(a.name) })}">×</button>` : ""}</td></tr>`).join("");
+  $("gagents").querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("change", () => commitGAgent(inp));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  });
+  $("gagents").querySelectorAll("[data-gdel]").forEach(b => b.addEventListener("click", () => {
+    setGplay(false); const G = state.game; G.agents.splice(+b.dataset.gdel, 1); G.word = []; G.t = 0;
+    renderPlayers(); renderGSettings(); gameBuild("jump");
+  }));
+  $("gaddagent").disabled = A.length >= GAME.maxAgents;
+  $("gaddagent").title = A.length >= GAME.maxAgents ? tr("g_full") : "";
+  $("ghours").value = state.game.hours;
+  $("glink").value = scenarioURL();
+}
+function commitGAgent(inp) {
+  const [, si, key] = inp.id.split("-"), i = +si, a = gAgents()[i], raw = inp.value.trim(), v = Number(raw);
+  const bad = (msg, val) => { flash(msg, "gsetmsg"); inp.value = val; };
+  if (key === "name") {
+    const nm = raw.replace(/,/g, " ").trim().slice(0, 24);
+    if (!nm) return bad(tr("g_err_name"), a.name);
+    a.name = nm; inp.value = nm; renderPlayers();
+  } else if (key === "lam") {
+    if (!Number.isInteger(v) || v < 1) return bad(tr("err_lam"), a.lam);
+    a.lam = v; if (a.sig <= v) { a.sig = v + 1; flash(tr("err_sigma", { a: NAMES[i], v: a.sig }), "gsetmsg"); }
+    if (a.decl === v) a.decl = null;
+  } else if (key === "sig") {
+    if (!Number.isInteger(v) || v <= a.lam) return bad(tr("err_sigma", { a: NAMES[i], v: a.sig }), a.sig);
+    a.sig = v;
+  } else if (key === "u0") {
+    if (!Number.isInteger(v) || v < 0) return bad(tr("err_u0"), a.u0);
+    a.u0 = v;
+  } else if (raw === "") a.decl = null;
+  else if (!(v > 0) || !/^\d+(\.\d{1,3})?$/.test(raw)) return bad(tr("g_err_decl"), a.decl ?? "");
+  else a.decl = v === a.lam ? null : v;
+  // ligne mise à jour sur place : le focus reste où il est (Tab vers la case suivante)
+  $(`ga-${i}-sig`).value = a.sig; $(`ga-${i}-sig`).min = a.lam + 1; $(`ga-${i}-decl`).placeholder = a.lam; $(`ga-${i}-decl`).value = a.decl ?? "";
+  if (key === "lam" || key === "sig") renderGameButtons();
+  gameBuild("jump");
+}
+
+/* ---------- Liens de scénario : ?scenario=…&lambda=…&sigma=…&noms=…&u0=…&politique=…&heures=…&declare=… ---------- */
+const URL_KEYS = ["scenario", "lambda", "sigma", "noms", "u0", "politique", "heures", "declare"];
+/** Liste d'entiers ≥ min séparés par des virgules, ou null */
+function intList(s, min) {
+  const L = s.split(/[,;]/).map(x => x.trim());
+  return L.every(x => /^\d{1,6}$/.test(x) && +x >= min) ? L.map(Number) : null;
+}
+/** λ déclarés : nombres > 0 (trois décimales au plus, avec un point) ; une case vide = le vrai λ */
+function declList(s) {
+  const L = s.split(/[,;]/).map(x => x.trim());
+  return L.every(x => x === "" || (/^\d{1,6}(\.\d{1,3})?$/.test(x) && +x > 0)) ? L.map(x => (x === "" ? null : Number(x))) : null;
+}
+/**
+ * Scène décrite par l'URL (paramètres après « ? », ou après « # » si une diapo perd la partie « ? »), ou null.
+ * Ordre : valeurs par défaut, puis le scénario nommé, puis les paramètres explicites. Un paramètre invalide
+ * garde sa valeur par défaut et ajoute un avertissement.
+ */
+function sceneFromURL() {
+  const P = new URLSearchParams(location.search), h = location.hash.slice(1);
+  if (h && !h.startsWith("s=")) new URLSearchParams(h).forEach((v, k) => { if (!P.has(k)) P.set(k, v); });
+  if (!URL_KEYS.some(k => P.has(k))) return null;
+  const W = [], get = k => P.get(k).trim();
+  P.forEach((_, k) => { if (!URL_KEYS.includes(k) && k !== "lang") W.push(tr("url_unknown", { p: k })); });
+  let key = null;
+  if (P.has("scenario")) { key = get("scenario").toLowerCase(); if (!GAME.scenarios[key]) { W.push(tr("url_scenario", { v: get("scenario") })); key = null; } }
+  const g = sceneGame(key), A0 = g.agents, n0 = A0.length;
+  let lam = A0.map(a => a.lam);
+  if (P.has("lambda")) { const L = intList(get("lambda"), 1); if (L && L.length <= GAME.maxAgents) lam = L; else W.push(tr("url_lambda")); }
+  const n = lam.length, same = n === n0;
+  const count = (p, k) => W.push(tr("url_count", { p, k, n }));
+  let sig = same && A0.every((a, i) => a.sig > lam[i]) ? A0.map(a => a.sig) : lam.map(l => (n + 1) * l);
+  if (P.has("sigma")) {
+    const L = intList(get("sigma"), 1);
+    if (!L) W.push(tr("url_int", { p: "sigma" })); else if (L.length !== n) count("sigma", L.length);
+    else if (L.some((s, i) => s <= lam[i])) W.push(tr("url_sigma")); else sig = L;
+  }
+  let names = same ? A0.map(a => a.name) : GAME.names.slice(0, n);
+  if (P.has("noms")) { const L = get("noms").split(",").map(x => x.trim()); if (L.length === n && L.every(x => x && x.length <= 24)) names = L; else W.push(tr("url_names", { n })); }
+  let u0 = lam.map(() => 0);
+  if (P.has("u0")) { const L = intList(get("u0"), 0); if (!L) W.push(tr("url_int0", { p: "u0" })); else if (L.length !== n) count("u0", L.length); else u0 = L; }
+  let decl = same ? A0.map(a => a.decl) : lam.map(() => null);
+  if (P.has("declare")) { const L = declList(get("declare")); if (!L) W.push(tr("url_decl")); else if (L.length !== n) count("declare", L.length); else decl = L; }
+  let policy = g.policy;
+  if (P.has("politique")) { const v = noAccent(get("politique").toLowerCase()); if (GAME.policies.includes(v)) policy = v; else W.push(tr("url_policy", { v: get("politique") })); }
+  let hours = g.hours;
+  if (P.has("heures")) { const v = get("heures"); if (/^\d{1,4}$/.test(v) && +v >= 1 && +v <= GAME.maxHours) hours = +v; else W.push(tr("url_hours")); }
+  const agents = lam.map((l, i) => ({ name: names[i], lam: l, sig: sig[i], u0: u0[i], decl: decl[i] === null || decl[i] === l ? null : decl[i] }));
+  return { game: { agents, policy, hours, word: [], t: 0, rule: false }, warnings: W };
+}
+/** Lien vers la scène actuelle : un scénario nommé s'il correspond, sinon les seuls paramètres qui diffèrent du défaut */
+function scenarioURL() {
+  const G = state.game, A = G.agents, n = A.length, q = [];
+  const same = s => s.policy === G.policy && s.agents.length === n && s.agents.every((b, i) => { const a = A[i];
+    return a.name === b.name && a.lam === b.lam && a.sig === b.sig && a.u0 === b.u0 && (a.decl ?? a.lam) === (b.decl ?? b.lam); });
+  const key = Object.keys(GAME.scenarios).find(k => same(sceneGame(k)));
+  if (key) q.push(["scenario", key]);
+  else {
+    const d = sceneGame(null).agents, lam = A.map(a => a.lam), sig = A.map(a => a.sig);
+    const lamDiff = n !== d.length || lam.some((l, i) => l !== d[i].lam), defNames = n === d.length ? d.map(a => a.name) : GAME.names.slice(0, n);
+    if (G.policy !== sceneGame(null).policy) q.push(["politique", G.policy]);
+    if (lamDiff) q.push(["lambda", lam.join(",")]);
+    if (lamDiff || sig.some((s, i) => s !== d[i].sig)) q.push(["sigma", sig.join(",")]);
+    if (A.some((a, i) => a.name !== defNames[i])) q.push(["noms", A.map(a => a.name).join(",")]);
+    if (A.some(a => a.u0)) q.push(["u0", A.map(a => a.u0).join(",")]);
+    if (A.some(isLie)) q.push(["declare", A.map(a => a.decl ?? a.lam).join(",")]);
+  }
+  if (G.hours !== GAME.hours) q.push(["heures", G.hours]);
+  if (state.lang === "en") q.push(["lang", "en"]);
+  const enc = v => encodeURIComponent(String(v)).replace(/%2C/gi, ",");
+  return location.href.split(/[?#]/)[0] + (q.length ? "?" + q.map(([k, v]) => `${k}=${enc(v)}`).join("&") : "");
+}
+async function copyScenarioLink() {
+  const url = scenarioURL(); $("glink").value = url;
+  try { await navigator.clipboard.writeText(url); toast(tr("g_copied")); }
+  catch (e) { $("glink").focus(); $("glink").select(); window.prompt("URL", url); }
+}
+function showGWarn(W) {
+  $("gwarn").hidden = !W.length;
+  $("gwarntxt").textContent = W.length ? `${tr("url_head")} ${W.join(" · ")} — ${tr("url_tail")}` : "";
+  if (W.length) console.warn("[convivium] " + W.join(" ; "));
+}
+/** Scène sauvegardée (localStorage, lien #s=) : vérifiée, ou convertie depuis l'ancien format { preset, word, rule } */
+function validGame(G) {
+  if (!G || typeof G !== "object") return null;
+  if (!Array.isArray(G.agents)) {                                    // ancien format : GPU normal / qui chauffe, mode manuel
+    const g = sceneGame(null), P = GAME.gpus[G.preset in GAME.gpus ? G.preset : "normal"];
+    g.agents.forEach((a, i) => { a.sig = P.sig[i]; });
+    if (Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => k === 0 || k === 1 || k === 2)) g.word = G.word.slice();
+    g.rule = G.rule === true; return g;
+  }
+  const n = G.agents.length;
+  if (n < 1 || n > GAME.maxAgents) return null;
+  const agents = G.agents.map(a => ({ name: String(a.name ?? "").replace(/,/g, " ").trim().slice(0, 24), lam: Number(a.lam), sig: Number(a.sig), u0: Number(a.u0),
+    decl: a.decl === null || a.decl === undefined ? null : Number(a.decl) }));
+  if (!agents.every(a => a.name && Number.isInteger(a.lam) && a.lam >= 1 && Number.isInteger(a.sig) && a.sig > a.lam && Number.isInteger(a.u0) && a.u0 >= 0 && (a.decl === null || a.decl > 0))) return null;
+  const policy = GAME.policies.includes(G.policy) ? G.policy : "manuel";
+  const hours = Number.isInteger(G.hours) && G.hours >= 1 && G.hours <= GAME.maxHours ? G.hours : GAME.hours;
+  const word = Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => Number.isInteger(k) && k >= 0 && k < n) ? G.word.slice() : [];
+  const t = Number.isInteger(G.t) && G.t >= 0 && G.t <= hours ? G.t : 0;
+  return { agents, policy, hours, word, t, rule: G.rule === true };
 }
 
 /* =============================================================================
@@ -761,6 +1025,7 @@ function applyLang() {
   document.title = tr("doc_title");
   document.querySelectorAll("[data-i18n]").forEach(el => { el.innerHTML = tr(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-title]").forEach(el => { el.title = tr(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-aria]").forEach(el => { el.setAttribute("aria-label", tr(el.dataset.i18nAria)); });
   document.querySelectorAll(".langtoggle button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === state.lang));
   document.querySelector(".langtoggle").classList.toggle("en", state.lang === "en");
   $("modeltext").innerHTML = MODEL_TEXT[state.lang];
@@ -768,13 +1033,14 @@ function applyLang() {
   $("playtxt").textContent = tr(playing ? "pause" : "play");
 }
 function renderAll() {
-  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderAbout();
+  applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderGSettings(); renderAbout();
 }
 function setTab(t) {
   state.tab = t;
   for (const k of ["sim", "ana", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
   $("toolbar").hidden = t === "model" || t === "about" || t === "play";
   if (t === "play") { if (playing) setPlaying(false); renderWords(false); }   // la simulation principale s'arrête pendant le jeu
+  else { setGplay(false); $("gsettings").hidden = true; $("gsetbtn").setAttribute("aria-expanded", "false"); }
   lastT = -1; dirty = true; save();
 }
 
@@ -809,12 +1075,8 @@ function restore(obj) {
   state.preset = obj.preset in PRESETS ? obj.preset : "custom";
   if (["fr", "en"].includes(obj.lang)) state.lang = obj.lang;
   if (["sim", "ana", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
-  const G = obj.game;
-  if (G && typeof G === "object") {
-    if (G.preset in GAME.presets) state.game.preset = G.preset;
-    if (Array.isArray(G.word) && G.word.length <= GAME.maxWord && G.word.every(k => k === 0 || k === 1 || k === 2)) state.game.word = G.word.slice();
-    if (typeof G.rule === "boolean") state.game.rule = G.rule;
-  }
+  const G = validGame(obj.game);
+  if (G) state.game = G;
   for (const k of ["norm", "mean", "whole"]) if (typeof obj[k] === "boolean") state[k] = obj[k];
   if (SPEEDS.includes(obj.speed)) state.speedIdx = SPEEDS.indexOf(obj.speed);
   else if (Number.isInteger(obj.speedIdx) && SPEEDS[obj.speedIdx + 1]) state.speedIdx = obj.speedIdx + 1;   // ancien format (sans 1/4)
@@ -972,13 +1234,34 @@ function wire() {
     state.cfg.powers.push({ f: 1.5, t0: Math.floor(tc), t1: null }); custom(); renderPowers(); rebuild();
     $(`pw-${state.cfg.powers.length - 1}-f`).focus();
   });
-  $("gpreset").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b || b.dataset.v === state.game.preset) return;
-    state.game.preset = b.dataset.v; gameSet([], "jump");                        // nouveau GPU : on repart de zéro
-  });
+  $("gpolicy").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setGamePolicy(b.dataset.v); });
+  $("gpreset").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setGameGpu(b.dataset.v); });
   $("gundo").addEventListener("click", gameUndo);
   $("greset").addEventListener("click", gameReset);
-  $("grule").addEventListener("click", () => { state.game.rule = !state.game.rule; renderGame(); dirty = true; save(); });
+  $("gfirst").addEventListener("click", gameReset);
+  $("gprev").addEventListener("click", () => gameStepBy(-1));
+  $("gnext").addEventListener("click", () => gameStepBy(1));
+  $("gplay").addEventListener("click", () => setGplay(!gplay));
+  $("grule").addEventListener("click", () => { state.game.rule = !state.game.rule; gameBuild("jump"); });
+  // réglages de la scène et lien à copier : panneau qui s'ouvre sous la barre
+  const gset = $("gsettings"), gbtn = $("gsetbtn");
+  const gsetShow = open => { gset.hidden = !open; gbtn.setAttribute("aria-expanded", String(open)); if (open) renderGSettings(); };
+  gbtn.addEventListener("click", () => gsetShow(gset.hidden));
+  document.addEventListener("click", e => { if (!gset.hidden && !gset.contains(e.target) && !gbtn.contains(e.target)) gsetShow(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !gset.hidden) { gsetShow(false); gbtn.focus(); } });
+  $("gaddagent").addEventListener("click", () => {
+    const G = state.game, n = G.agents.length; if (n >= GAME.maxAgents) return;
+    setGplay(false); G.agents.push({ name: GAME.names[n], lam: 1, sig: 4, u0: 0, decl: null }); G.word = []; G.t = 0;
+    renderPlayers(); renderGSettings(); gameBuild("jump"); $(`ga-${n}-lam`).focus();
+  });
+  $("ghours").addEventListener("change", e => {
+    const v = Number(e.target.value), G = state.game;
+    if (!Number.isInteger(v) || v < 1 || v > GAME.maxHours) { flash(tr("g_err_hours"), "gsetmsg"); e.target.value = G.hours; return; }
+    setGplay(false); G.hours = v; G.t = Math.min(G.t, v); gameBuild("jump");
+  });
+  $("gcopy").addEventListener("click", copyScenarioLink);
+  $("glink").addEventListener("focus", e => e.target.select());
+  $("gwarnx").addEventListener("click", () => { $("gwarn").hidden = true; });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
   $("mean").addEventListener("change", e => { state.mean = e.target.checked; renderLegends(); dirty = true; save(); });
@@ -1012,10 +1295,20 @@ function wire() {
     if (["input", "select", "textarea"].includes(tag) && e.target.type !== "range" && e.target.type !== "checkbox") return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest && e.target.closest(".priolist")) return;
-    if (state.tab === "play") {                         // A, B, C : servir ; Retour arrière : annuler
-      const i = e.key.length === 1 ? GAME.keys.indexOf(e.key.toLowerCase()) : -1;
-      if (i >= 0) { e.preventDefault(); if (!e.repeat) gameServe(i); }
-      else if (e.key === "Backspace") { e.preventDefault(); gameUndo(); }
+    if (state.tab === "play") {
+      const G = state.game, k = e.key;
+      if (G.policy === "manuel") {                     // A, B, C… : servir ; Retour arrière : annuler ; Début : tout effacer
+        const i = k.length === 1 ? GAME.keys.indexOf(k.toLowerCase()) : -1;
+        if (i >= 0 && i < G.agents.length) { e.preventDefault(); if (!e.repeat) gameServe(i); }
+        else if (k === "Backspace") { e.preventDefault(); gameUndo(); }
+        else if (k === "Home") { e.preventDefault(); gameReset(); }
+      } else {                                         // Espace : lecture ; → ← : une heure ; Début, Fin
+        if (k === " " && tag !== "button") { e.preventDefault(); setGplay(!gplay); }
+        else if (k === "ArrowRight") { e.preventDefault(); gameStepBy(1); }
+        else if (k === "ArrowLeft" || k === "Backspace") { e.preventDefault(); gameStepBy(-1); }
+        else if (k === "Home") { e.preventDefault(); gameReset(); }
+        else if (k === "End") { e.preventDefault(); setGplay(false); gameGo(G.hours, "fwd", 650); }
+      }
       return;
     }
     if (state.tab !== "sim" && state.tab !== "ana") return;
@@ -1052,14 +1345,19 @@ function wire() {
   if (!ok) { try { ok = restore(JSON.parse(localStorage.getItem(STORE))); } catch (e) { ok = false; } tc = 0; }
   const qlang = new URLSearchParams(location.search).get("lang");   // ?lang=fr|en l'emporte (lien depuis l'accueil)
   if (qlang === "fr" || qlang === "en") state.lang = qlang;
+  // lien de scénario (?scenario=…, ?lambda=…) : il l'emporte sur la dernière session et ouvre « À vous de jouer »
+  const scene = sceneFromURL();
+  if (scene) { state.game = scene.game; state.tab = "play"; }
+  if (!state.game) state.game = sceneGame(null);
   if (!ok) { const P = PRESETS.eq5, id = P.agents.map((_, i) => i); state.cfg = { agents: P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id.slice(), chi: "prio", prio: id, seed: 1, boosts: [], powers: [] }; }
 
   wire();
   renderAll();
   rebuild();
-  gameSet(state.game.word, "jump");
+  gameBuild("jump");
   renderLegends();
+  if (scene) showGWarn(scene.warnings);
   setTab(state.tab);
-  setPlaying(!m && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  setPlaying(!m && state.tab !== "play" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   requestAnimationFrame(frame);
 })();

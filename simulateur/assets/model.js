@@ -20,6 +20,8 @@
              u_i reste borné si et seulement si x_i ≤ 1/n (sinon il gagne au moins nλ_i − σ_i par tour).
 
    cfg.word (mode « à vous de jouer ») : la suite des agents servis est imposée, s(t) = word[t].
+   cfg.decl : λ déclarés (λ̂_i > 0, trois décimales au plus). La politique "argmax" compare alors u_i / λ̂_i,
+   la dynamique gardant les vrais λ_i (un agent peut mentir pour être servi plus souvent).
 
    Augmentation de ressource : un apport ponctuel { agent i, instant t, quantité q } donne, une seule fois,
    σ_i := σ_i + q à l'instant t. Si i est servi en t : u_i(t+1) = max(0, u_i(t) + λ_i − σ_i − q) ;
@@ -123,6 +125,9 @@ const Model = (() => {
       this.policy = POLICIES.includes(cfg.policy) ? cfg.policy : "argmax";
       this.order = normPrio(cfg.order, n);            // tourniquet : s(t) = order[t mod n]
       this.word = Array.isArray(cfg.word) ? cfg.word : null;   // suite imposée : s(t) = word[t]
+      // poids de la règle : λ̂_i déclarés, mis en entiers (× 1000) pour une comparaison exacte ; sinon les vrais λ_i
+      const decl = Array.isArray(cfg.decl) && cfg.decl.length === n && cfg.decl.every(v => v > 0) ? cfg.decl : null;
+      this.score = decl ? decl.map(v => Math.round(v * 1000)) : this.lam;
       this.chi = CHIS.includes(cfg.chi) ? cfg.chi : "prio";
       const prio = normPrio(cfg.prio, n);
       this.rank = new Int32Array(n); prio.forEach((i, r) => { this.rank[i] = r; });
@@ -182,7 +187,7 @@ const Model = (() => {
     meanU(t, i) { return t + 1 <= this.len ? this.SUm(t + 1, i) / (t + 1) : null; }          // moyenne de u(0 … t)
 
     choose(t, o) {
-      const n = this.n, lam = this.lam, u = this._u;
+      const n = this.n, lam = this.score, u = this._u;
       if (this.word) return [this.word[t] | 0, 1];
       if (this.policy === "rr") return [this.order[t % n], 1];
       const best = [0];

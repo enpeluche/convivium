@@ -24,6 +24,12 @@
   --g0: #2d6fd6; --g0-ink: #2d6fd6; --g0-on: #ffffff;
   --g1: #f7d02c; --g1-ink: #b38900; --g1-on: #3b2a00;
   --g2: #d8262f; --g2-ink: #d8262f; --g2-on: #ffffff;
+  /* au-delà de trois personnes : les couleurs des agents du simulateur qui ne ressemblent pas aux trois premières */
+  --g3: var(--a0); --g3-ink: var(--a0); --g3-on: #ffffff;
+  --g4: var(--a2); --g4-ink: var(--a2); --g4-on: #ffffff;
+  --g5: var(--a5); --g5-ink: var(--a5); --g5-on: #ffffff;
+  --g6: var(--a6); --g6-ink: var(--a6); --g6-on: #ffffff;
+  --g7: var(--a7); --g7-ink: var(--a7); --g7-on: #ffffff;
 
   /* couleurs des agents A … H */
   --a0: #7451eb; --a1: #e0565b; --a2: #1a9e8f; --a3: #d98e04; --a4: #2f6fdb; --a5: #c2409a; --a6: #6b8e23; --a7: #8a5a3c;
@@ -66,11 +72,11 @@ sub { line-height: 0; }
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .ico { width: 16px; height: 16px; fill: currentColor; flex: none; }
 
-select, input[type=number] {
+select, input[type=number], input[type=text] {
   font: inherit; font-variant-numeric: tabular-nums; color: var(--fg); background: var(--bg);
   border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; min-width: 0; width: 100%;
 }
-select:hover, input[type=number]:hover { border-color: var(--line-strong); }
+select:hover, input[type=number]:hover, input[type=text]:hover { border-color: var(--line-strong); }
 input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -362,14 +368,20 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 
 /* ---------- À vous de jouer : gros boutons, gros chiffres, lisible au fond d'une salle ---------- */
 .play { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.gbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.gbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.gctl { display: inline-flex; gap: 6px; }
+.gctl[hidden] { display: none !important; }
 .gbar .spacer { flex: 1; }
-.gbar .seg button, .gbar .btn { font-size: 1.05rem; font-weight: 600; padding: 8px 16px; white-space: nowrap; }
+.gbar .seg button, .gbar .btn { font-size: 1rem; font-weight: 600; padding: 8px 13px; white-space: nowrap; }
+.gbar #gsetbtn { padding: 8px 11px; font-size: 1.1rem; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gbar .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .gbar .btn:disabled { opacity: 0.45; cursor: default; box-shadow: none; border-color: var(--line); }
 .gbar .pill { font-size: 1rem; padding: 5px 14px; }
 .gintro { margin: 0; color: var(--muted); font-size: 0.95rem; }
-.players { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.players { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.players.auto .player { cursor: default; }
+.players.auto .player:hover { transform: none; box-shadow: var(--shadow); }
 .player {
   --c: var(--a0); display: grid; padding: 0; overflow: hidden; text-align: left; font: inherit; color: var(--fg); cursor: pointer;
   background: var(--panel); border: 3px solid var(--c); border-radius: 16px; box-shadow: var(--shadow); transition: transform .12s, box-shadow .12s;
@@ -382,6 +394,9 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .phead { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--c); color: var(--co); }
 .avatar { width: 52px; height: 52px; flex: none; display: block; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
 .avatar img, .gmark img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.avl { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--ci); font-weight: 800; font-size: 1.6rem; }
+.gmark .avl { font-size: 1.15rem; }
+.psub .lie { color: var(--warn); }
 .pname { flex: 1; font-size: 1.9rem; font-weight: 700; letter-spacing: -0.01em; }
 .phead kbd { font: 700 1.35rem var(--font); min-width: 2.3rem; text-align: center; padding: 1px 8px; border-radius: 8px;
   border: 2px solid color-mix(in srgb, currentColor 60%, transparent); background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -422,6 +437,23 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .gmark { position: absolute; left: 0; top: 0; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: #fff;
   border: 3px solid var(--ci); box-shadow: 0 2px 8px rgba(39, 26, 56, 0.3); will-change: transform; transition: opacity .2s; }
 .gmark.dim { opacity: 0.3; }
+/* lien de scénario partiellement lu : avertissement discret */
+.gwarn { margin: 0; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 12px; font-size: 0.85rem; color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 8%, transparent); border-radius: 8px; }
+.gwarn #gwarntxt { flex: 1; }
+.gwarn .x { font: inherit; border: 0; background: none; color: inherit; cursor: pointer; padding: 2px 8px; border-radius: 6px; font-size: 1rem; }
+/* réglages de la scène et lien à copier */
+.gsettings { position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; width: min(640px, 100%); display: grid; gap: 10px; box-shadow: 0 14px 40px rgba(39, 26, 56, 0.25); }
+.gs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.gs-scen { display: flex; flex-wrap: wrap; gap: 6px; }
+.gsettings .gs-scen .btn { font-size: 0.85rem; padding: 4px 10px; font-weight: 600; }
+.gs-tab input[type=text] { min-width: 7rem; }
+.gs-tab td:nth-child(n+3) input { width: 4.6rem; }
+.gchip { background: var(--c); color: var(--co); }
+.gs-hours { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); }
+.gs-hours input { width: 5.5rem; }
+.gs-link { display: flex; gap: 8px; align-items: center; }
+.gs-link input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; }
 @media (max-height: 740px) { .gintro { display: none; } }
 @media (max-width: 760px) {
   .players { grid-template-columns: minmax(0, 1fr); }
