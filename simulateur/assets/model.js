@@ -6,12 +6,18 @@
      u_i(t+1) = u_i(t) + λ_i                 sinon
    avec u_i(0) ∈ ℕ, λ_i ∈ ℕ*, σ_i ∈ ℕ, σ_i > λ_i.
 
-   Politique : s(t) = χ( argmax_i u_i(t) / λ_i ), où χ départage les ex æquo :
+   Deux politiques (cfg.policy) :
+
+   "argmax"  s(t) = χ( argmax_i u_i(t) / λ_i ), où χ départage les ex æquo :
      "prio"   ordre de priorité fixé (une permutation des agents) : on sert l'ex æquo le mieux classé ;
      "rot"    tourniquet : on sert le premier ex æquo (dans l'ordre A, B, C… circulaire) qui suit
               l'agent choisi lors de la dernière égalité ;
      "random" tirage au sort (graine fixée, donc reproductible).
    La comparaison u_i/λ_i > u_j/λ_j se fait en entiers (u_i·λ_j > u_j·λ_i) : aucune erreur d'arrondi.
+
+   "rr"      tourniquet simple : s(t) = o_(t mod n) pour un ordre o imposé (une permutation des agents),
+             sans regarder les états. Par exemple A, B, C, A, B, C… Chaque agent reçoit la part 1/n ;
+             u_i reste borné si et seulement si x_i ≤ 1/n (sinon il gagne au moins nλ_i − σ_i par tour).
 
    Augmentation de ressource : un apport ponctuel { agent i, instant t, quantité q } donne, une seule fois,
    σ_i := σ_i + q à l'instant t. Si i est servi en t : u_i(t+1) = max(0, u_i(t) + λ_i − σ_i − q) ;
@@ -23,6 +29,7 @@ const Model = (() => {
   const NAMES = "ABCDEFGH";
   const MAX_AGENTS = 8;
   const CHIS = ["prio", "rot", "random"];
+  const POLICIES = ["argmax", "rr"];
 
   /* ---------- Petits outils numériques ---------- */
   function mulberry(seed) {
@@ -62,7 +69,7 @@ const Model = (() => {
     return { theta, y: x.map(v => Math.max(v, theta)) };
   }
 
-  /** Ordre de priorité valide : une permutation de 0 … n−1 (sinon l'ordre A, B, C…). */
+  /** Ordre valide (priorité de χ, ordre du tourniquet) : une permutation de 0 … n−1 (sinon l'ordre A, B, C…). */
   function normPrio(prio, n) {
     const ok = Array.isArray(prio) && prio.length === n && new Set(prio).size === n && prio.every(i => Number.isInteger(i) && i >= 0 && i < n);
     return ok ? prio.slice() : Array.from({ length: n }, (_, i) => i);
@@ -82,6 +89,8 @@ const Model = (() => {
       const n = this.n = cfg.agents.length;
       this.lam = cfg.agents.map(a => a.lam);
       this.sig = cfg.agents.map(a => a.sig);
+      this.policy = POLICIES.includes(cfg.policy) ? cfg.policy : "argmax";
+      this.order = normPrio(cfg.order, n);            // tourniquet : s(t) = order[t mod n]
       this.chi = CHIS.includes(cfg.chi) ? cfg.chi : "prio";
       const prio = normPrio(cfg.prio, n);
       this.rank = new Int32Array(n); prio.forEach((i, r) => { this.rank[i] = r; });
@@ -125,8 +134,9 @@ const Model = (() => {
     gamma(t) { let s = 0; for (let i = 0; i < this.n; i++) s += this.GAc(t, i); return s; }  // Γ(t)
     meanU(t, i) { return t + 1 <= this.len ? this.SUm(t + 1, i) / (t + 1) : null; }          // moyenne de u(0 … t)
 
-    choose(o) {
+    choose(t, o) {
       const n = this.n, lam = this.lam, u = this._u;
+      if (this.policy === "rr") return [this.order[t % n], 1];
       const best = [0];
       for (let i = 1; i < n; i++) {
         const b = best[0], c = u[o + i] * lam[b] - u[o + b] * lam[i];   // signe de u_i/λ_i − u_b/λ_b
@@ -147,7 +157,7 @@ const Model = (() => {
       const t = this.len, n = this.n;
       if (t + 1 >= this.cap) this.alloc(this.cap * 2);
       const o = t * n, p = o + n, u = this._u;
-      const [k, nt] = this.choose(o);
+      const [k, nt] = this.choose(t, o);
       const B = this.boost.get(t);
       let waste = 0;
       for (let i = 0; i < n; i++) {
@@ -165,19 +175,31 @@ const Model = (() => {
     ensure(T) { while (this.len < T) this.step(); }
   }
 
+  /** Tourniquet simple : agents dont le besoin dépasse la part 1/n (x_i > 1/n, en entiers n·λ_i > σ_i), donc dont l'état diverge. */
+  function rrOver(agents) {
+    const n = agents.length, L = [];
+    agents.forEach((a, i) => { if (n * a.lam > a.sig) L.push(i); });
+    return L;
+  }
+
   /**
-   * Régime asymptotique : avec χ déterministe, l'état suivant ne dépend que de l'état courant
-   * (et, pour le tourniquet, de sa position) ; la trajectoire est donc ultimement périodique
-   * dès qu'un état se répète (on ne cherche la répétition qu'après le dernier apport ponctuel). Renvoie { status, tau0, tau, word, agents: [{ mean, lo, hi, y, gamma }] }.
+   * Régime asymptotique : avec une politique déterministe, l'état suivant ne dépend que de l'état courant
+   * (et de la position du tourniquet χ, ou de t mod n pour le tourniquet simple) ; la trajectoire est donc
+   * ultimement périodique dès qu'un état se répète (on ne cherche la répétition qu'après le dernier apport ponctuel).
+   * Renvoie { status, tau0, tau, word, agents: [{ mean, lo, hi, y, gamma }] } ; status "diverge" donne aussi over (agents x_i > 1/n).
    */
   function asymptotic(cfg, X, limit = 60000) {
-    if (cfg.chi === "random") return { status: "random" };
-    if (X > 1 + 1e-12) return { status: "famine" };
-    const S = new Sim(cfg), seen = new Map(), rot = S.chi === "rot";
+    const rr = cfg.policy === "rr";
+    if (rr) { const over = rrOver(cfg.agents); if (over.length) return { status: "diverge", over }; }
+    else {
+      if (cfg.chi === "random") return { status: "random" };
+      if (X > 1 + 1e-12) return { status: "famine" };
+    }
+    const S = new Sim(cfg), seen = new Map(), rot = !rr && S.chi === "rot";
     for (let t = 0; t <= limit + S.lastBoost + 1; t++) {
       if (t > S.len) S.step();
       if (t <= S.lastBoost) continue;
-      const key = Array.prototype.join.call(S.row(t), ",") + (rot ? "|" + S.rot : "");
+      const key = Array.prototype.join.call(S.row(t), ",") + (rot ? "|" + S.rot : rr ? "|" + (t % S.n) : "");
       const t0 = seen.get(key);
       if (t0 !== undefined) {
         const tau = t - t0, n = S.n, ag = [];
@@ -194,5 +216,5 @@ const Model = (() => {
     return { status: "limit", limit };
   }
 
-  return { NAMES, MAX_AGENTS, CHIS, Sim, load, reference, asymptotic, normPrio, frac, mulberry };
+  return { NAMES, MAX_AGENTS, CHIS, POLICIES, Sim, load, reference, asymptotic, rrOver, normPrio, frac, mulberry };
 })();
