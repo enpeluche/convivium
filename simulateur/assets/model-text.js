@@ -211,6 +211,26 @@ e(t) = u_{\max}(t) - u_{\min}(t),
 \qquad \sum_{i \in \A} \delta_i(t) = 0, \quad \max_{i} \lvert \delta_i(t) \rvert \leq e(t).
 \]
 
+<h3>Frustration relative</h3>
+<p>Être dans les bouchons n'est désagréable que si l'on est impatient, ou si les autres avancent plus vite que nous. L'état \(u_i\) mesure l'impatience ; pour la comparaison, chaque agent a un <b>progrès normalisé</b>, ce qu'il a reçu compté en unités de son besoin.</p>
+<div class="box def"><span class="tag">Définition — progrès, frustration relative et totale</span>
+\[
+P_k(0) = 0, \qquad P_k(t+1) = \beta\, P_k(t) + \frac{\indic[s(t) = k]}{x_k(t)}, \qquad \beta \in \left]0, 1\right],
+\]
+\[
+R_i(t) = \mu_i \max\Bigl(0,\ \frac{1}{n-1} \sum_{j \neq i} P_j(t) - P_i(t)\Bigr),
+\qquad U_i(t) = u_i(t) + R_i(t),
+\]
+avec \(\mu_i \geq 0\), nul par défaut (alors \(R = 0\) et \(U = u\)). Avec \(\beta = 1\), \(P_k\) est le progrès cumulé ; avec \(\beta < 1\), seule la vitesse récente compte. Variante : se comparer au plus rapide, \(\max_{j \neq i} P_j(t)\), au lieu de la moyenne. Option : ne se comparer que si l'on attend, \(R_i(t) = 0\) quand \(u_i(t) = 0\).</div>
+<div class="box rem"><span class="tag">Remarques</span>
+\(R_i\) est un niveau, pas un cumul : il ne passe pas par le plancher de \(u_i\), et retombe à 0 quand l'agent rattrape les autres. Si tout le monde a le même progrès (tout le monde est retardé de la même façon), \(R = 0\).
+Avec \(\beta = 1\), à puissance constante et sans apport, la dynamique donne
+\[
+P_i(t) = t + \frac{u_i(0) - u_i(t) + W_i(t)}{\lambda_i},
+\]
+où \(W_i(t)\) est ce que \(i\) a perdu au plancher. Sans gaspillage, \(P_j - P_i\) est donc l'écart des états normalisés \(u_i/\lambda_i - u_j/\lambda_j\), à l'état initial près. La règle \(\argmax u_i/\lambda_i\) resserre ces états : en famine, elle sert chacun en proportion de \(x_i\), et \(R\) reste borné. Une part qui n'est pas proportionnelle aux besoins (le tourniquet en famine, ou les parts \(\max(x_i, \theta^*)\) de l'abondance) fait croître \(R\) linéairement.</div>
+<p>La règle peut regarder \(U\) au lieu de \(u\) : \(s(t) = \chi\bigl(\argmax_i U_i(t)/\lambda_i\bigr)\). Les courbes, les indicateurs et les tableaux peuvent porter sur \(u\), \(R\) ou \(U\) ; le régime asymptotique reste celui de \(u\).</p>
+
 <h3>Parts de référence</h3>
 <p>L'histogramme de l'onglet Analyse compare les parts reçues à :</p>
 <div class="cards">
@@ -382,6 +402,26 @@ u_{\min}(t) = \min_{i \in \A} u_i(t), \qquad
 e(t) = u_{\max}(t) - u_{\min}(t),
 \qquad \sum_{i \in \A} \delta_i(t) = 0, \quad \max_{i} \lvert \delta_i(t) \rvert \leq e(t).
 \]
+
+<h3>Relative frustration</h3>
+<p>Being stuck in traffic is unpleasant only if one is impatient, or if the others move faster than we do. The state \(u_i\) measures impatience; for the comparison, each agent has a <b>normalized progress</b>, what it has received counted in units of its need.</p>
+<div class="box def"><span class="tag">Definition — progress, relative and total frustration</span>
+\[
+P_k(0) = 0, \qquad P_k(t+1) = \beta\, P_k(t) + \frac{\indic[s(t) = k]}{x_k(t)}, \qquad \beta \in \left]0, 1\right],
+\]
+\[
+R_i(t) = \mu_i \max\Bigl(0,\ \frac{1}{n-1} \sum_{j \neq i} P_j(t) - P_i(t)\Bigr),
+\qquad U_i(t) = u_i(t) + R_i(t),
+\]
+with \(\mu_i \geq 0\), zero by default (then \(R = 0\) and \(U = u\)). With \(\beta = 1\), \(P_k\) is the cumulative progress; with \(\beta < 1\), only recent speed matters. Variant: compare with the fastest, \(\max_{j \neq i} P_j(t)\), instead of the mean. Option: compare only while waiting, \(R_i(t) = 0\) when \(u_i(t) = 0\).</div>
+<div class="box rem"><span class="tag">Remarks</span>
+\(R_i\) is a level, not a running total: it does not go through the floor of \(u_i\), and falls back to 0 when the agent catches up. If everyone has the same progress (everyone is delayed in the same way), \(R = 0\).
+With \(\beta = 1\), at constant power and without boosts, the dynamics give
+\[
+P_i(t) = t + \frac{u_i(0) - u_i(t) + W_i(t)}{\lambda_i},
+\]
+where \(W_i(t)\) is what \(i\) has lost at the floor. Without waste, \(P_j - P_i\) is thus the gap between normalized states \(u_i/\lambda_i - u_j/\lambda_j\), up to the initial state. The rule \(\argmax u_i/\lambda_i\) keeps these states together: under scarcity it serves each agent in proportion to \(x_i\), and \(R\) stays bounded. A share that is not proportional to needs (round robin under scarcity, or the shares \(\max(x_i, \theta^*)\) of abundance) makes \(R\) grow linearly.</div>
+<p>The rule can look at \(U\) instead of \(u\): \(s(t) = \chi\bigl(\argmax_i U_i(t)/\lambda_i\bigr)\). Curves, indicators and tables can use \(u\), \(R\) or \(U\); the asymptotic regime remains that of \(u\).</p>
 
 <h3>Reference shares</h3>
 <p>The histogram of the Analysis tab compares received shares with:</p>

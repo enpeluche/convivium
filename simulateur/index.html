@@ -74,6 +74,8 @@
       <span class="clock"><span data-i18n="t_now">instant</span> <b>t = <span id="tnow">0</span></b></span>
       <span class="pill served" id="served"><span id="servlab" data-i18n="served_now"></span><span class="sw" id="servsw"></span><b id="servname"></b><span class="tie" id="servtie"></span></span>
       <span class="pill regime" id="load"></span>
+      <label class="pill mes" id="mesbox" data-i18n-title="mes_title" hidden><span data-i18n="mes_label">mesure</span>
+        <select id="mes"><option value="u" data-i18n="mes_u"></option><option value="R" data-i18n="mes_R"></option><option value="U" data-i18n="mes_U"></option></select></label>
     </div>
   </div>
 
@@ -160,6 +162,26 @@
           <datalist id="pwticks"><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
           <p class="msg" id="powermsg" role="status" hidden></p>
           <button class="link" id="addpower" type="button" data-i18n="add_power"></button>
+        </div>
+
+        <div class="group" id="relgroup">
+          <div class="label-row"><span class="label" data-i18n="rel">Frustration relative</span><button class="link small" id="relzero" type="button" data-i18n="rel_zero"></button></div>
+          <p class="hint" data-i18n="rel_hint"></p>
+          <div class="relmu" id="relmu"></div>
+          <p class="msg" id="relmsg" role="status" hidden></p>
+          <label class="knob relbeta" data-i18n-title="rel_beta_title"><span data-i18n="rel_beta">Oubli β</span>
+            <input type="number" id="relbeta" min="0.01" max="1" step="0.01"></label>
+          <span class="sublabel" data-i18n="rel_agg"></span>
+          <div class="seg" id="relagg" role="group">
+            <button type="button" data-v="moyenne" data-i18n="rel_agg_mean"></button>
+            <button type="button" data-v="max" data-i18n="rel_agg_max"></button>
+          </div>
+          <label class="toggle"><input type="checkbox" id="relwait"> <span data-i18n="rel_wait"></span></label>
+          <span class="sublabel" id="reldeclab" data-i18n="rel_dec"></span>
+          <div class="seg" id="reldec" role="group">
+            <button type="button" data-v="u" data-i18n="rel_dec_u"></button>
+            <button type="button" data-v="U" data-i18n="rel_dec_U"></button>
+          </div>
         </div>
 
         <div class="group">

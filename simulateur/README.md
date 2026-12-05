@@ -10,7 +10,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 
 | Fichier | Rôle |
 |---|---|
-| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), charge X, parts de référence, détection de période |
+| `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), frustration relative (progrès P, R, U), charge X, parts de référence, détection de période. Se charge aussi dans Node (`require`), pour les tests |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
 | `assets/app.js` | Interface : éditeur d'agents, lecture, tableaux, exports, sauvegarde, liens de scénario (`readURL`, `simLink`), « À vous de jouer » (`GAME`). **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
@@ -23,6 +23,14 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 1. Ajouter une entrée dans `PRESETS` (`app.js`) : `[u(0), λ, σ]` par agent, avec σ > λ.
    Champs facultatifs : `names` (noms des agents), `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
 2. Ajouter son nom et sa description dans `presets`, en français et en anglais (`i18n.js`).
+
+## Frustration relative
+
+Le bloc **Frustration relative** de l'onglet Simulation ajoute une deuxième source de frustration : se comparer aux autres. Chaque agent a un progrès normalisé P (chaque service vaut 1/x, avec un oubli β), et R = μ · max(0, progrès des autres − le sien), U = u + R. On règle μ par agent, β, la comparaison (à la moyenne des autres ou au plus rapide), l'option « seulement si l'on attend » (R = 0 quand u = 0) et ce que regarde la règle (u/λ ou U/λ). Le détail est dans l'onglet Modèle.
+
+Avec tous les μ à 0 (le défaut), rien ne change : la simulation, les sauvegardes, les liens et les exports sont ceux d'avant. Dès qu'un μ est positif, un menu **mesure** (u, R ou U) apparaît dans la barre de lecture : les courbes, les indicateurs et les tableaux de la Simulation et de l'Analyse le suivent, sauf le régime asymptotique, qui reste celui de u. Les CSV gagnent les colonnes P et R, et le réglage passe par le lien complet `#s=…`.
+
+Dans le code : `cfg.rel = { mu: [...], beta, agregat: "moyenne" | "max", comparaison_si_attente, decision: "u" | "U" }`, et `sim.val(t, i, "u" | "R" | "U")`, `sim.meanVal(t, i, mesure)`. Tests : `node --test` à la racine du dépôt.
 
 ## À vous de jouer
 
