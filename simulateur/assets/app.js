@@ -72,7 +72,8 @@ const state = {
   cfg: { agents: [], policy: "argmax", order: [], chi: "prio", prio: [], seed: 1, boosts: [], powers: [], names: null },
   norm: false, mean: false, speedIdx: 3, win: 60, whole: false,
   histsrc: "all", glob: "range", per: "y",
-  game: null,                        // à vous de jouer : { agents, policy, hours, word, t, rule }, voir sceneGame
+  mesure: "u",                       // grandeur des courbes et tableaux : "u" (absolue), "R" (relative), "U" (totale)
+  game: null,                       // à vous de jouer : { agents, policy, hours, word, t, rule }, voir sceneGame
 };
 const hidden = new Set();          // agents masqués dans les tracés
 let sim, info, asym = null;
@@ -104,6 +105,15 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 /* Nom d'un agent de la simulation : celui donné (lien ?noms=…), sinon sa lettre. À échapper avant tout innerHTML. */
 const aname = i => (state.cfg.names && state.cfg.names[i]) || NAMES[i];
 const chipName = i => `<span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` + (state.cfg.names && state.cfg.names[i] ? ` <span class="nm">${esc(state.cfg.names[i])}</span>` : "");
+
+/* ---------- Frustration relative (state.cfg.rel, absent par défaut) et mesure affichée ---------- */
+const REL_DEF = { beta: 1, agregat: "moyenne", comparaison_si_attente: false, decision: "u" };
+const relOn = c => Model.relOptions(c.rel, c.agents.length).on;
+/** Mesure des courbes, indicateurs et tableaux : celle choisie si un μ_i est positif, sinon u (R ≡ 0, U ≡ u) */
+const mes = () => (sim && sim.rel.on ? state.mesure : "u");
+const V = (t, i) => sim.val(t, i, mes());
+/** Libellé écrit pour u, réécrit pour R ou U (« max de u » → « max de R », « ⟨u⟩ » → « ⟨R⟩ ») */
+const withMes = s => (mes() === "u" ? s : s.replace(/\bu(?=$|[(/ ⟩])/g, mes()));
 
 /* ---------- Formules (KaTeX, embarqué dans assets/vendor) ---------- */
 const TEX_MACROS = { "\\A": "\\mathcal{A}", "\\T": "\\mathcal{T}", "\\indic": "\\mathbf{1}", "\\argmax": "\\operatorname*{arg\\,max}", "\\argmin": "\\operatorname*{arg\\,min}" };
@@ -138,6 +148,7 @@ function rebuild() {
   renderRegMark();
   renderRrWarn();
   renderPowerX();
+  if (mes() !== selMes) renderSelects();                   // libellés des menus : u, R ou U
   save();
   syncURL();
 }
@@ -172,26 +183,26 @@ function ribbon() {
 }
 function meanAt(t, norm) {
   if (!sim.has(t)) return null;
-  let s = 0; for (let i = 0; i < sim.n; i++) s += norm ? sim.U(t, i) / sim.lam[i] : sim.U(t, i);
+  let s = 0; for (let i = 0; i < sim.n; i++) s += norm ? V(t, i) / sim.lam[i] : V(t, i);
   return s / sim.n;
 }
 function mainSeries() {
   const S = [], norm = state.norm;
   for (let i = 0; i < sim.n; i++) S.push({ id: "a" + i, color: acol(i), label: esc(aname(i)), hidden: hidden.has(i), width: 2,
-    value: t => (sim.has(t) ? (norm ? sim.U(t, i) / sim.lam[i] : sim.U(t, i)) : null) });
-  if (state.mean) S.push({ id: "mean", color: Charts.css("--muted"), label: tr("mean_label"), dash: [4, 4], width: 1.4, endLabel: false, value: t => meanAt(t, norm) });
+    value: t => (sim.has(t) ? (norm ? V(t, i) / sim.lam[i] : V(t, i)) : null) });
+  if (state.mean) S.push({ id: "mean", color: Charts.css("--muted"), label: withMes(tr("mean_label")), dash: [4, 4], width: 1.4, endLabel: false, value: t => meanAt(t, norm) });
   return S;
 }
 function globSeries() {
-  const ext = (t, f) => { if (!sim.has(t)) return null; let m = f === "max" ? -Infinity : Infinity; for (let i = 0; i < sim.n; i++) { const v = sim.U(t, i); m = f === "max" ? Math.max(m, v) : Math.min(m, v); } return m; };
-  const sum = t => { if (!sim.has(t)) return null; let s = 0; for (let i = 0; i < sim.n; i++) s += sim.U(t, i); return s; };
+  const ext = (t, f) => { if (!sim.has(t)) return null; let m = f === "max" ? -Infinity : Infinity; for (let i = 0; i < sim.n; i++) { const v = V(t, i); m = f === "max" ? Math.max(m, v) : Math.min(m, v); } return m; };
+  const sum = t => { if (!sim.has(t)) return null; let s = 0; for (let i = 0; i < sim.n; i++) s += V(t, i); return s; };
   switch (state.glob) {
     case "range": return [
       { id: "g-max", color: Charts.css("--minus"), label: tr("ser_max"), value: t => ext(t, "max") },
       { id: "g-mean", color: Charts.css("--accent"), label: tr("ser_mean"), value: t => meanAt(t, false) },
       { id: "g-min", color: Charts.css("--plus"), label: tr("ser_min"), value: t => ext(t, "min") }];
     case "e": return [{ id: "g-e", color: Charts.css("--accent"), label: tr("ser_e"), value: t => (sim.has(t) ? ext(t, "max") - ext(t, "min") : null) }];
-    case "sum": return [{ id: "g-sum", color: Charts.css("--accent"), label: tr("ser_sum"), value: sum }];
+    case "sum": return [{ id: "g-sum", color: Charts.css("--accent"), label: withMes(tr("ser_sum")), value: sum }];
     default: return [{ id: "g-gamma", color: Charts.css("--warn"), label: tr("ser_gamma"), value: t => (sim.has(t) ? sim.gamma(t) : null) }];
   }
 }
@@ -200,28 +211,28 @@ function perSeries() {
   for (let i = 0; i < sim.n; i++) {
     const x = now.x[i], lam = sim.lam[i];
     const f = {
-      u: t => (sim.has(t) ? sim.U(t, i) : null),
-      un: t => (sim.has(t) ? sim.U(t, i) / lam : null),
+      u: t => (sim.has(t) ? V(t, i) : null),
+      un: t => (sim.has(t) ? V(t, i) / lam : null),
       y: t => sim.y(t, i),
       r: t => { const y = sim.y(t, i); return y === null ? null : infoAt(t).x[i] - y; },   // besoin à l'instant t
-      d: t => (sim.has(t) ? sim.U(t, i) - meanAt(t, false) : null),
-      m: t => sim.meanU(t, i),
+      d: t => (sim.has(t) ? V(t, i) - meanAt(t, false) : null),
+      m: t => sim.meanVal(t, i, mes()),
       g: t => (sim.has(t) ? sim.GAc(t, i) : null),
     }[k];
     S.push({ id: "a" + i, color: acol(i), label: esc(aname(i)), hidden: hidden.has(i), value: f });
     if (k === "y" && !hidden.has(i)) refs.push({ id: "a" + i, y: x, color: acol(i), dash: [2, 4] });
   }
-  return { S, refs, integer: k === "u" || k === "d" };
+  return { S, refs, integer: (k === "u" || k === "d") && mes() === "u" };
 }
 
 function drawMain(exporting) {
   const [x0, x1] = windowRange();
   return charts.main.draw({ series: mainSeries(), x0, x1, tEnd: tc, ribbon: ribbon(), endLabels: true,
-    integerY: !state.norm, yLabel: state.norm ? "u / λ" : "u", exporting });
+    integerY: !state.norm && mes() === "u", yLabel: state.norm ? mes() + " / λ" : mes(), exporting });
 }
 function drawGlob() {
   const [x0, x1] = windowRange(), S = globSeries();
-  return charts.glob.draw({ series: S, x0, x1, tEnd: tc, integerY: state.glob !== "gamma", endLabels: false });
+  return charts.glob.draw({ series: S, x0, x1, tEnd: tc, integerY: state.glob !== "gamma" && mes() === "u", endLabels: false });
 }
 function drawPer() {
   const [x0, x1] = windowRange(), { S, refs, integer } = perSeries();
@@ -331,17 +342,17 @@ function renderTables() {
   const T = Math.floor(tc), n = sim.n, [x0] = windowRange(), tA = Math.max(0, Math.floor(x0));
   // à l'instant t
   $("nowtitle").textContent = tr("now_title", { t: T });
-  const C = tr("now_cols");
+  const C = tr("now_cols").map(withMes);
   let h = `<thead><tr>${C.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
   let su = 0, sm = 0, sg = 0;
   const g = sim.seg(T), I = g.info;
   for (let i = 0; i < n; i++) {
     let lo = Infinity, hi = -Infinity;
-    for (let t = tA; t <= T; t++) { const v = sim.U(t, i); if (v < lo) lo = v; if (v > hi) hi = v; }
-    const y = sim.y(T, i), r = y === null ? null : I.x[i] - y, m = sim.meanU(T, i), ga = sim.GAc(T, i);
-    su += sim.U(T, i); sm += m; sg += ga;
+    for (let t = tA; t <= T; t++) { const v = V(t, i); if (v < lo) lo = v; if (v > hi) hi = v; }
+    const y = sim.y(T, i), r = y === null ? null : I.x[i] - y, m = sim.meanVal(T, i, mes()), ga = sim.GAc(T, i);
+    su += V(T, i); sm += m; sg += ga;
     h += `<tr data-agent="${i}"><td>${chipName(i)}</td><td>${sim.lam[i]}</td><td>${fmt(sim.sigAt(T, i))}</td>` +
-      `<td title="${fmt(I.x[i])}">${fracStr(sim.lam[i] * g.q, sim.sig[i] * g.p)}</td><td>${fmt(sim.U(T, i))}</td><td>${sim.Nc(T, i)}</td><td>${fmt(y)}</td>` +
+      `<td title="${fmt(I.x[i])}">${fracStr(sim.lam[i] * g.q, sim.sig[i] * g.p)}</td><td>${fmt(V(T, i))}</td><td>${sim.Nc(T, i)}</td><td>${fmt(y)}</td>` +
       `<td class="${r > 1e-9 ? "pos" : r < -1e-9 ? "neg" : ""}">${fmt(r)}</td><td>${fmt(m)}</td><td>${fmt(lo)} / ${fmt(hi)}</td><td>${fmt(ga)}</td></tr>`;
   }
   h += `</tbody><tfoot><tr><td>${tr("now_total")}</td><td></td><td></td><td>${xStr(I.Xf)}</td><td>${fmt(su)}</td><td>${T}</td><td>${T ? 1 : "—"}</td>` +
@@ -353,11 +364,11 @@ function renderTables() {
 function renderAsym() {
   const A = getAsym(), W = $("asymword"), tab = $("asymtab");
   if (A.status !== "ok") {
-    $("asymmsg").innerHTML = A.status === "famine" ? tr("asym_famine") : A.status === "random" ? tr("asym_random")
+    $("asymmsg").innerHTML = A.status === "famine" ? tr("asym_famine") : A.status === "random" ? tr("asym_random") : A.status === "relatif" ? tr("asym_relatif")
       : A.status === "diverge" ? overMsg("asym_diverge", A.over) : tr("asym_limit", { n: A.limit });
     W.hidden = true; tab.innerHTML = ""; return;
   }
-  $("asymmsg").innerHTML = tr("asym_ok", { tau: A.tau, tau0: A.tau0 });
+  $("asymmsg").innerHTML = tr("asym_ok", { tau: A.tau, tau0: A.tau0 }) + (mes() === "u" ? "" : " " + tr("asym_mes_note"));
   const max = 96, w = A.word;
   W.innerHTML = `<span class="wl">${tr("asym_word")}</span>` +
     [...w.slice(0, max)].map(c => `<b style="background:${avar(NAMES.indexOf(c))}">${c}</b>`).join("") +
@@ -401,7 +412,8 @@ function renderLegends() {
   legend($("legend"), state.mean ? [...ag, { id: "mean", color: "var(--muted)", label: tr("mean_label"), dash: true }] : ag, true);
   legend($("perlegend"), ag.map(a => ({ ...a, label: esc(aname(a.agent)) })), true);
   legend($("globlegend"), globSeries().map(s => ({ id: s.id, color: s.color, label: s.label })), false);
-  $("maintitle").innerHTML = tr(state.norm ? "main_title_norm" : "main_title");
+  $("maintitle").innerHTML = tr((state.norm ? "main_title_norm" : "main_title") + (mes() === "u" ? "" : "_" + mes()));
+  $("norm").nextElementSibling.innerHTML = withMes(tr("opt_norm")); $("mean").nextElementSibling.innerHTML = withMes(tr("opt_mean"));
   histRef = null;                                          // libellé de la référence : remis par drawHist
   syncHover();
 }
@@ -431,11 +443,13 @@ function renderAgents() {
     state.cfg.agents.splice(d, 1); state.cfg.prio = drop(state.cfg.prio); state.cfg.order = drop(state.cfg.order);
     if (state.cfg.names) { state.cfg.names.splice(d, 1); if (state.cfg.names.every(v => v === null)) state.cfg.names = null; }
     state.cfg.boosts = state.cfg.boosts.filter(x => x.agent !== d).map(x => ({ ...x, agent: x.agent > d ? x.agent - 1 : x.agent }));
+    if (state.cfg.rel) { state.cfg.rel.mu.splice(d, 1); relTidy(); }
     hidden.clear(); renderPolicy(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
   }));
   tb.querySelectorAll("tr").forEach(r => { r.onmouseenter = () => onHover("a" + r.dataset.agent); r.onmouseleave = () => onHover(null); });
   $("addagent").disabled = A.length >= Model.MAX_AGENTS;
   $("addagent").title = A.length >= Model.MAX_AGENTS ? tr("agent_full") : "";
+  renderRel();                                             // un μ par agent
 }
 function commitAgent(inp) {
   const [, si, key] = inp.id.split("-"), i = +si, a = state.cfg.agents[i];
@@ -534,6 +548,55 @@ function commitPower(inp) {
   else if (!Number.isInteger(v) || v <= w.t0 || v > MAX_T) { flash(tr("err_power_t1"), "powermsg"); inp.value = w.t1 ?? ""; return; }
   else w.t1 = v;
   custom(); rebuild();
+}
+
+/* ---------- Frustration relative : μ par agent, oubli β, agrégat, comparaison si attente, grandeur de la règle ----------
+   state.cfg.rel n'existe que si un réglage s'écarte des valeurs par défaut (tous les μ à 0 : la simulation d'avant). */
+function relCfg() {
+  const c = state.cfg;
+  if (!c.rel) c.rel = { mu: c.agents.map(() => 0), ...REL_DEF };
+  while (c.rel.mu.length < c.agents.length) c.rel.mu.push(0);
+  c.rel.mu.length = c.agents.length;
+  return c.rel;
+}
+/** Retire state.cfg.rel s'il ne contient que les valeurs par défaut */
+function relTidy() {
+  const r = state.cfg.rel;
+  if (r && r.mu.every(v => v === 0) && Object.keys(REL_DEF).every(k => r[k] === REL_DEF[k])) delete state.cfg.rel;
+}
+function renderRel() {
+  const c = state.cfg, R = Model.relOptions(c.rel, c.agents.length);
+  $("relmu").innerHTML = c.agents.map((_, i) => `<label data-agent="${i}"><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` +
+    `<input type="number" id="mu-${i}" min="0" step="0.5" value="${R.mu[i]}" aria-label="${tr("rel_mu_aria", { a: NAMES[i] })}"></label>`).join("");
+  $("relmu").querySelectorAll("input").forEach(inp => {
+    inp.addEventListener("change", () => commitMu(inp));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  });
+  $("relmu").querySelectorAll("label").forEach(l => { l.onmouseenter = () => onHover("a" + l.dataset.agent); l.onmouseleave = () => onHover(null); });
+  $("relbeta").value = R.beta;
+  $("relagg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === R.agregat));
+  $("relwait").checked = R.comparaison_si_attente;
+  $("reldec").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === R.decision));
+  const rr = c.policy === "rr" && !c.word;               // le tourniquet ne regarde aucun état
+  $("reldec").hidden = rr; $("reldeclab").hidden = rr;
+  $("relzero").hidden = !R.on;
+  renderMes();
+}
+/** Choix de la mesure, dans la barre de lecture : seulement si un μ_i est positif */
+function renderMes() {
+  const on = relOn(state.cfg);
+  $("mesbox").hidden = !on; $("mes").value = state.mesure;
+}
+function commitMu(inp) {
+  const i = +inp.id.split("-")[1], v = Number(inp.value.trim() === "" ? NaN : inp.value), r = relCfg();
+  if (!Number.isFinite(v) || v < 0) { flash(tr("err_mu"), "relmsg"); inp.value = r.mu[i]; relTidy(); return; }
+  r.mu[i] = v; relChanged();
+}
+/** Après un changement de réglage relatif : nouvelle simulation, libellés (u, R ou U) et lien */
+function relChanged() {
+  relTidy(); custom(); rebuild();
+  for (const c of [charts.main, charts.glob, charts.per]) c.resetScale();
+  renderRel(); renderSelects(); renderLegends(); lastT = -1; dirty = true;
 }
 
 /* =============================================================================
@@ -872,7 +935,7 @@ function readURL() {
 /* Comparaisons pour retrouver un scénario du menu : noms ramenés à une forme canonique */
 const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const canonNames = c => (c.names && c.names.some((v, i) => v && v !== NAMES[i]) ? c.names.map((v, i) => v || NAMES[i]) : null);
-const cfgShape = c => ({ agents: c.agents, boosts: c.boosts, powers: c.powers, names: canonNames(c) });
+const cfgShape = c => ({ agents: c.agents, boosts: c.boosts, powers: c.powers, names: canonNames(c), rel: relOn(c) ? c.rel : null });
 /** Scénario du menu ayant les mêmes agents, apports, puissances et noms ; d'abord avec la même politique
     (acte1 et acte2 ne diffèrent que par elle), sinon une autre, que le lien précisera */
 function matchPreset(c) {
@@ -893,7 +956,7 @@ function simLink() {
     q.push(["scenario", key]);
     if (c.policy !== presetCfg(key).policy) q.push(["politique", c.policy === "rr" ? "tourniquet" : "regle"]);
   } else {
-    const simple = !c.boosts.length && !c.powers.length && (c.policy === "rr" ? sameJSON(c.order, id) : c.chi === "prio" && sameJSON(c.prio, id));
+    const simple = !c.boosts.length && !c.powers.length && !relOn(c) && (c.policy === "rr" ? sameJSON(c.order, id) : c.chi === "prio" && sameJSON(c.prio, id));
     if (!simple) return { url: shareLink(), full: true };
     if (c.policy === "rr") q.push(["politique", "tourniquet"]);
     q.push(["lambda", c.agents.map(a => a.lam).join(",")], ["sigma", c.agents.map(a => a.sig).join(",")]);
@@ -981,6 +1044,7 @@ function renderPolicy() {
   $("chihint").textContent = tr("chi_hint_" + state.cfg.chi);
   $("reroll").hidden = state.cfg.chi !== "random";
   renderRrWarn();
+  renderRel();
 }
 /* « A », « A et B », « A, B et C » */
 function joinNames(L) {
@@ -1037,10 +1101,13 @@ function renderKnobs() {
   $("whole").checked = state.whole; $("norm").checked = state.norm; $("mean").checked = state.mean;
   $("histsrc").value = state.histsrc;
 }
+let selMes = null;                 // mesure des libellés des menus d'analyse
 function renderSelects() {
   const G = tr("glob_opts"), P = tr("per_opts");
-  $("globsel").innerHTML = Object.entries(G).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""); $("globsel").value = state.glob;
-  $("persel").innerHTML = Object.entries(P).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""); $("persel").value = state.per;
+  selMes = mes();
+  const lab = (k, v) => (["range", "sum", "u", "un", "d", "m"].includes(k) ? withMes(v) : v);   // libellés sur u : réécrits pour R ou U
+  $("globsel").innerHTML = Object.entries(G).map(([k, v]) => `<option value="${k}">${lab(k, v)}</option>`).join(""); $("globsel").value = state.glob;
+  $("persel").innerHTML = Object.entries(P).map(([k, v]) => `<option value="${k}">${lab(k, v)}</option>`).join(""); $("persel").value = state.per;
 }
 function renderAbout() {
   $("aboutname").textContent = ABOUT.name;
@@ -1078,7 +1145,9 @@ function setTab(t) {
    ============================================================================= */
 function snapshot() {
   const { lang, tab, preset, cfg, norm, mean, win, whole, histsrc, glob, per, game } = state;
-  return { lang, tab, preset, cfg, norm, mean, speed: SPEEDS[state.speedIdx], win, whole, histsrc, glob, per, game };
+  const o = { lang, tab, preset, cfg, norm, mean, speed: SPEEDS[state.speedIdx], win, whole, histsrc, glob, per, game };
+  if (state.mesure !== "u") o.mesure = state.mesure;          // absente par défaut : sauvegardes et liens inchangés
+  return o;
 }
 function save() { try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch (e) { /* stockage indisponible */ } }
 function validCfg(c) {
@@ -1096,8 +1165,14 @@ function validCfg(c) {
     .filter(w => Model.powerK(w.f) !== null && Number.isInteger(w.t0) && w.t0 >= 0 && w.t0 <= MAX_T && (w.t1 === null || (Number.isInteger(w.t1) && w.t1 > w.t0 && w.t1 <= MAX_T)))
     .slice(0, Model.POWER.maxPeriods);
   const names = Array.isArray(c.names) && c.names.length === n ? c.names.map(v => (typeof v === "string" && v.trim() ? v.replace(/,/g, " ").trim().slice(0, 24) : null)) : null;
-  return { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers,
+  const out = { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers,
     names: names && names.some(v => v) ? names : null };
+  // frustration relative : gardée seulement si elle s'écarte des valeurs par défaut
+  if (c.rel && typeof c.rel === "object") {
+    const R = Model.relOptions(c.rel, n), rel = { mu: Array.from(R.mu), beta: R.beta, agregat: R.agregat, comparaison_si_attente: R.comparaison_si_attente, decision: R.decision };
+    if (R.on || Object.keys(REL_DEF).some(k => rel[k] !== REL_DEF[k])) out.rel = rel;
+  }
+  return out;
 }
 function restore(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -1115,6 +1190,7 @@ function restore(obj) {
   if (["all", "win", "per"].includes(obj.histsrc)) state.histsrc = obj.histsrc;
   if (obj.glob in I18N.fr.glob_opts) state.glob = obj.glob;
   if (obj.per in I18N.fr.per_opts) state.per = obj.per;
+  if (Model.MESURES.includes(obj.mesure)) state.mesure = obj.mesure;
   if (Number.isFinite(obj.t) && obj.t >= 0) step = null, tc = Math.min(MAX_T, Math.floor(obj.t));
   return true;
 }
@@ -1144,6 +1220,12 @@ const csv = rows => rows.map(r => r.join(",")).join("\n") + "\n";
 function stamp() { return `${sim.n}ag_${state.cfg.agents.map(a => `${a.lam}-${a.sig}`).join("_")}`; }
 /* Périodes de puissance, pour l'en-tête des CSV : f@t0-t1 (inf : jamais finie) */
 const powerMeta = () => state.cfg.powers.map(w => `${w.f}@${w.t0}-${w.t1 ?? "inf"}`).join(" ") || "none";
+/* Frustration relative, pour l'en-tête des CSV (rien si tous les μ sont nuls) */
+function relMeta() {
+  if (!sim.rel.on) return "";
+  const R = sim.rel;
+  return ` ; rel_mu=${Array.from(R.mu).join(" ")} ; rel_beta=${R.beta} ; rel_agregat=${R.agregat} ; rel_comparaison_si_attente=${R.comparaison_si_attente} ; rel_decision=${R.decision}`;
+}
 /* Politique, pour l'en-tête des CSV */
 function policyMeta() {
   const c = state.cfg, word = L => L.map(i => NAMES[i]).join("");
@@ -1152,28 +1234,33 @@ function policyMeta() {
 
 function exportTraj() {
   const T = Math.floor(tc), n = sim.n, L = [...NAMES.slice(0, n)];
-  const rows = [["t", "served", "ties", ...L.map(a => "u_" + a), ...L.map(a => "N_" + a), ...L.map(a => "y_" + a), "waste_g", "Gamma", "power_F"]];
+  const rel = sim.rel.on;                                   // frustration relative : progrès P et R en fin de ligne
+  const rows = [["t", "served", "ties", ...L.map(a => "u_" + a), ...L.map(a => "N_" + a), ...L.map(a => "y_" + a), "waste_g", "Gamma", "power_F",
+    ...(rel ? [...L.map(a => "P_" + a), ...L.map(a => "R_" + a)] : [])]];
   for (let t = 0; t <= T; t++) {
     const g = sim.seg(t);
     rows.push([t, t < T ? NAMES[sim.served(t)] : "", t < T ? sim.ties(t) : "", ...sim.row(t).map(csvNum), ...sim.Nrow(t),
-      ...L.map((_, i) => (t ? csvNum(sim.Nc(t, i) / t) : "")), t < T ? csvNum(sim.waste(t)) : "", csvNum(sim.gamma(t)), csvNum(g.p / g.q)]);
+      ...L.map((_, i) => (t ? csvNum(sim.Nc(t, i) / t) : "")), t < T ? csvNum(sim.waste(t)) : "", csvNum(sim.gamma(t)), csvNum(g.p / g.q),
+      ...(rel ? [...L.map((_, i) => csvNum(sim.Pp(t, i))), ...L.map((_, i) => csvNum(sim.R(t, i)))] : [])]);
   }
-  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; ${policyMeta()} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"} ; powers=${powerMeta()}\n`;
+  const meta = `# lambda=${sim.lam.join(" ")} ; sigma=${sim.sig.join(" ")} ; u0=${state.cfg.agents.map(a => a.u0).join(" ")} ; ${policyMeta()} ; seed=${state.cfg.seed} ; boosts=${state.cfg.boosts.map(b => `${NAMES[b.agent]}@${b.t}+${b.q}`).join(" ") || "none"} ; powers=${powerMeta()}${relMeta()}\n`;
   download(`trajectoire_${stamp()}_t${T}.csv`, new Blob([meta + csv(rows)], { type: "text/csv" }));
 }
 function exportAgents() {
   const T = Math.floor(tc), A = getAsym(), ok = A.status === "ok", I = infoAt(T);
   const head = ["agent", "u0", "lambda", "sigma", "x", "u_t", "N_t", "y_t", "r_t", "mean_u_since_0", "Gamma_i"];
   if (ok) head.push("peak", "trough", "mean_period", "y_period", "gamma_per_step", "tau", "tau0");
+  if (sim.rel.on) head.push("mu", "P_t", "R_t", "U_t", "mean_R_since_0", "mean_U_since_0");
   const rows = [head];
   for (let i = 0; i < sim.n; i++) {
     const y = sim.y(T, i);
     const r = [NAMES[i], state.cfg.agents[i].u0, sim.lam[i], csvNum(sim.sigAt(T, i)), csvNum(I.x[i]), csvNum(sim.U(T, i)), sim.Nc(T, i), csvNum(y),
       csvNum(y === null ? null : I.x[i] - y), csvNum(sim.meanU(T, i)), csvNum(sim.GAc(T, i))];
     if (ok) { const a = A.agents[i]; r.push(csvNum(a.hi), csvNum(a.lo), csvNum(a.mean), csvNum(a.y), csvNum(a.gamma), A.tau, A.tau0); }
+    if (sim.rel.on) r.push(csvNum(sim.rel.mu[i]), csvNum(sim.Pp(T, i)), csvNum(sim.R(T, i)), csvNum(sim.Utot(T, i)), csvNum(sim.meanVal(T, i, "R")), csvNum(sim.meanVal(T, i, "U")));
     rows.push(r);
   }
-  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${xStr(I.Xf)} ; power_F=${csvNum(sim.seg(T).p / sim.seg(T).q)} ; ${policyMeta()} ; powers=${powerMeta()}\n` + csv(rows)], { type: "text/csv" }));
+  download(`agents_${stamp()}_t${T}.csv`, new Blob([`# t=${T} ; X=${xStr(I.Xf)} ; power_F=${csvNum(sim.seg(T).p / sim.seg(T).q)} ; ${policyMeta()} ; powers=${powerMeta()}${relMeta()}\n` + csv(rows)], { type: "text/csv" }));
 }
 /** Image d'un tracé : titre et légende au-dessus, fond opaque, sans le survol. */
 function exportPng(which) {
@@ -1296,6 +1383,21 @@ function wire() {
     syncURL();
   });
   $("zerou0").addEventListener("click", () => { state.cfg.agents.forEach(a => { a.u0 = 0; }); custom(); renderAgents(); rebuild(); });
+  $("relbeta").addEventListener("change", e => {
+    const v = Number(e.target.value.trim() === "" ? NaN : e.target.value), r = relCfg();
+    if (!Number.isFinite(v) || v <= 0 || v > 1) { flash(tr("err_beta"), "relmsg"); e.target.value = r.beta; relTidy(); return; }
+    r.beta = v; relChanged();
+  });
+  $("relbeta").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+  $("relagg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; relCfg().agregat = b.dataset.v; relChanged(); });
+  $("reldec").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; relCfg().decision = b.dataset.v; relChanged(); });
+  $("relwait").addEventListener("change", e => { relCfg().comparaison_si_attente = e.target.checked; relChanged(); });
+  $("relzero").addEventListener("click", () => { relCfg().mu.fill(0); relChanged(); });
+  $("mes").addEventListener("change", e => {
+    state.mesure = e.target.value;
+    for (const c of [charts.main, charts.glob, charts.per]) c.resetScale();
+    renderSelects(); renderLegends(); lastT = -1; tablesStale = true; dirty = true; save();
+  });
   $("norm").addEventListener("change", e => { state.norm = e.target.checked; charts.main.resetScale(); renderLegends(); dirty = true; save(); });
   $("mean").addEventListener("change", e => { state.mean = e.target.checked; renderLegends(); dirty = true; save(); });
 
