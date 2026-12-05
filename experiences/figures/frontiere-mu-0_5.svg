@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 896" width="980" height="896" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<rect width="980" height="896" fill="#ffffff"/>
+<text x="20" y="28" font-size="16" font-weight="650" fill="#191919">μ = 0,5 : objectif classique contre frustration maximale totale U = u + R</text>
+<text x="20" y="48" font-size="11.5" fill="#666666">Simulation : 300 instances tirées au hasard, 5 jobs chacune, en famine (Σ λ/σ entre 1,02 et 2,69). Reconstruction exploratoire, voir experiences/README.md.</text>
+<circle cx="26" cy="72" r="6" fill="#257de0"/>
+<text x="40" y="76" font-size="12" fill="#191919">proportionnelle (argmax u/λ)</text>
+<circle cx="246.4" cy="72" r="6" fill="#f47230"/>
+<text x="260.4" y="76" font-size="12" fill="#191919">SPT (plus petit reste)</text>
+<line x1="423" y1="72" x2="437" y2="72" stroke="#00b894" stroke-width="2"/><circle cx="430" cy="72" r="3.5" fill="#00b894"/>
+<text x="443" y="76" font-size="12" fill="#191919">hybrides α = 0,1 … 0,9, de la proportionnelle vers SPT</text>
+<rect x="21" y="87" width="11" height="11" rx="1.5" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<text x="40" y="96" font-size="12" fill="#191919">autres politiques (étiquetées)</text>
+<line x1="253" y1="92" x2="269" y2="92" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="273" y="96" font-size="12" fill="#191919">frontière de Pareto des moyennes</text>
+<g transform="translate(20 104)">
+<text x="58" y="18" font-size="13" font-weight="600" fill="#191919">β = 1 · comparaison permanente</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#e6e6e6"/>
+<text x="87.53846153846155" y="344" font-size="11" fill="#666666" text-anchor="middle">1,0</text>
+<line x1="205.69230769230765" y1="34" x2="205.69230769230765" y2="328" stroke="#e6e6e6"/>
+<text x="205.69230769230765" y="344" font-size="11" fill="#666666" text-anchor="middle">1,2</text>
+<line x1="323.84615384615375" y1="34" x2="323.84615384615375" y2="328" stroke="#e6e6e6"/>
+<text x="323.84615384615375" y="344" font-size="11" fill="#666666" text-anchor="middle">1,4</text>
+<line x1="442" y1="34" x2="442" y2="328" stroke="#e6e6e6"/>
+<text x="442" y="344" font-size="11" fill="#666666" text-anchor="middle">1,6</text>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#e6e6e6"/>
+<text x="50" y="316.9230769230769" font-size="11" fill="#666666" text-anchor="end">1,0</text>
+<line x1="58" y1="237.53846153846155" x2="442" y2="237.53846153846155" stroke="#e6e6e6"/>
+<text x="50" y="241.53846153846155" font-size="11" fill="#666666" text-anchor="end">2,0</text>
+<line x1="58" y1="162.15384615384616" x2="442" y2="162.15384615384616" stroke="#e6e6e6"/>
+<text x="50" y="166.15384615384616" font-size="11" fill="#666666" text-anchor="end">3,0</text>
+<line x1="58" y1="86.76923076923077" x2="442" y2="86.76923076923077" stroke="#e6e6e6"/>
+<text x="50" y="90.76923076923077" font-size="11" fill="#666666" text-anchor="end">4,0</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="328" x2="442" y2="328" stroke="#b5b5b5"/>
+<line x1="58" y1="34" x2="58" y2="328" stroke="#b5b5b5"/>
+<text x="250" y="370" font-size="11.5" fill="#666666" text-anchor="middle">Σ C_j rapporté à SPT (objectif classique ; 1 = optimum)</text>
+<text transform="translate(14 181) rotate(-90)" font-size="11.5" fill="#666666" text-anchor="middle">frustration max. / meilleure de l'instance</text>
+<polyline points="87.53846153845927,143.93706266295754 90.71448560423269,153.64493987738913 117.78867423463493,188.19224231094915 156.27919941962176,224.66529550271005 197.96718622936294,249.70862418155775 236.75685663310654,266.5004922837581 274.754394266868,274.16382938461965 299.5321147484626,277.3739051103482 319.77211814889273,277.47542999469573 349.1848388944689,311.03638964294487" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<polyline points="358.24074054447095,270.6567161270997 319.77211814889273,277.47542999469573 299.5321147484626,277.3739051103482 274.754394266868,274.16382938461965 236.75685663310654,266.5004922837581 197.96718622936294,249.70862418155775 156.27919941962176,224.66529550271005 117.78867423463493,188.19224231094915 90.71448560423269,153.64493987738913 87.53846153845927,143.93706266295754 87.53846153845927,143.8541344443153" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="319.77211814889273" cy="277.47542999469573" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="299.5321147484626" cy="277.3739051103482" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="274.754394266868" cy="274.16382938461965" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="236.75685663310654" cy="266.5004922837581" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="197.96718622936294" cy="249.70862418155775" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="156.27919941962176" cy="224.66529550271005" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="117.78867423463493" cy="188.19224231094915" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="90.71448560423269" cy="153.64493987738913" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="143.93706266295754" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="358.24074054447095" cy="270.6567161270997" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="143.8541344443153" r="7" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<path d="M359.7901548396923,258.70121124189427 L367.7901548396923,266.70121124189427 L359.7901548396923,274.70121124189427 L351.7901548396923,266.70121124189427 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<rect x="367.14252162097205" y="229.92716111115746" width="12" height="12" rx="1.5" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<path d="M349.1848388944689,303.03638964294487 L356.6848388944689,316.53638964294487 L341.6848388944689,316.53638964294487 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<text x="346.24074054447095" y="260.6567161270997" font-size="11.5" fill="#191919" text-anchor="end">proportionnelle</text>
+<text x="99.53846153845927" y="147.8541344443153" font-size="11.5" fill="#191919" text-anchor="start">SPT</text>
+<text x="371.7901548396923" y="270.70121124189427" font-size="11.5" fill="#191919" text-anchor="start">prop. sur U</text>
+<text x="385.14252162097205" y="239.92716111115746" font-size="11.5" fill="#191919" text-anchor="start">tourniquet</text>
+<text x="361.1848388944689" y="315.03638964294487" font-size="11.5" fill="#191919" text-anchor="start">plus frustré</text>
+<text x="319.77211814889273" y="297.47542999469573" font-size="10" fill="#666666" text-anchor="middle">α = 0,1</text>
+<text x="209.96718622936294" y="253.70862418155775" font-size="10" fill="#666666" text-anchor="start">α = 0,5</text>
+<text x="99.53846153845927" y="163.93706266295754" font-size="10" fill="#666666" text-anchor="start">α = 0,9</text>
+</g>
+<g transform="translate(490 104)">
+<text x="58" y="18" font-size="13" font-weight="600" fill="#191919">β = 0,99 · comparaison permanente</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#e6e6e6"/>
+<text x="87.53846153846155" y="344" font-size="11" fill="#666666" text-anchor="middle">1,0</text>
+<line x1="205.69230769230765" y1="34" x2="205.69230769230765" y2="328" stroke="#e6e6e6"/>
+<text x="205.69230769230765" y="344" font-size="11" fill="#666666" text-anchor="middle">1,2</text>
+<line x1="323.84615384615375" y1="34" x2="323.84615384615375" y2="328" stroke="#e6e6e6"/>
+<text x="323.84615384615375" y="344" font-size="11" fill="#666666" text-anchor="middle">1,4</text>
+<line x1="442" y1="34" x2="442" y2="328" stroke="#e6e6e6"/>
+<text x="442" y="344" font-size="11" fill="#666666" text-anchor="middle">1,6</text>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#e6e6e6"/>
+<text x="50" y="316.9230769230769" font-size="11" fill="#666666" text-anchor="end">1,0</text>
+<line x1="58" y1="237.53846153846155" x2="442" y2="237.53846153846155" stroke="#e6e6e6"/>
+<text x="50" y="241.53846153846155" font-size="11" fill="#666666" text-anchor="end">2,0</text>
+<line x1="58" y1="162.15384615384616" x2="442" y2="162.15384615384616" stroke="#e6e6e6"/>
+<text x="50" y="166.15384615384616" font-size="11" fill="#666666" text-anchor="end">3,0</text>
+<line x1="58" y1="86.76923076923077" x2="442" y2="86.76923076923077" stroke="#e6e6e6"/>
+<text x="50" y="90.76923076923077" font-size="11" fill="#666666" text-anchor="end">4,0</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="328" x2="442" y2="328" stroke="#b5b5b5"/>
+<line x1="58" y1="34" x2="58" y2="328" stroke="#b5b5b5"/>
+<text x="250" y="370" font-size="11.5" fill="#666666" text-anchor="middle">Σ C_j rapporté à SPT (objectif classique ; 1 = optimum)</text>
+<text transform="translate(14 181) rotate(-90)" font-size="11.5" fill="#666666" text-anchor="middle">frustration max. / meilleure de l'instance</text>
+<polyline points="87.53846153845927,141.10523522076593 90.71448560423269,150.8967027723137 117.78867423463493,185.47515987715704 156.27919941962176,222.19506765615915 197.96718622936294,247.46530146942175 236.75685663310654,264.52346970902875 274.754394266868,272.2934428642121 299.5321147484626,275.6723691939069 319.77211814889273,275.8808726182211 349.1848388944689,311.4193209034039" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<polyline points="358.24074054447095,269.0489507488695 319.77211814889273,275.8808726182211 299.5321147484626,275.6723691939069 274.754394266868,272.2934428642121 236.75685663310654,264.52346970902875 197.96718622936294,247.46530146942175 156.27919941962176,222.19506765615915 117.78867423463493,185.47515987715704 90.71448560423269,150.8967027723137 87.53846153845927,141.10523522076593 87.53846153845927,141.03320970056848" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="319.77211814889273" cy="275.8808726182211" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="299.5321147484626" cy="275.6723691939069" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="274.754394266868" cy="272.2934428642121" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="236.75685663310654" cy="264.52346970902875" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="197.96718622936294" cy="247.46530146942175" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="156.27919941962176" cy="222.19506765615915" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="117.78867423463493" cy="185.47515987715704" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="90.71448560423269" cy="150.8967027723137" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="141.10523522076593" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="358.24074054447095" cy="269.0489507488695" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="141.03320970056848" r="7" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<path d="M359.7539662270296,256.93912372894573 L367.7539662270296,264.93912372894573 L359.7539662270296,272.93912372894573 L351.7539662270296,264.93912372894573 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<rect x="367.14252162097205" y="228.4862782438866" width="12" height="12" rx="1.5" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<path d="M349.1848388944689,303.4193209034039 L356.6848388944689,316.9193209034039 L341.6848388944689,316.9193209034039 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<text x="346.24074054447095" y="259.0489507488695" font-size="11.5" fill="#191919" text-anchor="end">proportionnelle</text>
+<text x="99.53846153845927" y="145.03320970056848" font-size="11.5" fill="#191919" text-anchor="start">SPT</text>
+<text x="371.7539662270296" y="268.93912372894573" font-size="11.5" fill="#191919" text-anchor="start">prop. sur U</text>
+<text x="385.14252162097205" y="238.4862782438866" font-size="11.5" fill="#191919" text-anchor="start">tourniquet</text>
+<text x="361.1848388944689" y="315.4193209034039" font-size="11.5" fill="#191919" text-anchor="start">plus frustré</text>
+<text x="319.77211814889273" y="295.8808726182211" font-size="10" fill="#666666" text-anchor="middle">α = 0,1</text>
+<text x="209.96718622936294" y="251.46530146942175" font-size="10" fill="#666666" text-anchor="start">α = 0,5</text>
+<text x="99.53846153845927" y="161.10523522076593" font-size="10" fill="#666666" text-anchor="start">α = 0,9</text>
+</g>
+<g transform="translate(20 494)">
+<text x="58" y="18" font-size="13" font-weight="600" fill="#191919">β = 1 · comparaison seulement si l'on attend</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#e6e6e6"/>
+<text x="87.53846153846155" y="344" font-size="11" fill="#666666" text-anchor="middle">1,0</text>
+<line x1="205.69230769230765" y1="34" x2="205.69230769230765" y2="328" stroke="#e6e6e6"/>
+<text x="205.69230769230765" y="344" font-size="11" fill="#666666" text-anchor="middle">1,2</text>
+<line x1="323.84615384615375" y1="34" x2="323.84615384615375" y2="328" stroke="#e6e6e6"/>
+<text x="323.84615384615375" y="344" font-size="11" fill="#666666" text-anchor="middle">1,4</text>
+<line x1="442" y1="34" x2="442" y2="328" stroke="#e6e6e6"/>
+<text x="442" y="344" font-size="11" fill="#666666" text-anchor="middle">1,6</text>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#e6e6e6"/>
+<text x="50" y="316.9230769230769" font-size="11" fill="#666666" text-anchor="end">1,0</text>
+<line x1="58" y1="237.53846153846155" x2="442" y2="237.53846153846155" stroke="#e6e6e6"/>
+<text x="50" y="241.53846153846155" font-size="11" fill="#666666" text-anchor="end">2,0</text>
+<line x1="58" y1="162.15384615384616" x2="442" y2="162.15384615384616" stroke="#e6e6e6"/>
+<text x="50" y="166.15384615384616" font-size="11" fill="#666666" text-anchor="end">3,0</text>
+<line x1="58" y1="86.76923076923077" x2="442" y2="86.76923076923077" stroke="#e6e6e6"/>
+<text x="50" y="90.76923076923077" font-size="11" fill="#666666" text-anchor="end">4,0</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="328" x2="442" y2="328" stroke="#b5b5b5"/>
+<line x1="58" y1="34" x2="58" y2="328" stroke="#b5b5b5"/>
+<text x="250" y="370" font-size="11.5" fill="#666666" text-anchor="middle">Σ C_j rapporté à SPT (objectif classique ; 1 = optimum)</text>
+<text transform="translate(14 181) rotate(-90)" font-size="11.5" fill="#666666" text-anchor="middle">frustration max. / meilleure de l'instance</text>
+<polyline points="87.53846153845927,128.99938668664313 90.71448560423269,139.50960145095692 117.78867423463493,176.6557262480236 156.27919941962176,215.14473183734518 197.96718622936294,241.75282983316902 236.75685663310654,260.1484578919375 274.754394266868,268.85061073402443 299.5321147484626,272.73915638391605 319.77211814889273,273.49290125474255 349.1848388944689,312.34431442756676" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<polyline points="358.24074054447095,266.84521559314123 319.77211814889273,273.49290125474255 299.5321147484626,272.73915638391605 274.754394266868,268.85061073402443 236.75685663310654,260.1484578919375 197.96718622936294,241.75282983316902 156.27919941962176,215.14473183734518 117.78867423463493,176.6557262480236 90.71448560423269,139.50960145095692 87.53846153845927,128.99938668664313 87.53846153845927,128.91259726810264" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="319.77211814889273" cy="273.49290125474255" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="299.5321147484626" cy="272.73915638391605" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="274.754394266868" cy="268.85061073402443" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="236.75685663310654" cy="260.1484578919375" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="197.96718622936294" cy="241.75282983316902" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="156.27919941962176" cy="215.14473183734518" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="117.78867423463493" cy="176.6557262480236" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="90.71448560423269" cy="139.50960145095692" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="128.99938668664313" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="358.24074054447095" cy="266.84521559314123" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="128.91259726810264" r="7" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<path d="M359.7901548396923,254.3564001756419 L367.7901548396923,262.3564001756419 L359.7901548396923,270.3564001756419 L351.7901548396923,262.3564001756419 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<rect x="367.14252162097205" y="223.3443040356835" width="12" height="12" rx="1.5" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<path d="M349.1848388944689,304.34431442756676 L356.6848388944689,317.84431442756676 L341.6848388944689,317.84431442756676 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<text x="346.24074054447095" y="256.84521559314123" font-size="11.5" fill="#191919" text-anchor="end">proportionnelle</text>
+<text x="99.53846153845927" y="132.91259726810264" font-size="11.5" fill="#191919" text-anchor="start">SPT</text>
+<text x="371.7901548396923" y="266.3564001756419" font-size="11.5" fill="#191919" text-anchor="start">prop. sur U</text>
+<text x="385.14252162097205" y="233.3443040356835" font-size="11.5" fill="#191919" text-anchor="start">tourniquet</text>
+<text x="361.1848388944689" y="316.34431442756676" font-size="11.5" fill="#191919" text-anchor="start">plus frustré</text>
+<text x="319.77211814889273" y="293.49290125474255" font-size="10" fill="#666666" text-anchor="middle">α = 0,1</text>
+<text x="209.96718622936294" y="245.75282983316902" font-size="10" fill="#666666" text-anchor="start">α = 0,5</text>
+<text x="99.53846153845927" y="148.99938668664313" font-size="10" fill="#666666" text-anchor="start">α = 0,9</text>
+</g>
+<g transform="translate(490 494)">
+<text x="58" y="18" font-size="13" font-weight="600" fill="#191919">β = 0,99 · comparaison seulement si l'on attend</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#e6e6e6"/>
+<text x="87.53846153846155" y="344" font-size="11" fill="#666666" text-anchor="middle">1,0</text>
+<line x1="205.69230769230765" y1="34" x2="205.69230769230765" y2="328" stroke="#e6e6e6"/>
+<text x="205.69230769230765" y="344" font-size="11" fill="#666666" text-anchor="middle">1,2</text>
+<line x1="323.84615384615375" y1="34" x2="323.84615384615375" y2="328" stroke="#e6e6e6"/>
+<text x="323.84615384615375" y="344" font-size="11" fill="#666666" text-anchor="middle">1,4</text>
+<line x1="442" y1="34" x2="442" y2="328" stroke="#e6e6e6"/>
+<text x="442" y="344" font-size="11" fill="#666666" text-anchor="middle">1,6</text>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#e6e6e6"/>
+<text x="50" y="316.9230769230769" font-size="11" fill="#666666" text-anchor="end">1,0</text>
+<line x1="58" y1="237.53846153846155" x2="442" y2="237.53846153846155" stroke="#e6e6e6"/>
+<text x="50" y="241.53846153846155" font-size="11" fill="#666666" text-anchor="end">2,0</text>
+<line x1="58" y1="162.15384615384616" x2="442" y2="162.15384615384616" stroke="#e6e6e6"/>
+<text x="50" y="166.15384615384616" font-size="11" fill="#666666" text-anchor="end">3,0</text>
+<line x1="58" y1="86.76923076923077" x2="442" y2="86.76923076923077" stroke="#e6e6e6"/>
+<text x="50" y="90.76923076923077" font-size="11" fill="#666666" text-anchor="end">4,0</text>
+<line x1="87.53846153846155" y1="34" x2="87.53846153846155" y2="328" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="312.9230769230769" x2="442" y2="312.9230769230769" stroke="#b5b5b5" stroke-dasharray="2 3"/>
+<line x1="58" y1="328" x2="442" y2="328" stroke="#b5b5b5"/>
+<line x1="58" y1="34" x2="58" y2="328" stroke="#b5b5b5"/>
+<text x="250" y="370" font-size="11.5" fill="#666666" text-anchor="middle">Σ C_j rapporté à SPT (objectif classique ; 1 = optimum)</text>
+<text transform="translate(14 181) rotate(-90)" font-size="11.5" fill="#666666" text-anchor="middle">frustration max. / meilleure de l'instance</text>
+<polyline points="87.53846153845927,128.5888882633214 90.71448560423269,138.98706920629735 117.78867423463493,175.8075546085072 156.27919941962176,214.16360912688265 197.96718622936294,240.7586246072022 236.75685663310654,259.1520938073229 274.754394266868,267.7706544949235 299.5321147484626,271.60364192735625 319.77211814889273,272.3105534655079 349.1848388944689,312.3748398872223" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-dasharray="5 4"/>
+<polyline points="358.24074054447095,265.62173719397134 319.77211814889273,272.3105534655079 299.5321147484626,271.60364192735625 274.754394266868,267.7706544949235 236.75685663310654,259.1520938073229 197.96718622936294,240.7586246072022 156.27919941962176,214.16360912688265 117.78867423463493,175.8075546085072 90.71448560423269,138.98706920629735 87.53846153845927,128.5888882633214 87.53846153845927,128.5088454279474" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="319.77211814889273" cy="272.3105534655079" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="299.5321147484626" cy="271.60364192735625" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="274.754394266868" cy="267.7706544949235" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="236.75685663310654" cy="259.1520938073229" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="197.96718622936294" cy="240.7586246072022" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="156.27919941962176" cy="214.16360912688265" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="117.78867423463493" cy="175.8075546085072" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="90.71448560423269" cy="138.98706920629735" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="128.5888882633214" r="4" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="358.24074054447095" cy="265.62173719397134" r="7" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="87.53846153845927" cy="128.5088454279474" r="7" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<path d="M359.7539662270296,253.13822160321513 L367.7539662270296,261.13822160321513 L359.7539662270296,269.13822160321513 L351.7539662270296,261.13822160321513 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<rect x="367.14252162097205" y="222.6146064257152" width="12" height="12" rx="1.5" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<path d="M349.1848388944689,304.3748398872223 L356.6848388944689,317.8748398872223 L341.6848388944689,317.8748398872223 Z" fill="none" stroke="#6b6b6b" stroke-width="2"/>
+<text x="346.24074054447095" y="255.62173719397134" font-size="11.5" fill="#191919" text-anchor="end">proportionnelle</text>
+<text x="99.53846153845927" y="132.5088454279474" font-size="11.5" fill="#191919" text-anchor="start">SPT</text>
+<text x="371.7539662270296" y="265.13822160321513" font-size="11.5" fill="#191919" text-anchor="start">prop. sur U</text>
+<text x="385.14252162097205" y="232.6146064257152" font-size="11.5" fill="#191919" text-anchor="start">tourniquet</text>
+<text x="361.1848388944689" y="316.3748398872223" font-size="11.5" fill="#191919" text-anchor="start">plus frustré</text>
+<text x="319.77211814889273" y="292.3105534655079" font-size="10" fill="#666666" text-anchor="middle">α = 0,1</text>
+<text x="209.96718622936294" y="244.7586246072022" font-size="10" fill="#666666" text-anchor="start">α = 0,5</text>
+<text x="99.53846153845927" y="148.5888882633214" font-size="10" fill="#666666" text-anchor="start">α = 0,9</text>
+</g>
+</svg>

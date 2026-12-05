@@ -17,6 +17,7 @@
      { kind: "ordre", ordre: [i, j, …] }  le premier agent de la liste qui a un job en attente (ordre de priorité fixe) ;
      { kind: "argmax" }                    argmax u_i/λ_i parmi les agents en attente (U_i/λ_i si rel.decision = "U") ;
      { kind: "spt" }                       le plus petit reste du job courant (SPT / SRPT) ;
+     { kind: "rr" }                        tourniquet : le premier agent en attente après le dernier servi (A, B, C…) ;
      { kind: "score", score(sim, i, t) }   argmax d'un score quelconque (hybrides des expériences).
    Ex æquo : le plus petit indice (A, puis B, puis C…).
    ============================================================================= */
@@ -50,6 +51,11 @@ class JobSim {
     const n = this.n, P = this.policy, u = this.u[t], R = this.Rv[t];
     let best = -1;
     if (P.kind === "ordre") { for (const i of P.ordre) if (this.pending(i, t)) return i; return -1; }
+    if (P.kind === "rr") {
+      const last = this.served.length ? this.served[this.served.length - 1] : -1;
+      for (let d = 1; d <= n; d++) { const i = (((last + d) % n) + n) % n; if (this.pending(i, t)) return i; }
+      return -1;
+    }
     for (let i = 0; i < n; i++) {
       if (!this.pending(i, t)) continue;
       if (best < 0) { best = i; continue; }
