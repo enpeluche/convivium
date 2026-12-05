@@ -30,6 +30,17 @@
      σ_i(t) = F(t)·σ_i, F(t) = Π f_k,  d'où x_i(t) = x_i / F(t) et X(t) = X / F(t).
    F(t)·σ_i n'est pas toujours entier : on calcule en entiers en multipliant u, λ, σ et les apports par D,
    le dénominateur commun des F(t) (cf. la remarque de l'onglet Modèle) ; les accesseurs redivisent par D.
+
+   Frustration relative (cfg.rel, facultatif) : se comparer aux autres. Progrès normalisé de chaque agent,
+     P_k(0) = 0,   P_k(t+1) = β·P_k(t) + 1[s(t) = k] / x_k(t),   x_k(t) = λ_k / σ_k(t)   (β ∈ ]0, 1]),
+   frustration relative (un niveau, pas un cumul : elle ne passe pas par le plancher de u)
+     R_i(t) = μ_i · max(0, A_{j≠i} P_j(t) − P_i(t)),   A = moyenne (défaut) ou max,
+   et frustration totale U_i(t) = u_i(t) + R_i(t). La dynamique de u est inchangée.
+   Réglages : rel.mu[i] ≥ 0 (défaut 0), rel.beta (défaut 1), rel.agregat ("moyenne" | "max"),
+   rel.comparaison_si_attente (défaut faux ; si vrai, R_i(t) = 0 quand u_i(t) = 0 : rien en attente),
+   rel.decision ("u" | "U", défaut "u") : grandeur que regarde la politique argmax (U_i/λ_i au lieu de u_i/λ_i).
+   Si tous les μ_i sont nuls, rien n'est calculé ni stocké : R ≡ 0, U ≡ u, et la simulation est celle d'avant.
+   Les mesures (val, meanVal) prennent une grandeur "u" (défaut), "R" ou "U".
    ============================================================================= */
 "use strict";
 
@@ -39,6 +50,8 @@ const Model = (() => {
   const CHIS = ["prio", "rot", "random"];
   const POLICIES = ["argmax", "rr"];
   const POWER = { min: 5, max: 20, den: 10, maxPeriods: 6 };   // f = k/10, k = 5 … 20 (×0,5 … ×2)
+  const AGREGATS = ["moyenne", "max"];
+  const MESURES = ["u", "R", "U"];
 
   /* ---------- Petits outils numériques ---------- */
   function mulberry(seed) {
@@ -106,6 +119,46 @@ const Model = (() => {
     return segs;
   }
 
+  /* ---------- Frustration relative ---------- */
+  /**
+   * Réglages de la frustration relative, complétés par les valeurs par défaut : { on, mu, beta, agregat,
+   * comparaison_si_attente, decision }. on = au moins un μ_i > 0 (sinon R ≡ 0 et rien n'est calculé).
+   * Une valeur invalide prend la valeur par défaut (μ_i < 0 ou non fini : 0 ; β hors de ]0, 1] : 1).
+   */
+  function relOptions(rel, n) {
+    const r = rel && typeof rel === "object" ? rel : {}, M = Array.isArray(r.mu) ? r.mu : [];
+    const mu = Float64Array.from({ length: n }, (_, i) => { const v = Number(M[i]); return Number.isFinite(v) && v > 0 ? v : 0; });
+    const b = Number(r.beta);
+    return {
+      on: mu.some(v => v > 0), mu,
+      beta: Number.isFinite(b) && b > 0 && b <= 1 ? b : 1,
+      agregat: AGREGATS.includes(r.agregat) ? r.agregat : "moyenne",
+      comparaison_si_attente: r.comparaison_si_attente === true,
+      decision: r.decision === "U" ? "U" : "u",
+    };
+  }
+
+  /**
+   * R_i = μ_i · max(0, A_{j≠i} P_j − P_i), A = moyenne ou max, pour un vecteur de progrès P.
+   * On agrège les écarts P_j − P_i (et non les P_j) : si tous les progrès sont égaux, chaque écart vaut 0 exactement,
+   * donc R = 0 sans erreur d'arrondi. R_i = 0 si n = 1 (personne à qui se comparer), si μ_i = 0, ou si
+   * attente est donné et attente[i] est faux.
+   */
+  function relative(P, mu, agregat = "moyenne", attente = null, out = new Float64Array(P.length)) {
+    const n = P.length, max = agregat === "max";
+    for (let i = 0; i < n; i++) {
+      let r = 0;
+      if (mu[i] > 0 && n > 1 && (!attente || attente[i])) {
+        let a = max ? -Infinity : 0;
+        for (let j = 0; j < n; j++) if (j !== i) { const d = P[j] - P[i]; if (max) { if (d > a) a = d; } else a += d; }
+        if (!max) a /= n - 1;
+        if (a > 0) r = mu[i] * a;
+      }
+      out[i] = r;
+    }
+    return out;
+  }
+
   /* ---------- Simulation ----------
      Stockage compact : un grand tableau typé par grandeur, ligne t = instant t (n colonnes),
      agrandi par doublement. Environ 32·n octets par instant. États et gaspillage stockés × D (entiers).
@@ -114,6 +167,10 @@ const Model = (() => {
        SUm(t, i) Σ_{k<t} u_i(k)                      (pour les moyennes)
        GAc(t, i) Σ_{k<t} γ_i(k)                      (gaspillage normalisé cumulé, γ = g / σ_i(t))
        served(t), waste(t) = g_{s(t)}(t), ties(t) = nombre d'ex æquo départagés par χ  (t < len)
+     Avec la frustration relative (rel.on) seulement, environ 24·n octets de plus par instant (non multipliés par D) :
+       Pp(t, i)  progrès normalisé P_i(t)
+       R(t, i)   frustration relative R_i(t)
+       SRm(t, i) Σ_{k<t} R_i(k)                      (pour les moyennes)
   */
   class Sim {
     constructor(cfg) {
@@ -147,6 +204,10 @@ const Model = (() => {
       }
       // à partir de tStable, la règle ne change plus (dernier apport passé, facteur final atteint)
       this.tStable = Math.max(this.lastBoost + 1, this.segs[this.segs.length - 1].a);
+      // frustration relative : rien n'est alloué ni calculé si tous les μ_i sont nuls (P(0) = 0, donc R(0) = 0)
+      this.rel = relOptions(cfg.rel, n);
+      this.useU = this.rel.on && this.rel.decision === "U";
+      this._att = new Uint8Array(n);                  // tampon de stepRel : agents en attente
       this.len = 0; this.cap = 0;
       this.alloc(1024);
       cfg.agents.forEach((a, i) => { this._u[i] = a.u0 * D; });
@@ -157,6 +218,7 @@ const Model = (() => {
       this._u = grow(this._u, Float64Array, rows); this._N = grow(this._N, Int32Array, rows);
       this._SU = grow(this._SU, Float64Array, rows); this._GA = grow(this._GA, Float64Array, rows);
       this._s = grow(this._s, Uint8Array, cap); this._g = grow(this._g, Float64Array, cap); this._t = grow(this._t, Uint8Array, cap);
+      if (this.rel.on) { this._P = grow(this._P, Float64Array, rows); this._R = grow(this._R, Float64Array, rows); this._SR = grow(this._SR, Float64Array, rows); }
       this.cap = cap;
     }
 
@@ -181,13 +243,30 @@ const Model = (() => {
     gamma(t) { let s = 0; for (let i = 0; i < this.n; i++) s += this.GAc(t, i); return s; }  // Γ(t)
     meanU(t, i) { return t + 1 <= this.len ? this.SUm(t + 1, i) / (t + 1) : null; }          // moyenne de u(0 … t)
 
+    /* Frustration relative et totale (R ≡ 0 et U ≡ u si tous les μ_i sont nuls). U(t, i) reste l'état absolu u_i(t). */
+    Pp(t, i) { return this.rel.on ? this._P[t * this.n + i] : null; }                        // progrès P_i(t), si rel.on
+    R(t, i) { return this.rel.on ? this._R[t * this.n + i] : 0; }                            // R_i(t)
+    SRm(t, i) { return this.rel.on ? this._SR[t * this.n + i] : 0; }                         // Σ_{k<t} R_i(k)
+    Utot(t, i) { return this.rel.on ? this.U(t, i) + this._R[t * this.n + i] : this.U(t, i); }   // U_i(t) = u_i(t) + R_i(t)
+    /** Mesure au choix m = "u" (absolue, défaut), "R" (relative) ou "U" (totale) */
+    val(t, i, m = "u") { return m === "R" ? this.R(t, i) : m === "U" ? this.Utot(t, i) : this.U(t, i); }
+    /** Moyenne de la mesure m sur 0 … t (meanU pour "u") */
+    meanVal(t, i, m = "u") {
+      if (m !== "R" && m !== "U") return this.meanU(t, i);
+      if (t + 1 > this.len) return null;
+      const r = this.SRm(t + 1, i);
+      return (m === "R" ? r : this.SUm(t + 1, i) + r) / (t + 1);
+    }
+    rowVal(t, m = "u") { return m !== "R" && m !== "U" ? this.row(t) : Array.from({ length: this.n }, (_, i) => this.val(t, i, m)); }
+
     choose(t, o) {
       const n = this.n, lam = this.lam, u = this._u;
       if (this.word) return [this.word[t] | 0, 1];
       if (this.policy === "rr") return [this.order[t % n], 1];
-      const best = [0];
+      const best = [0], R = this.useU ? this._R : null, D = this.D;   // rel.decision = "U" : U_i·D = u_i·D + D·R_i
       for (let i = 1; i < n; i++) {
-        const b = best[0], c = u[o + i] * lam[b] - u[o + b] * lam[i];   // signe de u_i/λ_i − u_b/λ_b
+        const b = best[0], c = R ? (u[o + i] + D * R[o + i]) * lam[b] - (u[o + b] + D * R[o + b]) * lam[i]   // signe de U_i/λ_i − U_b/λ_b
+          : u[o + i] * lam[b] - u[o + b] * lam[i];   // signe de u_i/λ_i − u_b/λ_b
         if (c > 0) { best.length = 0; best.push(i); } else if (c === 0) best.push(i);
       }
       if (best.length === 1) return [best[0], 1];
@@ -218,8 +297,20 @@ const Model = (() => {
         this._SU[p + i] = this._SU[o + i] + u[o + i];
         this._GA[p + i] = this._GA[o + i] + w / sig[i];
       }
+      if (this.rel.on) this.stepRel(t, k);
       this._s[t] = k; this._g[t] = waste; this._t[t] = nt;
       this.len = t + 1;
+    }
+    /** Frustration relative, après le service de k en t : P(t+1), R(t+1) et le cumul de R. La ligne t + 1 de u est déjà écrite. */
+    stepRel(t, k) {
+      const n = this.n, o = t * n, p = o + n, P = this._P, rel = this.rel, b = rel.beta, sig = this.segs[this.si].sigD;
+      for (let i = 0; i < n; i++) {
+        P[p + i] = b * P[o + i] + (i === k ? sig[i] / this.lamD[i] : 0);   // 1 / x_k(t) = σ_k(t) / λ_k
+        this._SR[p + i] = this._SR[o + i] + this._R[o + i];
+      }
+      let att = null;   // comparaison si attente : seulement les agents qui ont quelque chose en attente, u_i(t+1) > 0
+      if (rel.comparaison_si_attente) { att = this._att; for (let i = 0; i < n; i++) att[i] = this._u[p + i] > 0 ? 1 : 0; }
+      relative(P.subarray(p, p + n), rel.mu, rel.agregat, att, this._R.subarray(p, p + n));
     }
     ensure(T) { while (this.len < T) this.step(); }
   }
@@ -247,6 +338,9 @@ const Model = (() => {
     else {
       if (cfg.chi === "random") return { status: "random", F, load: L };
       if (L.Xf.p > L.Xf.q) return { status: "famine", F, load: L };
+      // la règle regarde U = u + R : l'état suivant dépend aussi des progrès P, qui ne se répètent pas en général
+      const rel = relOptions(cfg.rel, cfg.agents.length);
+      if (rel.on && rel.decision === "U") return { status: "relatif", F, load: L };
     }
     const S = new Sim(cfg), seen = new Map(), rot = !rr && S.chi === "rot";
     for (let t = 0; t <= limit + S.tStable; t++) {
@@ -269,5 +363,7 @@ const Model = (() => {
     return { status: "limit", limit, F, load: L };
   }
 
-  return { NAMES, MAX_AGENTS, CHIS, POLICIES, POWER, Sim, load, reference, asymptotic, rrOver, powerK, powerSegments, finalPower, normPrio, frac, mulberry };
+  return { NAMES, MAX_AGENTS, CHIS, POLICIES, POWER, AGREGATS, MESURES, Sim, load, reference, asymptotic, rrOver, powerK, powerSegments, finalPower,
+    normPrio, frac, mulberry, relOptions, relative };
 })();
+if (typeof module === "object" && module && module.exports) module.exports = Model;   // Node (tests, expériences) ; sans effet dans la page
