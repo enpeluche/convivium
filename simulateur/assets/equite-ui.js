@@ -22,7 +22,7 @@ const EqUI = (() => {
   const BUDGET = 2e6;                  // pas de rejeu au plus pour l'échelle « fenêtres » (≈ 0,1 s)
   const BUDGET_W = 1e6;                // idem pour chaque point de la courbe « marge minimale selon w »
   const VIEWS_MS = 250;                // synthèse, matrice : au plus 4 fois par seconde pendant la lecture
-  const DEF = { val: "comptage", droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop" };
+  const DEF = { val: "comptage", droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop", agent: 0 };
   const st = { ...DEF };
   let C = null;                        // calculs, voir calcule()
   let tCur = 0;                        // instant affiché : ⌊t⌋ de la lecture, plafonné à MAX_T
@@ -30,7 +30,11 @@ const EqUI = (() => {
   let recalc = 0;                      // recalcul différé après un changement de scénario (curseurs, saisies rapides)
   let viewsT = -1, viewsAt = 0, viewsStale = true;
   let hovF = null, hovC = null;        // survol de la frise et de la courbe
-  const NOMS = { wprop: "WPROP", wprop1: "WPROP1", ef: "EF", ef1: "EF1", wef: "WEF", quota: "Quota" };
+  const NOMS = { wprop: "WPROP", wprop1: "WPROP1", prop: "PROP", mms: "MMS", quota: "Quota", couverture: "Couverture", ef: "EF", ef1: "EF1",
+    efx: "EFX", wef: "WEF", wef1: "WEF1", eq: "EQ", eq1: "EQ1" };
+  const nom = k => (k === "couverture" ? tr("eq_nom_couverture") : NOMS[k]);
+  /** Famille de la notion k (graphique de la marge minimale selon w : la famille de la notion choisie) */
+  const famille = k => Object.keys(E.FAMILLES).find(f => E.FAMILLES[f].includes(k));
 
   /* ---------- Réglages ---------- */
   function load() {
@@ -43,6 +47,7 @@ const EqUI = (() => {
       if (E.ECHELLES.includes(o.echelle)) st.echelle = o.echelle;
       if (Number.isInteger(o.w) && o.w >= 1 && o.w <= MAX_T) st.w = o.w;
       if (E.NOTIONS.includes(o.notion)) st.notion = o.notion;
+      if (Number.isInteger(o.agent) && o.agent >= 0) st.agent = o.agent;
     } catch (e) { /* stockage indisponible */ }
   }
   function save() {
@@ -54,8 +59,8 @@ const EqUI = (() => {
   const plain = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
 
   /* ---------- Calculs ----------
-     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, fen, ifen, win, pas, courbe: [{ win, pas, idx }], tailles }
-     ipre, ifen : index de synthèse (E.indexSynthese), lus à l'instant t par E.syntheseJusqua. */
+     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, moy, imoy, fen, ifen, win, pas, courbe: [{ win, pas, idx }], tailles }
+     ipre, imoy, ifen : index de synthèse (E.indexSynthese), lus à l'instant t par E.syntheseJusqua. moy : échelle « en moyenne ». */
   function droitsCourants(n) {
     if (st.droits === "contrat" && !E.contratValide(st.contrat, n)) st.contrat = Array(n).fill(1);
     return E.droits(st.droits, sim.lam.map((l, i) => ({ lam: l, sig: sim.sig[i] })), st.contrat);
@@ -67,11 +72,11 @@ const EqUI = (() => {
     const traj = same ? C.traj : E.trajectoire(sim, T);
     const preOk = same && C.val === st.val && C.wkey === wkey;
     const pre = preOk ? C.pre : E.prefixe(traj, st.val, w, true);
-    const ipre = preOk ? C.ipre : E.indexSynthese(pre);
+    const ipre = preOk ? C.ipre : E.indexSynthese(pre), moy = preOk ? C.moy : E.moyenne(pre), imoy = preOk ? C.imoy : E.indexSynthese(moy);
     let fen = preOk && C.win === win ? C.fen : null, pas = fen ? C.pas : 1, ifen = fen ? C.ifen : null;
     if (!fen) { pas = E.pasFenetres(traj, st.val, win, BUDGET); fen = E.fenetres(traj, st.val, w, win, pas); ifen = E.indexSynthese(fen); }
     const courbe = preOk ? C.courbe : null;
-    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, fen, ifen, win, pas,
+    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, moy, imoy, fen, ifen, win, pas,
       courbe: courbe || [], tailles: preOk ? C.tailles : E.taillesFenetres(T) };
     if (!courbe) lanceCourbe();
     viewsStale = true;
@@ -105,8 +110,13 @@ const EqUI = (() => {
     setTimeout(morceau, 0);
   }
   /** Marges de l'échelle choisie (« à l'instant t » : le préfixe) et leur index de synthèse */
-  const echelle = () => (st.echelle === "fenetre" ? { res: C.fen, idx: C.ifen } : { res: C.pre, idx: C.ipre });
-  function notionOk() { if (!E.notionsPour(st.val).includes(st.notion)) st.notion = "wprop"; }
+  const echelle = () => (st.echelle === "fenetre" ? { res: C.fen, idx: C.ifen } : st.echelle === "moyenne" ? { res: C.moy, idx: C.imoy } : { res: C.pre, idx: C.ipre });
+  /** La notion choisie n'est pas disponible avec la valuation : WPROP, et on le dit */
+  function notionOk() {
+    if (E.notionsPour(st.val).includes(st.notion)) return;
+    if ($("eqnotionnote")) flash(tr("eq_switched", { k: nom(st.notion) }) + " " + tr(E.pourquoiPas(st.val, st.notion)), "eqnotionnote");
+    st.notion = "wprop";
+  }
 
   /* ---------- Couleurs : échelle divergente rouge (violée), gris (0), bleu (respectée) ---------- */
   function rgb(c) {
@@ -280,7 +290,7 @@ const EqUI = (() => {
     const m = F.M[tw * n + i], v = E.violee(k, m), jp = E.PAIRES.includes(k) ? echelle().res.jpire[k][tw * n + i] : -1;
     const span = L.length > 1 ? `<div class="muted">${tr("eq_tip_span", { a: L[0], b: L[L.length - 1] })}</div>` : "";
     el.innerHTML = `<b><span class="sw" style="background:${avar(i)}"></span>${esc(aname(i))} · ${biens(tw)}</b>${span}` +
-      `<div class="${v ? "minus" : "on"}">${NOMS[k]} : ${tr(v ? "eq_viol" : "eq_resp")}<span class="v">${fmt(m)}</span></div>` +
+      `<div class="${v ? "minus" : "on"}">${nom(k)} : ${tr(v ? "eq_viol" : "eq_resp")}<span class="v">${fmt(m)}</span></div>` +
       (jp >= 0 ? `<div>${tr("eq_tip_env", { j: esc(aname(jp)) })}</div>` : "") +
       (F.fin ? "" : `<div class="muted">${tr("eq_tip_click")}</div>`);
     placeTip(el, $("c-eqfrise"), x, y);
@@ -292,20 +302,28 @@ const EqUI = (() => {
   function renderSynthese() {
     const n = C.traj.n, t = tCur, K = E.notionsPour(st.val), pct = f => (Number.isFinite(f) ? fmt(100 * f) + " %" : "—");
     const Sp = E.syntheseJusqua(C.ipre, t), Sf = E.syntheseJusqua(C.ifen, t);
-    const ou = (s, fen) => (s.agent < 0 ? "" : ` <span class="muted">(${esc(aname(s.agent))}, ${fen ? `[${s.t - C.win}, ${s.t})` : `t = ${s.t}`})</span>`);
-    const cell = (k, s, fen) => `<td class="${s.viol ? "viol" : "okc"}">${pct(s.frac)}</td><td class="${E.violee(k, s.pire) ? "viol" : ""}">${Number.isFinite(s.pire) ? fmt(s.pire) : "—"}${ou(s, fen)}</td>`;
+    // où est la pire marge : dans l'infobulle de la case (la case garde une largeur fixe)
+    const ou = (s, fen) => (s.agent < 0 ? "" : `${aname(s.agent)}, ${fen ? `[${s.t - C.win}, ${s.t})` : `t = ${s.t}`}`);
+    const num = (k, v, title) => `<td class="num ${Number.isFinite(v) && E.violee(k, v) ? "viol" : ""}"${title ? ` title="${esc(title)}"` : ""}>${Number.isFinite(v) ? fmt(v) : "—"}</td>`;
+    const cell = (k, s, fen) => `<td class="num pct ${s.viol ? "viol" : "okc"}">${pct(s.frac)}</td>${num(k, s.pire, ou(s, fen))}`;
+    /** Pire marge des agents à l'instant t dans les marges M, et son agent */
+    const pireA = M => { let fm = Infinity, fi = -1; if (t >= 1) for (let i = 0; i < n; i++) { const m = M[t * n + i]; if (m < fm) { fm = m; fi = i; } } return [fi < 0 ? NaN : fm, fi]; };
     const H = tr("eq_syn_cols").map(c => c.replace("{w}", C.win).replace("{T}", t));
-    let h = `<thead><tr><th rowspan="2">${H[0]}</th><th colspan="2">${H[1]}</th><th colspan="2">${H[2]}</th><th colspan="2">${H[3]}</th></tr>` +
-      `<tr><th>${H[4]}</th><th>${H[5]}</th><th>${H[4]}</th><th>${H[5]}</th><th>${H[6]}</th><th>${H[7]}</th></tr></thead><tbody>`;
+    let h = `<thead><tr><th rowspan="2">${H[0]}</th><th colspan="2">${H[1]}</th><th colspan="2">${H[2]}</th><th>${H[3]}</th><th>${H[4]}</th></tr>` +
+      `<tr><th>${H[5]}</th><th>${H[6]}</th><th>${H[5]}</th><th>${H[6]}</th><th>${H[7]}</th><th>${H[8]}</th></tr></thead><tbody>`;
     for (const k of K) {
-      let fm = Infinity, fi = -1;
-      if (t >= 1) for (let i = 0; i < n; i++) { const m = C.pre.m[k][t * n + i]; if (m < fm) { fm = m; fi = i; } }
-      const fv = fi >= 0 && E.violee(k, fm);
-      const statut = fi < 0 ? `<td class="okc">—</td><td></td>` : `<td class="${fv ? "viol" : "okc"}">${fv ? "✗ " + tr("eq_viol") : "✓ " + tr("eq_resp")}</td>` +
-        `<td class="${fv ? "viol" : ""}">${fmt(fm)} <span class="muted">(${esc(aname(fi))})</span></td>`;
-      h += `<tr data-notion="${k}" class="${k === st.notion ? "sel" : ""}" tabindex="0"><td><b>${NOMS[k]}</b></td>${cell(k, Sp[k], false)}${cell(k, Sf[k], true)}${statut}</tr>`;
+      const [mm, mi] = pireA(C.moy.m[k]), [fm, fi] = pireA(C.pre.m[k]);
+      h += `<tr data-notion="${k}" class="${k === st.notion ? "sel" : ""}" tabindex="0"><td><b>${nom(k)}</b></td>${cell(k, Sp[k], false)}${cell(k, Sf[k], true)}` +
+        `${num(k, mm, mi >= 0 ? aname(mi) : "")}${num(k, fm, fi >= 0 ? aname(fi) : "")}</tr>`;
     }
     $("eqsyn").innerHTML = h + "</tbody>";
+    // notions non calculées avec cette valuation
+    const abs = [];
+    if (!K.includes("mms")) abs.push(tr("eq_abs_mms"));
+    if (!K.includes("eq")) abs.push(tr("eq_abs_eq"));
+    if (!K.includes("quota")) abs.push(tr("eq_abs_quota"));
+    if (!K.includes("couverture")) abs.push(tr("eq_abs_couv"));
+    $("eqsynabs").textContent = abs.length ? tr("eq_syn_absentes", { L: abs.join(" ; ") }) + "." : "";
     $("eqsyntitle").textContent = tr("eq_syn_title", { val: tr("eq_val_" + st.val).toLowerCase(), u: unite() });
     $("eqsynnote").textContent = C.pas > 1 ? tr("eq_syn_pas", { w: C.win, p: C.pas }) : "";
     $("eqsyn").querySelectorAll("tr[data-notion]").forEach(r => {
@@ -346,12 +364,14 @@ const EqUI = (() => {
      4. Marge minimale en fonction de la taille de fenêtre w, sur [0, t] (axe logarithmique)
      ============================================================================= */
   let G = null;
-  const serieCol = k => Charts.css("--eqs" + (E.NOTIONS.indexOf(k) + 1));
+  /** Notions tracées : la famille de la notion choisie (6 au plus), parmi celles de la valuation */
+  const notionsCourbe = () => E.FAMILLES[famille(st.notion)].filter(k => E.notionsPour(st.val).includes(k));
+  const serieCol = k => Charts.css("--eqs" + (E.FAMILLES[famille(k)].indexOf(k) + 1));
   /** Points de la courbe à l'instant t : les tailles w ≤ t, chacune avec sa synthèse jusqu'à t */
   const pointsCourbe = t => C.courbe.filter(d => d.win <= t).map(d => ({ win: d.win, pas: d.pas, syn: E.syntheseJusqua(d.idx, t) }))
     .filter(d => d.syn.wprop.nb > 0);
   function drawCourbe() {
-    const cv = $("c-eqcourbe"), [g, W, H] = setup(cv), K = E.notionsPour(st.val), T = tCur, D = pointsCourbe(T);
+    const cv = $("c-eqcourbe"), [g, W, H] = setup(cv), K = notionsCourbe(), T = tCur, D = pointsCourbe(T);
     const L = 52, R = 70, T0 = 12, B = 34, pw = W - L - R, ph = H - T0 - B;
     G = null;
     if (pw < 40 || ph < 40 || T < 2 || !D.length) return;
@@ -397,7 +417,7 @@ const EqUI = (() => {
     for (const e of ends) {
       const x = L + pw + 8;
       g.strokeStyle = serieCol(e.k); g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, e.y); g.lineTo(x + 10, e.y); g.stroke();
-      g.fillStyle = e.k === st.notion ? Charts.css("--fg") : Charts.css("--muted"); g.fillText(NOMS[e.k], x + 14, e.y);
+      g.fillStyle = e.k === st.notion ? Charts.css("--fg") : Charts.css("--muted"); g.fillText(nom(e.k), x + 14, e.y);
     }
     g.strokeStyle = Charts.css("--line"); g.lineWidth = 1; g.strokeRect(L + 0.5, T0 + 0.5, pw - 1, ph - 1);
     G = { L, T0, pw, ph, X, D, K };
@@ -406,8 +426,8 @@ const EqUI = (() => {
     if (hovC) renderTipC();
   }
   function renderLegendeCourbe() {
-    const K = E.notionsPour(st.val), D = C.courbe, T = tCur;
-    $("eqlegend").innerHTML = K.map(k => `<button type="button" data-notion="${k}" class="${k === st.notion ? "on" : ""}" aria-pressed="${k === st.notion}"><i style="background:${serieCol(k)}"></i>${NOMS[k]}</button>`).join("");
+    const K = notionsCourbe(), D = C.courbe, T = tCur;
+    $("eqlegend").innerHTML = K.map(k => `<button type="button" data-notion="${k}" class="${k === st.notion ? "on" : ""}" aria-pressed="${k === st.notion}"><i style="background:${serieCol(k)}"></i>${nom(k)}</button>`).join("");
     $("eqlegend").querySelectorAll("button").forEach(b => b.addEventListener("click", () => choisirNotion(b.dataset.notion)));
     $("eqcourbecalc").textContent = D.length < C.tailles.length ? tr("eq_courbe_calc", { k: D.length, n: C.tailles.length }) : "";
     const smp = D.filter(d => d.pas > 1 && d.win <= T);
@@ -421,11 +441,99 @@ const EqUI = (() => {
     hovC.d = best;
     const rows = G.K.map(k => ({ k, s: best.syn[k] })).filter(r => Number.isFinite(r.s.pire)).sort((a, b) => a.s.pire - b.s.pire);
     el.innerHTML = `<b>w = ${best.win}</b>` + (best.pas > 1 ? ` <span class="muted">· ${tr("eq_tip_pas", { p: best.pas })}</span>` : "") +
-      rows.map(({ k, s }) => `<div class="${k === st.notion ? "on" : ""}"><i class="key" style="background:${serieCol(k)}"></i>${NOMS[k]}` +
+      rows.map(({ k, s }) => `<div class="${k === st.notion ? "on" : ""}"><i class="key" style="background:${serieCol(k)}"></i>${nom(k)}` +
         `<span class="v ${E.violee(k, s.pire) ? "minus" : ""}">${fmt(s.pire)}</span><span class="muted pct">${fmt(100 * s.frac)} %</span></div>`).join("") +
       `<div class="muted">${tr("eq_tip_setw")}</div>`;
     placeTip(el, cv, G.X(best.win), hovC.y);
   }
+
+  /* =============================================================================
+     5. Moyenne cumulée de la marge de la notion choisie : m̄_i(τ) = (1/τ) Σ_{s ≤ τ} m_i(s), τ = 1 … t (préfixes)
+     ============================================================================= */
+  function drawMoyenne() {
+    const cv = $("c-eqmoy"), [g, W, H] = setup(cv), n = C.traj.n, T = tCur, k = st.notion, M = C.moy.m[k];
+    const L = 52, R = 14, T0 = 12, B = 34, pw = W - L - R, ph = H - T0 - B;
+    $("eqmoytitle").textContent = tr("eq_moy_title", { notion: nom(k) });
+    $("eqmoynote").innerHTML = tr("eq_moy_note");
+    if (pw < 40 || ph < 40 || T < 1 || !M) return;
+    // une valeur par colonne de pixels au plus (la dernière de la colonne)
+    const pas = Math.max(1, Math.floor(T / pw)), pts = [];
+    for (let t = 1; t <= T; t += pas) pts.push(t);
+    if (pts[pts.length - 1] !== T) pts.push(T);
+    let lo = 0, hi = 0;
+    for (const t of pts) for (let i = 0; i < n; i++) { const v = M[t * n + i]; if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    const span = hi - lo || 1; lo -= 0.08 * span; hi += 0.08 * span;
+    const X = t => L + (T > 1 ? (t - 1) / (T - 1) : 0.5) * pw, Y = v => T0 + (1 - (v - lo) / (hi - lo)) * ph, font = Charts.css("--font");
+    g.font = `11px ${font}`; g.textAlign = "right"; g.textBaseline = "middle"; g.lineWidth = 1;
+    const ys = niceStep(hi - lo, Math.max(3, Math.floor(ph / 44)));
+    for (let y = Math.ceil(lo / ys) * ys; y <= hi + 1e-9; y += ys) {
+      const zero = Math.abs(y) < ys * 1e-6;
+      g.strokeStyle = zero ? Charts.css("--line-strong") : Charts.css("--grid"); g.lineWidth = zero ? 1.5 : 1;
+      g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(L + pw, Y(y)); g.stroke();
+      g.fillStyle = Charts.css("--muted"); g.fillText(fmtAxe(Math.round(y / ys) * ys), L - 7, Y(y));
+    }
+    g.textAlign = "center"; g.textBaseline = "top";
+    const xs = Math.max(1, Math.round(niceStep(T, Math.max(2, Math.floor(pw / 80)))));
+    for (let t = xs; t <= T; t += xs) { g.fillStyle = Charts.css("--muted"); g.fillText(String(t), X(t), T0 + ph + 6); }
+    g.fillText(tr("eq_moy_x"), L + pw / 2, T0 + ph + 20);
+    g.save(); g.translate(12, T0 + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = "middle"; g.fillText(tr("eq_moy_y", { u: unite() }), 0, 0); g.restore();
+    for (let i = 0; i < n; i++) {
+      g.strokeStyle = acol(i); g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
+      let on = false;
+      for (const t of pts) { const v = M[t * n + i]; if (!Number.isFinite(v)) { on = false; continue; } const x = X(t), y = Y(v); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }
+      g.stroke();
+    }
+    g.strokeStyle = Charts.css("--line"); g.lineWidth = 1; g.strokeRect(L + 0.5, T0 + 0.5, pw - 1, ph - 1);
+  }
+
+  /* =============================================================================
+     6. Indicateurs à l'instant t (sans verdict) et identité des aires pour un agent
+     ============================================================================= */
+  /** Valeurs v_i(B_j) à l'instant t sur les biens de l'échelle : [a, t) pour les fenêtres, [0, t) sinon */
+  function valeursA(t) {
+    const n = C.traj.n;
+    if (st.echelle === "fenetre") { const a = Math.max(0, t - C.win); return { a, P: E.instant(C.traj, st.val, C.w, a, t).P }; }
+    return { a: 0, P: C.pre.P.subarray(t * n * n, (t + 1) * n * n) };
+  }
+  function renderIndicateurs() {
+    const n = C.traj.n, t = tCur, cols = tr("eq_ind_cols");
+    $("eqindtitle").textContent = tr("eq_ind_title", { t });
+    $("eqind").title = plain(tr("eq_ind_hint") + (E.COUTS.includes(st.val) ? " " + tr("eq_ind_hint_cout") : ""));
+    if (t < 1) { $("eqind").innerHTML = ""; $("eqindwhere").textContent = ""; return; }
+    const { a, P } = valeursA(t), I = E.indicateurs(P, n, C.w), rtv = E.rtvAgents(C.traj, a, t);
+    $("eqindwhere").textContent = st.echelle === "fenetre" ? tr("eq_ind_where_fen", { a, t }) : tr("eq_ind_where_pre", { t });
+    let h = `<thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
+    for (let i = 0; i < n; i++) h += `<tr data-agent="${i}" class="${i === st.agent ? "sel" : ""}" tabindex="0"><th>${chipName(i)}</th>` +
+      `<td class="num">${fmt(I.v[i])}</td><td class="num">${fmt(I.v[i] / C.w[i])}</td><td class="num">${fmt(rtv[i])}</td></tr>`;
+    const tot = (lab, v) => `<tr class="tot"><th colspan="3">${lab}</th><td class="num">${v === -Infinity ? "−∞" : fmt(v)}</td></tr>`;
+    h += "</tbody><tfoot>" + tot(tr("eq_ind_util"), I.util) + tot(tr("eq_ind_egal"), I.egal) + tot(tr("eq_ind_nash"), I.nash) + "</tfoot>";
+    $("eqind").innerHTML = h;
+    $("eqind").querySelectorAll("tr[data-agent]").forEach(r => {
+      const pick = () => { st.agent = +r.dataset.agent; save(); renderIndicateurs(); };
+      r.addEventListener("click", pick);
+      r.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    });
+    renderIdentite();
+  }
+  const ID_TEX = "\\sum_{t<T} \\frac{u_i(t)}{\\sigma_i} = T\\,\\frac{u_i(0)}{\\sigma_i} + x_i \\sum_{t<T} t - \\sum_{t<T} N_i(t) + \\sum_{t<T} \\Gamma_i(t)";
+  function renderIdentite() {
+    const n = C.traj.n, T = tCur;
+    if (st.agent >= n) st.agent = 0;
+    const i = st.agent, A = E.airesIdentite(sim, i, T), rows = tr("eq_id_rows");
+    $("eqidtitle").textContent = tr("eq_id_title", { a: aname(i), t: T });
+    $("eqidagents").innerHTML = Array.from({ length: n }, (_, j) => `<button type="button" class="chip${j === i ? " on" : ""}" data-agent="${j}" style="background:${avar(j)}" ` +
+      `aria-pressed="${j === i}" title="${esc(tr("eq_id_pick", { a: aname(j) }))}">${NAMES[j]}</button>`).join("");
+    $("eqidagents").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { st.agent = +b.dataset.agent; save(); renderIndicateurs(); }));
+    if (!$("eqidtex").dataset.ok) { tex($("eqidtex"), ID_TEX); $("eqidtex").dataset.ok = "1"; }
+    const vals = [A.aireU, A.constante, A.aireN, A.aireG, A.ecart], sg = ["", "", "−", "+", ""];
+    $("eqidtab").innerHTML = "<tbody>" + rows.map((r, k) => `<tr class="${k === 4 ? "gap" : ""}"><th>${r}</th><td class="op">${sg[k]}</td>` +
+      `<td class="num">${k === 4 ? fmtEcart(vals[k]) : fmt(vals[k])}</td></tr>`).join("") + "</tbody>";
+    $("eqidnote").innerHTML = A.applicable ? tr("eq_id_note") : `<span class="minus">${tr("eq_id_na")}</span>`;
+  }
+  /** Écart de l'identité : une valeur minuscule s'écrit en notation scientifique, pour qu'on voie qu'elle n'est pas 0 */
+  const fmtEcart = v => (v === 0 ? "0" : Math.abs(v) < 1e-3 ? v.toExponential(1).replace("e", "·10^").replace(/\^(-?)\+?(\d+)/, (_, s, d) => `${s ? "⁻" : ""}${[...d].map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : fmt(v));
+  /** Graduations d'axe : des nombres ronds, écrits sans zéros inutiles */
+  const fmtAxe = v => fmt(v);
 
   /* =============================================================================
      Réglages (carte du haut)
@@ -433,10 +541,26 @@ const EqUI = (() => {
   function tex(el, s) { if (window.katex) katex.render(s, el, { throwOnError: false, macros: { ...TEX_MACROS } }); else el.textContent = s; }
   const VAL_TEX = {
     comptage: "v_i(B) = |B|",
+    part: "y_i(B) = \\frac{|B|}{L}",
+    aire_n: "v_i(B) = \\sum_{k \\in B} (b - k)",
     utiles: "v_i(B) = |B| - \\sum_{k \\in B} \\gamma_i^B(k)",
     delai: "c_i(B) = \\frac{1}{L} \\sum_{k} \\frac{u_i^B(k)}{\\lambda_i}",
+    delai_cumul: "c_i(B) = \\sum_{k} \\frac{u_i^B(k)}{\\lambda_i}",
+  };
+  const ECH_TEX = {
+    prefixe: "\\forall \\tau \\le t,\\; m_i\\bigl(B_i(\\tau)\\bigr) \\ge 0",
+    fenetre: "\\forall \\tau \\le t,\\; m_i\\bigl([\\tau - w, \\tau)\\bigr) \\ge 0",
+    moyenne: "\\bar m_i(t) = \\frac{1}{t} \\sum_{\\tau \\le t} m_i(\\tau) \\ge 0",
+    final: "m_i\\bigl(B_i(t)\\bigr) \\ge 0",
   };
   const NOTION_TEX = {
+    prop: "v_i(B_i) \\ge \\tfrac{1}{n}\\, v_i(M)",
+    mms: "v_i(B_i) \\ge \\mathrm{MMS}_i = \\lfloor L/n \\rfloor",
+    couverture: "N_i \\ge x_i\\, L",
+    efx: "\\forall j\\, \\forall g \\in B_j,\\; v_i(B_i) \\ge v_i(B_j \\setminus \\{g\\})",
+    wef1: "\\forall j\\, \\exists g \\in B_j,\\; \\frac{v_i(B_i)}{w_i} \\ge \\frac{v_i(B_j \\setminus \\{g\\})}{w_j}",
+    eq: "\\forall i, j,\\; v_i(B_i) = v_j(B_j)",
+    eq1: "\\forall i, j\\, \\exists g \\in B_j,\\; v_i(B_i) \\ge v_j(B_j \\setminus \\{g\\})",
     wprop: "v_i(B_i) \\ge w_i\\, v_i(M)",
     wprop1: "\\exists g \\in M \\setminus B_i,\\; v_i(B_i \\cup \\{g\\}) \\ge w_i\\, v_i(M)",
     ef: "\\forall j,\\; v_i(B_i) \\ge v_i(B_j)",
@@ -462,19 +586,33 @@ const EqUI = (() => {
       inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
     });
   }
+  /** Menu des notions, groupées par famille ; une notion indisponible reste visible, grisée, avec sa raison */
+  function renderNotions() {
+    $("eqnotion").innerHTML = Object.keys(E.FAMILLES).map(f => `<optgroup label="${esc(tr("eq_fam_" + f))}">` +
+      E.FAMILLES[f].map(k => `<option value="${k}">${esc(nom(k))}</option>`).join("") + "</optgroup>").join("");
+  }
   function renderControls() {
     notionOk();
-    const K = E.notionsPour(st.val);
-    $("eqval").value = st.val;
+    const cout = E.COUTS.includes(st.val);
+    $("eqval").value = cout ? "delai" : st.val;
+    $("eqdelai").hidden = !cout;
+    $("eqdelai").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.val));
+    const vn = "eq_valnote_" + st.val, vt = tr(vn);
+    $("eqvalnote").innerHTML = vt === vn ? "" : vt;
     tex($("eqvaltex"), VAL_TEX[st.val]); $("eqvalbox").title = plain(tr("eq_val_hint_" + st.val));
-    $("eqnotion").querySelectorAll("option").forEach(o => { o.disabled = !K.includes(o.value); o.title = o.disabled ? tr("eq_quota_only") : ""; });
+    $("eqnotion").querySelectorAll("option").forEach(o => {
+      const why = E.pourquoiPas(st.val, o.value);
+      o.disabled = !!why; o.title = why ? plain(tr(why)) : "";
+    });
     $("eqnotion").value = st.notion;
-    tex($("eqnotiontex"), NOTION_TEX[st.notion]);
-    $("eqnotionbox").title = plain(tr("eq_def_" + st.notion) + (st.val === "delai" && st.notion !== "ef" ? " " + tr("eq_def_delai") : ""));
-    $("eqech").querySelectorAll("button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.v === st.echelle); b.title = plain(tr("eq_ech_hint_" + b.dataset.v)); });
+    tex($("eqnotiontex"), st.notion === "mms" && st.val === "part" ? "y_i(B_i) \\ge \\lfloor L/n \\rfloor / L" : NOTION_TEX[st.notion]);
+    $("eqnotionbox").title = plain(tr("eq_def_" + st.notion) + (cout && st.notion !== "ef" ? " " + tr("eq_def_delai") : ""));
+    $("eqnotiondef").innerHTML = st.notion === "couverture" ? tr("eq_couv_note") : "";
+    $("eqech").value = st.echelle; $("eqech").title = plain(tr("eq_ech_hint_" + st.echelle));
+    tex($("eqechtex"), ECH_TEX[st.echelle]); $("eqechbox").title = plain(tr("eq_ech_hint_" + st.echelle));
     $("eqw").value = st.w; $("eqw").max = MAX_T;
     $("eqwbox").classList.toggle("dim", st.echelle !== "fenetre");
-    $("eqfrisetitle").innerHTML = tr("eq_frise_title", { notion: NOMS[st.notion], val: tr("eq_val_" + st.val).toLowerCase() });
+    $("eqfrisetitle").innerHTML = tr("eq_frise_title", { notion: nom(st.notion), val: tr("eq_val_" + st.val).toLowerCase() });
   }
   function renderStatus() {
     if (!C) return;
@@ -491,7 +629,7 @@ const EqUI = (() => {
   /* ---------- Mises à jour ---------- */
   /** Synthèse, matrice, courbe et état, à l'instant tCur */
   function renderViews() {
-    renderSynthese(); renderMatrice(); drawCourbe(); renderLegendeCourbe(); renderStatus();
+    renderSynthese(); renderMatrice(); drawCourbe(); renderLegendeCourbe(); drawMoyenne(); renderIndicateurs(); renderStatus();
     viewsT = tCur; viewsAt = performance.now(); viewsStale = false;
   }
   function renderAll() {
@@ -530,6 +668,7 @@ const EqUI = (() => {
     const o = tr("eq_droits_opts");
     $("eqdroits").innerHTML = E.DROITS.map(k => `<option value="${k}">${o[k]}</option>`).join("");
     $("eqdroits").value = st.droits;
+    renderNotions(); delete $("eqidtex").dataset.ok;
     renderAll();
   }
 
@@ -583,9 +722,16 @@ const EqUI = (() => {
 
   function init() {
     load();
-    $("eqval").addEventListener("change", e => { st.val = e.target.value; notionOk(); changed(); });
+    renderNotions();
+    // le délai : un seul choix du menu, moyen ou cumulé selon le bouton (on garde le dernier mode choisi)
+    let modeDelai = st.val === "delai_cumul" ? "delai_cumul" : "delai";
+    $("eqval").addEventListener("change", e => { st.val = e.target.value === "delai" ? modeDelai : e.target.value; notionOk(); changed(); });
+    $("eqdelai").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b || b.dataset.v === st.val) return;
+      modeDelai = st.val = b.dataset.v; changed();
+    });
     $("eqnotion").addEventListener("change", e => choisirNotion(e.target.value));
-    $("eqech").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.echelle = b.dataset.v; save(); renderControls(); drawFrise(); renderViews(); });
+    $("eqech").addEventListener("change", e => { st.echelle = e.target.value; save(); renderControls(); drawFrise(); renderViews(); });
     $("eqdroits").addEventListener("change", e => { st.droits = e.target.value; changed(); });
     $("eqw").addEventListener("change", e => {
       const v = Number(e.target.value);
@@ -607,6 +753,7 @@ const EqUI = (() => {
     cc.addEventListener("click", () => { if (hovC && hovC.d) { st.w = hovC.d.win; st.echelle = "fenetre"; changed(); } });
     $("eqpngfrise").addEventListener("click", exportFrise);
     $("eqpngcourbe").addEventListener("click", () => exportPng("c-eqcourbe", `${tr("eq_courbe_title")} · ${tr("eq_val_" + st.val)} · t = ${tCur}`, "equite_marge_w"));
+    $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${tr("eq_val_" + st.val)} · t = ${tCur}`, "equite_moyenne"));
   }
 
   return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; } };

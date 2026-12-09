@@ -598,6 +598,31 @@ table.res.eqmat th.corner { color: var(--muted); font-weight: 450; }
 table.res.eqmat td { color: var(--fg); border: 2px solid var(--panel); border-radius: 4px; }
 table.res.eqmat td.diag { color: var(--muted); }
 table.res.eqmat .nm { font-weight: 450; }
+/* notes sous les réglages : délai moyen ou cumulé, avertissements, notion propre au modèle */
+.eqopt .seg.eqdelai { justify-self: start; }
+.eqopt .eqnote { margin: 0; font-size: 0.8rem; line-height: 1.3; }
+.eqopt .eqnote:empty { display: none; }
+#eqnotion optgroup { font-style: normal; font-weight: 600; color: var(--muted); }
+#eqnotion option { color: var(--fg); font-weight: 400; }
+#eqnotion option:disabled { color: var(--muted); }
+#eqsynabs:empty, #eqsynnote:empty, #eqmoynote:empty { display: none; }
+/* indicateurs (sans verdict) et identité des aires */
+table.res.eqindtab th, table.res.eqindtab td { padding: 5px 10px; }
+table.res.eqindtab thead th:not(:first-child), table.res.eqindtab td.num { text-align: right; }
+table.res.eqindtab tbody tr { cursor: pointer; }
+table.res.eqindtab tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+table.res.eqindtab tfoot th { font-weight: 450; color: var(--muted); text-align: left; }
+table.res.eqindtab tfoot td { font-weight: 600; }
+table.res.eqindtab tfoot tr:first-child > * { border-top: 1px solid var(--line-strong); }
+.eqid { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.eqidagents { display: flex; flex-wrap: wrap; gap: 4px; }
+.eqidagents .chip { border: 0; cursor: pointer; opacity: 0.45; font: inherit; font-size: 0.78rem; }
+.eqidagents .chip.on { opacity: 1; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--fg); }
+table.res.eqidtab th { font-weight: 450; text-align: left; }
+table.res.eqidtab td.op { width: 1.2em; text-align: center; color: var(--muted); }
+table.res.eqidtab td.num { text-align: right; font-weight: 600; white-space: nowrap; }
+table.res.eqidtab tr.gap > * { border-top: 1px solid var(--line-strong); }
+table.res.eqindtab td.num, table.res.eqidtab td.num, table.res.eqsyn td.num { font-variant-numeric: tabular-nums; }
 .tip i.key { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 .tip .pct { padding-left: 10px; min-width: 4.5em; text-align: right; }
 .tip .v.minus { color: var(--minus); }

@@ -261,26 +261,35 @@
           <label class="label" for="eqval" data-i18n="eq_val">Valuation</label>
           <select id="eqval">
             <option value="comptage" data-i18n="eq_val_comptage"></option>
+            <option value="part" data-i18n="eq_val_part"></option>
+            <option value="aire_n" data-i18n="eq_val_aire_n"></option>
             <option value="utiles" data-i18n="eq_val_utiles"></option>
             <option value="delai" data-i18n="eq_val_delai"></option>
           </select>
           <div class="policy formula" id="eqvalbox"><span class="tex" id="eqvaltex"></span></div>
+          <!-- délai : moyen sur l'échelle, ou cumulé (aire sous u) -->
+          <div class="seg eqdelai" id="eqdelai" role="group" hidden>
+            <button type="button" data-v="delai" data-i18n="eq_delai_moyen"></button>
+            <button type="button" data-v="delai_cumul" data-i18n="eq_delai_cumul"></button>
+          </div>
+          <p class="hint eqnote" id="eqvalnote"></p>
         </div>
         <div class="eqopt">
           <label class="label" for="eqnotion" data-i18n="eq_notion">Notion</label>
-          <select id="eqnotion">
-            <option value="wprop">WPROP</option><option value="wprop1">WPROP1</option><option value="ef">EF</option>
-            <option value="ef1">EF1</option><option value="wef">WEF</option><option value="quota">Quota</option>
-          </select>
+          <select id="eqnotion"></select>
           <div class="policy formula" id="eqnotionbox"><span class="tex" id="eqnotiontex"></span></div>
+          <p class="hint eqnote" id="eqnotiondef"></p>
+          <p class="msg" id="eqnotionnote" role="status" hidden></p>
         </div>
         <div class="eqopt">
-          <span class="label" data-i18n="eq_echelle">Échelle de temps</span>
-          <div class="seg" id="eqech" role="group">
-            <button type="button" data-v="prefixe" data-i18n="eq_ech_prefixe"></button>
-            <button type="button" data-v="fenetre" data-i18n="eq_ech_fenetre"></button>
-            <button type="button" data-v="final" data-i18n="eq_ech_final"></button>
-          </div>
+          <label class="label" for="eqech" data-i18n="eq_echelle">Échelle de temps</label>
+          <select id="eqech">
+            <option value="prefixe" data-i18n="eq_ech_prefixe"></option>
+            <option value="fenetre" data-i18n="eq_ech_fenetre"></option>
+            <option value="moyenne" data-i18n="eq_ech_moyenne"></option>
+            <option value="final" data-i18n="eq_ech_final"></option>
+          </select>
+          <div class="policy formula" id="eqechbox"><span class="tex" id="eqechtex"></span></div>
           <label class="knob eqknob" id="eqwbox"><span data-i18n="eq_w">Taille des fenêtres w</span>
             <input type="number" id="eqw" min="1" step="1"></label>
         </div>
@@ -312,6 +321,7 @@
         <span class="label" id="eqsyntitle"></span>
         <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
         <p class="hint" id="eqsynnote"></p>
+        <p class="hint" id="eqsynabs"></p>
       </div>
 
       <div class="card">
@@ -327,6 +337,27 @@
         <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
         <div class="legend" id="eqlegend"></div>
         <p class="hint"><span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
+      </div>
+
+      <div class="card">
+        <div class="chead">
+          <span class="label" id="eqmoytitle"></span>
+          <button class="btn ghost small" type="button" id="eqpngmoy" data-i18n="png" data-i18n-title="png_title"></button>
+        </div>
+        <div class="chartbox mid"><canvas id="c-eqmoy"></canvas></div>
+        <p class="hint" id="eqmoynote"></p>
+      </div>
+
+      <div class="card eqind">
+        <div class="chead"><span class="label" id="eqindtitle"></span><span class="hint" id="eqindwhere"></span></div>
+        <div class="tablewrap"><table class="res eqindtab" id="eqind"></table></div>
+        <!-- identité des aires, pour l'agent choisi (clic sur une ligne du tableau) -->
+        <div class="eqid" id="eqid">
+          <div class="chead"><span class="label" id="eqidtitle"></span><span class="eqidagents" id="eqidagents"></span></div>
+          <div class="policy formula"><span class="tex" id="eqidtex"></span></div>
+          <table class="res eqidtab" id="eqidtab"></table>
+          <p class="hint" id="eqidnote"></p>
+        </div>
       </div>
     </section>
 
