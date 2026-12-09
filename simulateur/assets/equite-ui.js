@@ -135,7 +135,8 @@ const EqUI = (() => {
     if (m <= E.EPS) return mix(P.mid, P.mid, 0);
     return mix(P.mid, P.pos, cap * (0.15 + 0.85 * Math.sqrt(Math.min(1, m / sc.pos))));
   }
-  const gradient = P => `linear-gradient(90deg, ${mix(P.mid, P.neg, 1)}, ${mix(P.mid, P.neg, 0.3)} 49.5%, ${mix(P.mid, P.mid, 0)} 50%, ${mix(P.mid, P.pos, 0.15)} 50.5%, ${mix(P.mid, P.pos, 1)})`;
+  // dégradé de la légende, de bas (violée) en haut (respectée)
+  const gradient = P => `linear-gradient(0deg, ${mix(P.mid, P.neg, 1)}, ${mix(P.mid, P.neg, 0.3)} 49.5%, ${mix(P.mid, P.mid, 0)} 50%, ${mix(P.mid, P.pos, 0.15)} 50.5%, ${mix(P.mid, P.pos, 1)})`;
 
   /* ---------- Canvas ---------- */
   function setup(cv) {
@@ -172,7 +173,7 @@ const EqUI = (() => {
   let F = null;                        // géométrie du dernier tracé, pour le survol
   function drawFrise() {
     const cv = $("c-eqfrise"), box = cv.parentElement, n = C.traj.n, t = tCur;
-    box.style.setProperty("--rows", n);
+    box.parentElement.style.setProperty("--rows", n);       // la frise et sa légende
     const [g, W, H] = setup(cv);
     const { res } = echelle(), k = st.notion, M = res.m[k], fin = st.echelle === "final";
     const L = 40, R = 12, T0 = 6, B = 26, pw = W - L - R, rh = Math.min(30, (H - T0 - B) / n);
