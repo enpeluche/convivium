@@ -627,9 +627,15 @@ const TachesUI = (() => {
     $("tkpofnote").innerHTML = nd ? tr("tk_pof_nd", { k: tr("tk_k_" + st.px) }) : tr("tk_pof_note", { x: tr("tk_k_" + st.px), y: tr("tk_k_" + st.py) });
     if (pw < 40 || ph < 40 || (!tst && !ex)) return;
     const S = [tst, ex].filter(Boolean);
+    // U de 0 au premier seuil où PoF vaut 1 (au-delà, PoF reste 1 : la politique la plus efficace est atteinte), un peu plus
     let u0 = Infinity, u1 = -Infinity, p1 = 1;
-    for (const s of S) for (const m of s.marches) { u0 = Math.min(u0, m.U); u1 = Math.max(u1, m.U); p1 = Math.max(p1, m.pof); }
-    const ax = axe(u0, u1, Math.max(3, Math.floor(pw / 80)));
+    for (const s of S) {
+      for (const m of s.marches) { u0 = Math.min(u0, m.U); p1 = Math.max(p1, m.pof); }
+      const un = s.marches.find(m => m.pof <= 1 + 1e-12);
+      u1 = Math.max(u1, un ? un.U : s.marches[s.marches.length - 1].U);
+    }
+    if (!(u1 > u0)) u1 = u0 + Math.max(1, 0.1 * Math.abs(u0));
+    const ax = axe(u0, u1 + 0.3 * (u1 - u0), Math.max(3, Math.floor(pw / 80)));
     const pmax = p1 > 1 ? 1 + (p1 - 1) * 1.12 : 1.1, ys = niceStep(pmax - 1, Math.max(2, Math.floor(ph / 40)));
     const pmin = 1 - 0.06 * (pmax - 1), Xf = v => L + (v - ax.lo) / (ax.hi - ax.lo) * pw, Y = v => T0 + (1 - (v - pmin) / (pmax - pmin)) * ph;
     g.lineWidth = 1; g.font = `11px ${font}`; g.textAlign = "right"; g.textBaseline = "middle";

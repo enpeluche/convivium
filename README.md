@@ -9,5 +9,5 @@ Chaque outil marche seul, hors ligne, en français et en anglais (`?lang=fr` ou 
 
 À côté :
 
-- [`tests/`](tests/) : les tests du modèle du simulateur et de son onglet Équité, à lancer depuis la racine avec `node --test` (Node ≥ 18, aucune dépendance) ;
+- [`tests/`](tests/) : les tests du modèle du simulateur et de ses onglets Équité et Tâches, à lancer depuis la racine avec `node --test` (Node ≥ 18, aucune dépendance) ;
 - [`experiences/`](experiences/) : une variante « ordonnancement de jobs » du modèle et une expérience exploratoire sur la frustration relative (`node experiences/frontiere-relative.js`).
