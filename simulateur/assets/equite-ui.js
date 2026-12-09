@@ -401,7 +401,7 @@ const EqUI = (() => {
   };
   function renderTraj() {
     const c = state.cfg, P = tr("presets"), scen = state.preset !== "custom" && P[state.preset] ? P[state.preset] : tr("scenario_custom");
-    const pol = c.policy === "rr" ? `${tr("pol_rr")} (${c.order.map(i => NAMES[i]).join(", ")})` : `${tr("pol_argmax")} (χ${state.lang === "fr" ? " : " : ": "}${tr("chi_" + c.chi).toLowerCase()})`;
+    const pol = c.policy === "rr" ? `${tr("pol_rr")} (${c.order.map(i => NAMES[i]).join(", ")})` : `${tr("pol_" + c.policy)} (χ${state.lang === "fr" ? " : " : ": "}${tr("chi_" + c.chi).toLowerCase()})`;
     const extra = [];
     if (c.powers.length || c.boosts.length) extra.push(tr("eq_traj_pw"));
     if (sim.rel.on) extra.push(tr("eq_traj_rel"));

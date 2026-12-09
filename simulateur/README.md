@@ -23,7 +23,7 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 ## Ajouter un scénario
 
 1. Ajouter une entrée dans `PRESETS` (`app.js`) : `[u(0), λ, σ]` par agent, avec σ > λ.
-   Champs facultatifs : `names` (noms des agents), `policy` (`"argmax"` ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi`, `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
+   Champs facultatifs : `names` (noms des agents), `policy` (`"argmax"` pour le plus grand u/λ, `"argmax_sigma"` pour u/σ, `"argmax_u"` pour u, ou `"rr"` pour le tourniquet simple), `order` (ordre du tourniquet, ex. `[2, 0, 1]`), `chi` (`"prio"`, `"rot"`, `"random"`, `"xmin"` ou `"xmax"` : plus petit ou plus grand besoin x, puis l'ordre de priorité), `prio` (ordre de priorité, ex. `[1, 0]`) `boosts` (apports ponctuels `{ agent, t, q }` : σ_agent + q à l'instant t, une seule fois) et `powers` (périodes de puissance `{ f, t0, t1 }` : tous les σ multipliés par f, de 0,5 à 2 par pas de 0,1, aux instants t0 ≤ t < t1 ; `t1: null` pour une période sans fin).
 2. Ajouter son titre court dans `presets`, en français et en anglais (`i18n.js`). Le menu y ajoute lui-même le nombre d'agents et la charge exacte : « Équilibre · n = 5 · X = 1 » (avec des périodes de puissance, « X = 1 puis 5/4 »).
 
 ## Frustration relative
@@ -64,7 +64,7 @@ Les avatars sont des images carrées dans `assets/avatars/`, choisies d'après l
 
 ## Liens de scénario
 
-Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. L'adresse suit le réglage : en Simulation et en Analyse, la barre d'adresse montre toujours le lien du réglage affiché, qu'on peut copier tel quel ; l'icône de lien, à droite du titre **Scénario** (infobulle « Copier le lien de ce scénario »), fait la même chose. C'est `?scenario=…` si le réglage correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance ou un départage autre que A, B, C, c'est le lien complet `#s=…`.) Dans les autres onglets, l'adresse redevient nue.
+Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. L'adresse suit le réglage : en Simulation et en Analyse, la barre d'adresse montre toujours le lien du réglage affiché, qu'on peut copier tel quel ; l'icône de lien, à droite du titre **Scénario** (infobulle « Copier le lien de ce scénario »), fait la même chose. C'est `?scenario=…` si le réglage correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance, un départage autre que la priorité A, B, C, ou la politique u/σ ou u, c'est le lien complet `#s=…`.) Dans les autres onglets, l'adresse redevient nue.
 
 Tous les paramètres sont facultatifs :
 

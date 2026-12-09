@@ -90,7 +90,8 @@ ${REGBAR("abondance", "équilibre", "famine", "scénario courant")}
 s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
 \]
 <p class="c">On sert l'agent dont l'<b>état normalisé</b> \(u_i / \lambda_i\) est le plus grand ; \(\chi\) tranche les égalités.</p></div>
-<p>Le simulateur propose trois fonctions de choix :</p>
+<p>Pour comparer, le menu Politique propose aussi deux variantes de la même forme, qui normalisent autrement : \(\argmax_i u_i(t)/\sigma_i\), et \(\argmax_i u_i(t)\), le plus frustré sans normalisation. Les deux comparaisons se font aussi en entiers ; une période de puissance multiplie tous les \(\sigma_i\) par le même facteur et ne change donc pas l'ordre des \(u_i/\sigma_i\).</p>
+<p>Le simulateur propose quatre fonctions de choix :</p>
 <div class="cards">
   <div class="mini"><b>Priorité</b>
     \[ \chi(S) = \argmin\limits_{i \in S} \pi(i) \]
@@ -101,6 +102,9 @@ s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
   <div class="mini"><b>Au hasard</b>
     \[ \chi(S) \sim \mathcal{U}(S) \]
     tirage uniforme parmi les ex æquo (graine fixée : la trajectoire est reproductible).</div>
+  <div class="mini"><b>Besoin</b>
+    \[ \chi(S) = \argmin\limits_{i \in S'} \pi(i) \]
+    où \(S' = \argmin_{i \in S} x_i\) : les ex æquo de plus petit besoin (ou, au choix, de plus grand besoin : \(\argmax\)), départagés par l'ordre \(\pi\).</div>
 </div>
 
 <h3>Politique de comparaison : le tourniquet simple</h3>
@@ -282,7 +286,8 @@ ${REGBAR("abundance", "balance", "scarcity", "current scenario")}
 s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
 \]
 <p class="c">Serve the agent whose <b>normalized state</b> \(u_i / \lambda_i\) is the largest; \(\chi\) breaks ties.</p></div>
-<p>The simulator offers three choice functions:</p>
+<p>For comparison, the Policy menu also offers two variants of the same form, normalized differently: \(\argmax_i u_i(t)/\sigma_i\), and \(\argmax_i u_i(t)\), the most frustrated agent without normalization. Both comparisons are also done in integers; a power period multiplies every \(\sigma_i\) by the same factor and so does not change the order of the \(u_i/\sigma_i\).</p>
+<p>The simulator offers four choice functions:</p>
 <div class="cards">
   <div class="mini"><b>Priority</b>
     \[ \chi(S) = \argmin\limits_{i \in S} \pi(i) \]
@@ -293,6 +298,9 @@ s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)
   <div class="mini"><b>Random</b>
     \[ \chi(S) \sim \mathcal{U}(S) \]
     uniform draw among tied agents (fixed seed: the trajectory is reproducible).</div>
+  <div class="mini"><b>Need</b>
+    \[ \chi(S) = \argmin\limits_{i \in S'} \pi(i) \]
+    where \(S' = \argmin_{i \in S} x_i\): the tied agents with the smallest need (or, as chosen, the largest: \(\argmax\)), broken by the order \(\pi\).</div>
 </div>
 
 <h3>Baseline policy: simple round robin</h3>
