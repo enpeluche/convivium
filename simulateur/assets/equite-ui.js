@@ -140,15 +140,15 @@ const EqUI = (() => {
     return bleu(m, sc, P, cap);
   }
   /** Dégradé de la légende, proportionnel : de la pire violation (en bas) à la plus grande marge (en haut), le 0 à sa place.
-      Renvoie le dégradé et la position z du 0 (de 0 en bas à 1 en haut). */
+      Renvoie le dégradé CSS, ses arrêts { c, p } (p de 0 en bas à 1 en haut, pour le PNG) et la position z du 0. */
   function gradient(sc, P) {
     const span = sc.max - sc.min, mid = mix(P.mid, P.mid, 0);
-    if (!(span > 0)) return { bg: mid, z: null };
-    const z = -sc.min / span, N = 24, pc = p => `${(100 * p).toFixed(2)}%`, stops = [];
-    if (z > 0) for (let s = 0; s <= N; s++) stops.push(`${rouge(-sc.min * (1 - s / N), sc, P)} ${pc(Math.max(0, z - 0.006) * s / N)}`);
-    stops.push(`${mid} ${pc(z)}`);
-    if (z < 1) for (let s = 0; s <= N; s++) stops.push(`${bleu(sc.max * s / N, sc, P)} ${pc(Math.min(1, z + 0.006) + (1 - Math.min(1, z + 0.006)) * s / N)}`);
-    return { bg: `linear-gradient(0deg, ${stops.join(", ")})`, z };
+    if (!(span > 0)) return { bg: mid, stops: [{ c: mid, p: 0 }, { c: mid, p: 1 }], z: null };
+    const z = -sc.min / span, N = 24, stops = [];
+    if (z > 0) for (let s = 0; s <= N; s++) stops.push({ c: rouge(-sc.min * (1 - s / N), sc, P), p: Math.max(0, z - 0.006) * s / N });
+    stops.push({ c: mid, p: z });
+    if (z < 1) for (let s = 0; s <= N; s++) stops.push({ c: bleu(sc.max * s / N, sc, P), p: Math.min(1, z + 0.006) + (1 - Math.min(1, z + 0.006)) * s / N });
+    return { bg: `linear-gradient(0deg, ${stops.map(s => `${s.c} ${(100 * s.p).toFixed(2)}%`).join(", ")})`, stops, z };
   }
 
   /* ---------- Canvas ---------- */
@@ -247,9 +247,9 @@ const EqUI = (() => {
       const x = X(t);
       if (x >= L - 1 && x <= L + pw + 1) { g.strokeStyle = Charts.css("--fg"); g.lineWidth = 2; g.beginPath(); g.moveTo(x, T0 - 2); g.lineTo(x, T0 + n * rh + 2); g.stroke(); }
     }
-    F = { L, T0, pw, rh, n, x0, x1, X, times, k, M, fin, t };
     // légende : de la pire violation à la plus grande marge, le 0 à sa place
     const gr = gradient(sc, P), bar = $("eqbar"), zero = $("eqbarzero"), hb = bar.clientHeight;
+    F = { L, T0, pw, rh, n, x0, x1, X, times, k, M, fin, t, sc, gr };
     if (bar._bg !== gr.bg) { bar.style.background = bar._bg = gr.bg; }
     $("eqbarneg").textContent = fmt(sc.min); $("eqbarpos").textContent = fmt(sc.max);
     bar.parentElement.querySelector("span.lo").style.visibility = sc.min < 0 ? "" : "hidden";   // aucune violation : pas de « violée »
@@ -545,6 +545,42 @@ const EqUI = (() => {
     out.toBlob(b => download(`${name}_${stamp()}_t${tCur}.png`, b), "image/png");
   }
 
+  /** PNG de la frise, avec sa légende à droite (barre proportionnelle, bornes, 0 et libellés, comme à l'écran) */
+  function exportFrise() {
+    const cv = $("c-eqfrise"), dpr = window.devicePixelRatio || 1, Wc = cv.width / dpr, Hc = cv.height / dpr, head = 34;
+    const title = `${$("eqfrisetitle").textContent} · ${tr("eq_ech_" + st.echelle)}${st.echelle === "fenetre" ? " w = " + C.win : ""}`;
+    if (!F) { exportPng("c-eqfrise", title, "equite_frise"); return; }
+    const font = Charts.css("--font"), g0 = document.createElement("canvas").getContext("2d");
+    g0.font = `600 12px ${font}`;
+    const vmax = fmt(F.sc.max), vmin = fmt(F.sc.min), wv = Math.max(g0.measureText(vmax).width, g0.measureText(vmin).width, g0.measureText("0").width);
+    g0.font = `12px ${font}`;
+    const wl = Math.max(g0.measureText(tr("eq_resp")).width, g0.measureText(tr("eq_viol")).width);
+    const legW = Math.ceil(14 + 10 + 6 + wv + 6 + wl + 12), out = document.createElement("canvas");
+    out.width = Math.round((Wc + legW) * dpr); out.height = Math.round((Hc + head) * dpr);
+    const g = out.getContext("2d");
+    g.scale(dpr, dpr);
+    g.fillStyle = Charts.css("--panel"); g.fillRect(0, 0, Wc + legW, Hc + head);
+    g.fillStyle = Charts.css("--fg"); g.font = `600 14px ${font}`; g.textBaseline = "top"; g.fillText(title, 12, 10);
+    g.drawImage(cv, 0, head, Wc, Hc);
+    // barre : même hauteur que les lignes d'agents
+    const x = Wc + 14, top = head + F.T0 + 1, h = F.n * F.rh - 2, lg = g.createLinearGradient(0, top + h, 0, top);
+    for (const s of F.gr.stops) lg.addColorStop(Math.min(1, Math.max(0, s.p)), s.c);
+    g.beginPath(); g.roundRect ? g.roundRect(x, top, 10, h, 5) : g.rect(x, top, 10, h);
+    g.fillStyle = lg; g.fill(); g.strokeStyle = Charts.css("--line"); g.lineWidth = 1; g.stroke();
+    const xv = x + 16, xl = xv + wv + 6, vis = { hi: F.sc.max > 0, lo: F.sc.min < 0 };
+    g.textBaseline = "top"; g.font = `600 12px ${font}`; g.fillStyle = Charts.css("--fg"); g.fillText(vmax, xv, top);
+    g.textBaseline = "bottom"; g.fillText(vmin, xv, top + h);
+    g.font = `12px ${font}`; g.fillStyle = Charts.css("--muted");
+    if (vis.hi) { g.textBaseline = "top"; g.fillText(tr("eq_resp"), xl, top); }
+    if (vis.lo) { g.textBaseline = "bottom"; g.fillText(tr("eq_viol"), xl, top + h); }
+    if (F.gr.z !== null && F.gr.z * h >= 16 && (1 - F.gr.z) * h >= 16) {      // le 0, s'il ne chevauche pas une borne
+      const y = top + (1 - F.gr.z) * h;
+      g.fillStyle = Charts.css("--fg"); g.fillRect(x - 2, y - 1, 14, 2);
+      g.textBaseline = "middle"; g.font = `12px ${font}`; g.fillText("0", xv, y);
+    }
+    out.toBlob(b => download(`equite_frise_${stamp()}_t${tCur}.png`, b), "image/png");
+  }
+
   function init() {
     load();
     $("eqval").addEventListener("change", e => { st.val = e.target.value; notionOk(); changed(); });
@@ -569,7 +605,7 @@ const EqUI = (() => {
     cc.addEventListener("pointermove", e => { const r = cc.getBoundingClientRect(); hovC = { x: e.clientX - r.left, y: e.clientY - r.top }; drawCourbe(); });
     cc.addEventListener("pointerleave", () => { hovC = null; tip(cc).hidden = true; drawCourbe(); });
     cc.addEventListener("click", () => { if (hovC && hovC.d) { st.w = hovC.d.win; st.echelle = "fenetre"; changed(); } });
-    $("eqpngfrise").addEventListener("click", () => exportPng("c-eqfrise", `${$("eqfrisetitle").textContent} · ${tr("eq_ech_" + st.echelle)}${st.echelle === "fenetre" ? " w = " + C.win : ""}`, "equite_frise"));
+    $("eqpngfrise").addEventListener("click", exportFrise);
     $("eqpngcourbe").addEventListener("click", () => exportPng("c-eqcourbe", `${tr("eq_courbe_title")} · ${tr("eq_val_" + st.val)} · t = ${tCur}`, "equite_marge_w"));
   }
 
