@@ -23,6 +23,7 @@ const ICONS = {
   download: "M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z",
   play: "M8 5v14l11-7z",
   pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
+  link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
 };
 
 /* ---------- Scénarios : [u(0), λ, σ] par agent ---------- */
@@ -473,7 +474,7 @@ function commitAgent(inp) {
   custom(); rebuild(); renderLegends();
 }
 function custom() {
-  state.preset = "custom"; $("preset").value = "custom"; $("presethint").textContent = "";
+  state.preset = "custom"; $("preset").value = "custom";
 }
 
 /* ---------- Apports ponctuels de ressource : σ_i := σ_i + q, une seule fois, à l'instant t ---------- */
@@ -1027,12 +1028,21 @@ function loadPreset(key) {
   hidden.clear();
   step = null; tc = 0; renderAll(); rebuild(); renderLegends();
 }
+/* Titre d'un scénario du menu : « titre court · n = K · X = … », n et X (exacte) tirés de PRESETS ;
+   avec des périodes de puissance, les charges qu'elles donnent suivent : « X = 1 puis 5/4 » */
+function presetTitle(key) {
+  const P = PRESETS[key], A = P.agents.map(([u0, lam, sig]) => ({ u0, lam, sig }));
+  const X = [xStr(Model.load(A).Xf)];
+  for (const w of P.powers || []) {
+    const F = Model.frac(Model.powerK(w.f), Model.POWER.den), v = xStr(Model.load(A, F).Xf);
+    if (v !== X[X.length - 1]) X.push(v);
+  }
+  return `${tr("presets")[key]} · n = ${A.length} · X = ${X.join(` ${tr("then")} `)}`;
+}
 function renderPresets() {
-  const P = tr("presets");
-  $("preset").innerHTML = Object.keys(PRESETS).map(k => `<option value="${k}">${P[k][0]}</option>`).join("") +
+  $("preset").innerHTML = Object.keys(PRESETS).map(k => `<option value="${k}">${esc(presetTitle(k))}</option>`).join("") +
     `<option value="custom">${tr("scenario_custom")}</option>`;
   $("preset").value = state.preset;
-  $("presethint").textContent = state.preset !== "custom" ? P[state.preset][1] : "";
 }
 function renderPolicy() {
   const rr = state.cfg.policy === "rr";
