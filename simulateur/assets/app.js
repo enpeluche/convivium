@@ -295,7 +295,7 @@ function render() {
   if (state.tab === "sim") anim = drawMain() || anim;
   if (state.tab === "ana") { anim = drawGlob() || anim; anim = drawPer() || anim; drawHist(); }
   if (state.tab === "play") anim = drawPlay() || anim;
-  if (state.tab === "eq") EqUI.draw();
+  if (state.tab === "eq") anim = EqUI.frame(tc, playing) || anim;   // l'équité suit la lecture
   if (anim) dirty = true;
   const T = Math.floor(tc);
   if (T !== lastT) { lastT = T; renderReadout(); tablesStale = true; }
@@ -980,7 +980,7 @@ function simLink() {
   const enc = v => encodeURIComponent(String(v)).replace(/%2C/gi, ",");
   return { url: location.href.split(/[?#]/)[0] + (q.length ? "?" + q.map(([k, v]) => `${k}=${enc(v)}`).join("&") : ""), full: false };
 }
-/* La barre d'adresse suit le réglage : en Simulation et en Analyse, le lien du scénario (un rechargement ou un
+/* La barre d'adresse suit le réglage : en Simulation, Analyse et Équité, le lien du scénario (un rechargement ou un
    copier-coller de l'adresse le rouvre) ; ailleurs, l'adresse nue, et un rechargement revient à l'onglet par la
    sauvegarde locale. Regroupé (les navigateurs limitent le nombre de replaceState, et le curseur de puissance en
    déclencherait des dizaines). */
@@ -988,7 +988,7 @@ let urlTimer = 0;
 function syncURL() {
   clearTimeout(urlTimer);
   urlTimer = setTimeout(() => {
-    const url = state.tab === "sim" || state.tab === "ana" ? simLink().url : location.href.split(/[?#]/)[0] + (state.lang === "en" ? "?lang=en" : "");
+    const url = SIM_TABS.includes(state.tab) ? simLink().url : location.href.split(/[?#]/)[0] + (state.lang === "en" ? "?lang=en" : "");
     if (url !== location.href) try { history.replaceState(null, "", url); } catch (e) { /* adresse inchangée (file:// dans certains navigateurs) */ }
   }, 400);
 }
@@ -1169,13 +1169,16 @@ function renderAll() {
   applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderGSettings(); renderAbout();
   EqUI.renderStatic();
 }
+const SIM_TABS = ["sim", "ana", "eq"];                 // onglets qui suivent la simulation (réglages, lecture, lien)
 function setTab(t) {
   state.tab = t;
   for (const k of ["sim", "ana", "eq", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
-  $("toolbar").hidden = t === "model" || t === "about" || t === "play" || t === "eq";
+  const ed = SIM_TABS.includes(t);                       // réglages du scénario et barre de lecture : Simulation, Analyse, Équité
+  $("editor").hidden = !ed; document.querySelector("main").classList.toggle("has-editor", ed);
+  $("toolbar").hidden = !ed;
   if (t === "play") { if (playing) setPlaying(false); renderWords(false); }   // la simulation principale s'arrête pendant le jeu
   else { setGplay(false); $("gsettings").hidden = true; $("gsetbtn").setAttribute("aria-expanded", "false"); }
-  if (t === "eq") { if (playing) setPlaying(false); EqUI.show(); }       // l'onglet Équité a son propre horizon : la lecture s'arrête
+  if (t === "eq") EqUI.show();
   lastT = -1; dirty = true; save(); syncURL();
 }
 
@@ -1486,7 +1489,7 @@ function wire() {
       }
       return;
     }
-    if (state.tab !== "sim" && state.tab !== "ana") return;
+    if (!SIM_TABS.includes(state.tab)) return;
     if (e.key === " " && tag !== "button") { e.preventDefault(); setPlaying(!playing); }
     else if (e.key === "ArrowRight" && e.target.type !== "range") { e.preventDefault(); stepBy(1); }
     else if (e.key === "ArrowLeft" && e.target.type !== "range") { e.preventDefault(); stepBy(-1); }

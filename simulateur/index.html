@@ -83,112 +83,111 @@
   <p class="urlwarn" id="urlwarn" role="status" hidden><span aria-hidden="true">⚠</span><span id="urlwarntxt"></span><button class="x" id="urlwarnx" type="button" aria-label="×">×</button></p>
 
   <main>
+    <!-- ============ Réglages du scénario : communs à Simulation, Analyse et Équité ============ -->
+    <aside class="card side editor" id="editor" data-i18n-aria="scenario">
+      <div class="group">
+        <div class="label-row"><label class="label" for="preset" data-i18n="scenario">Scénario</label>
+          <button class="iconbtn" id="copyscen" type="button" data-i18n-title="copy_scen" data-i18n-aria="copy_scen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="link"/></svg></button></div>
+        <select id="preset"></select>
+      </div>
+
+      <div class="group">
+        <div class="label-row"><span class="label" data-i18n="agents">Agents</span><button class="link small" id="zerou0" type="button" data-i18n="zero_u0"></button></div>
+        <!-- hauteur fixe : quatre lignes d'agents visibles, défilement au-delà ; la ligne + et la charge restent en bas -->
+        <div class="tablewrap agentwrap"><table class="edit agents">
+          <thead><tr><th></th><th data-i18n="col_u0">u(0)</th><th>λ</th><th>σ</th><th data-i18n="col_x">x = λ/σ</th><th></th></tr></thead>
+          <tbody id="agents"></tbody>
+          <tfoot>
+            <tr class="addrow"><td colspan="6"><button class="addbtn" id="addagent" type="button" data-i18n-title="add_agent" data-i18n-aria="add_agent"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="plus"/></svg></button></td></tr>
+            <tr class="sumrow"><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr>
+          </tfoot>
+        </table></div>
+        <p class="msg" id="agentmsg" role="status" hidden></p>
+      </div>
+
+      <div class="group">
+        <label class="label" for="pol" data-i18n="policy">Politique</label>
+        <select id="pol">
+          <option value="argmax" data-i18n="pol_argmax"></option>
+          <option value="argmax_sigma" data-i18n="pol_argmax_sigma"></option>
+          <option value="argmax_u" data-i18n="pol_argmax_u"></option>
+          <option value="rr" data-i18n="pol_rr"></option>
+        </select>
+        <div class="policy formula"><span class="tex" id="poltex"></span></div>
+        <div class="prio" id="rrbox" hidden>
+          <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
+            <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
+          <ol class="priolist" id="rrlist"></ol>
+        </div>
+      </div>
+
+      <div class="group" id="chigroup">
+        <label class="label" for="chi" data-i18n="chi">Fonction de choix <span class="m">χ</span></label>
+        <div class="chirow">
+          <select id="chi">
+            <option value="prio" data-i18n="chi_prio"></option>
+            <option value="rot" data-i18n="chi_rot"></option>
+            <option value="random" data-i18n="chi_random"></option>
+            <option value="x" data-i18n="chi_x"></option>
+          </select>
+          <label class="switch" id="chixbox" hidden><span data-i18n="chi_xmin_short">plus petit</span>
+            <input type="checkbox" role="switch" id="chixmax" data-i18n-aria="chi_xmax"><i aria-hidden="true"></i><span data-i18n="chi_xmax_short">plus grand</span></label>
+        </div>
+        <div class="policy formula"><span class="tex" id="chitex"></span></div>
+        <div class="prio" id="priobox">
+          <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
+            <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
+          <ol class="priolist" id="priolist"></ol>
+        </div>
+        <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
+      </div>
+
+      <div class="group">
+        <span class="label" data-i18n="boosts">Augmentation de ressource</span>
+        <span class="subhead" data-i18n="boost_once">Apports ponctuels</span>
+        <div class="tablewrap" id="boosttab"><table class="edit boost">
+          <thead><tr><th data-i18n="col_boost_agent">agent</th><th>t</th><th data-i18n="col_boost_q">quantité</th><th></th></tr></thead>
+          <tbody id="boosts"></tbody>
+        </table></div>
+        <p class="msg" id="boostmsg" role="status" hidden></p>
+        <button class="link" id="addboost" type="button" data-i18n="add_boost"></button>
+
+        <span class="subhead gap" data-i18n="power">Puissance de la ressource</span>
+        <div class="powers" id="powers" hidden></div>
+        <datalist id="pwticks"><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
+        <p class="msg" id="powermsg" role="status" hidden></p>
+        <button class="link" id="addpower" type="button" data-i18n="add_power"></button>
+      </div>
+
+      <div class="group" id="relgroup">
+        <div class="label-row"><span class="label" data-i18n="rel">Frustration relative</span><button class="link small" id="relzero" type="button" data-i18n="rel_zero"></button></div>
+        <p class="hint" data-i18n="rel_hint"></p>
+        <div class="relmu" id="relmu"></div>
+        <p class="msg" id="relmsg" role="status" hidden></p>
+        <label class="knob relbeta" data-i18n-title="rel_beta_title"><span data-i18n="rel_beta">Oubli β</span>
+          <input type="number" id="relbeta" min="0.01" max="1" step="0.01"></label>
+        <span class="sublabel" data-i18n="rel_agg"></span>
+        <div class="seg" id="relagg" role="group">
+          <button type="button" data-v="moyenne" data-i18n="rel_agg_mean"></button>
+          <button type="button" data-v="max" data-i18n="rel_agg_max"></button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="relwait"> <span data-i18n="rel_wait"></span></label>
+        <span class="sublabel" id="reldeclab" data-i18n="rel_dec"></span>
+        <div class="seg" id="reldec" role="group">
+          <button type="button" data-v="u" id="reldec-u"></button>
+          <button type="button" data-v="U" id="reldec-U"></button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="label" data-i18n="display">Affichage</span>
+        <label class="toggle"><input type="checkbox" id="norm"> <span data-i18n="opt_norm"></span></label>
+        <label class="toggle"><input type="checkbox" id="mean"> <span data-i18n="opt_mean"></span></label>
+      </div>
+    </aside>
+
     <!-- ============ Simulation ============ -->
     <section class="view sim" id="v-sim" role="tabpanel" aria-labelledby="tab-sim">
-      <aside class="card side">
-        <div class="group">
-          <div class="label-row"><label class="label" for="preset" data-i18n="scenario">Scénario</label>
-            <button class="iconbtn" id="copyscen" type="button" data-i18n-title="copy_scen" data-i18n-aria="copy_scen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="link"/></svg></button></div>
-          <select id="preset"></select>
-        </div>
-
-        <div class="group">
-          <div class="label-row"><span class="label" data-i18n="agents">Agents</span><button class="link small" id="zerou0" type="button" data-i18n="zero_u0"></button></div>
-          <!-- hauteur fixe : cinq lignes d'agents visibles, défilement au-delà ; la ligne + et la charge restent en bas -->
-          <div class="tablewrap agentwrap"><table class="edit agents">
-            <thead><tr><th></th><th data-i18n="col_u0">u(0)</th><th>λ</th><th>σ</th><th data-i18n="col_x">x = λ/σ</th><th></th></tr></thead>
-            <tbody id="agents"></tbody>
-            <tfoot>
-              <tr class="addrow"><td colspan="6"><button class="addbtn" id="addagent" type="button" data-i18n-title="add_agent" data-i18n-aria="add_agent"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="plus"/></svg></button></td></tr>
-              <tr class="sumrow"><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr>
-            </tfoot>
-          </table></div>
-          <p class="msg" id="agentmsg" role="status" hidden></p>
-        </div>
-
-        <div class="group">
-          <label class="label" for="pol" data-i18n="policy">Politique</label>
-          <select id="pol">
-            <option value="argmax" data-i18n="pol_argmax"></option>
-            <option value="argmax_sigma" data-i18n="pol_argmax_sigma"></option>
-            <option value="argmax_u" data-i18n="pol_argmax_u"></option>
-            <option value="rr" data-i18n="pol_rr"></option>
-          </select>
-          <div class="policy formula"><span class="tex" id="poltex"></span></div>
-          <div class="prio" id="rrbox" hidden>
-            <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
-              <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
-            <ol class="priolist" id="rrlist"></ol>
-          </div>
-        </div>
-
-        <div class="group" id="chigroup">
-          <label class="label" for="chi" data-i18n="chi">Fonction de choix <span class="m">χ</span></label>
-          <div class="chirow">
-            <select id="chi">
-              <option value="prio" data-i18n="chi_prio"></option>
-              <option value="rot" data-i18n="chi_rot"></option>
-              <option value="random" data-i18n="chi_random"></option>
-              <option value="x" data-i18n="chi_x"></option>
-            </select>
-            <label class="switch" id="chixbox" hidden><span data-i18n="chi_xmin_short">plus petit</span>
-              <input type="checkbox" role="switch" id="chixmax" data-i18n-aria="chi_xmax"><i aria-hidden="true"></i><span data-i18n="chi_xmax_short">plus grand</span></label>
-          </div>
-          <div class="policy formula"><span class="tex" id="chitex"></span></div>
-          <div class="prio" id="priobox">
-            <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
-              <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
-            <ol class="priolist" id="priolist"></ol>
-          </div>
-          <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
-        </div>
-
-        <div class="group">
-          <span class="label" data-i18n="boosts">Augmentation de ressource</span>
-          <span class="subhead" data-i18n="boost_once">Apports ponctuels</span>
-          <p class="hint" data-i18n="boost_hint"></p>
-          <div class="tablewrap" id="boosttab"><table class="edit boost">
-            <thead><tr><th data-i18n="col_boost_agent">agent</th><th>t</th><th data-i18n="col_boost_q">quantité</th><th></th></tr></thead>
-            <tbody id="boosts"></tbody>
-          </table></div>
-          <p class="msg" id="boostmsg" role="status" hidden></p>
-          <button class="link" id="addboost" type="button" data-i18n="add_boost"></button>
-
-          <span class="subhead gap" data-i18n="power">Puissance de la ressource</span>
-          <p class="hint" data-i18n="power_hint"></p>
-          <div class="powers" id="powers" hidden></div>
-          <datalist id="pwticks"><option value="5"></option><option value="6"></option><option value="7"></option><option value="8"></option><option value="9"></option><option value="10"></option><option value="11"></option><option value="12"></option><option value="13"></option><option value="14"></option><option value="15"></option><option value="16"></option><option value="17"></option><option value="18"></option><option value="19"></option><option value="20"></option></datalist>
-          <p class="msg" id="powermsg" role="status" hidden></p>
-          <button class="link" id="addpower" type="button" data-i18n="add_power"></button>
-        </div>
-
-        <div class="group" id="relgroup">
-          <div class="label-row"><span class="label" data-i18n="rel">Frustration relative</span><button class="link small" id="relzero" type="button" data-i18n="rel_zero"></button></div>
-          <p class="hint" data-i18n="rel_hint"></p>
-          <div class="relmu" id="relmu"></div>
-          <p class="msg" id="relmsg" role="status" hidden></p>
-          <label class="knob relbeta" data-i18n-title="rel_beta_title"><span data-i18n="rel_beta">Oubli β</span>
-            <input type="number" id="relbeta" min="0.01" max="1" step="0.01"></label>
-          <span class="sublabel" data-i18n="rel_agg"></span>
-          <div class="seg" id="relagg" role="group">
-            <button type="button" data-v="moyenne" data-i18n="rel_agg_mean"></button>
-            <button type="button" data-v="max" data-i18n="rel_agg_max"></button>
-          </div>
-          <label class="toggle"><input type="checkbox" id="relwait"> <span data-i18n="rel_wait"></span></label>
-          <span class="sublabel" id="reldeclab" data-i18n="rel_dec"></span>
-          <div class="seg" id="reldec" role="group">
-            <button type="button" data-v="u" id="reldec-u"></button>
-            <button type="button" data-v="U" id="reldec-U"></button>
-          </div>
-        </div>
-
-        <div class="group">
-          <span class="label" data-i18n="display">Affichage</span>
-          <label class="toggle"><input type="checkbox" id="norm"> <span data-i18n="opt_norm"></span></label>
-          <label class="toggle"><input type="checkbox" id="mean"> <span data-i18n="opt_mean"></span></label>
-        </div>
-      </aside>
-
       <section class="card stage">
         <div class="chead">
           <span class="ctitle" id="maintitle"></span>
@@ -196,7 +195,6 @@
           <button class="btn ghost small" type="button" data-png="main" data-i18n="png" data-i18n-title="png_title"></button>
         </div>
         <div class="chartbox"><canvas id="c-main"></canvas></div>
-        <p class="hint"><span data-i18n="main_hint"></span> <span class="kbd-hint" data-i18n="shortcuts"></span></p>
       </section>
     </section>
 
@@ -255,96 +253,78 @@
       </div>
     </section>
 
-    <!-- ============ Équité : la trajectoire de la simulation, au regard de notions d'équité (equite.js, equite-ui.js) ============ -->
+    <!-- ============ Équité : la trajectoire de la simulation, au regard de notions d'équité, à l'instant t de la lecture
+         (equite.js, equite-ui.js). Les réglages du scénario sont à gauche, la lecture en haut, comme en Simulation. ============ -->
     <section class="view equite" id="v-eq" role="tabpanel" aria-labelledby="tab-eq" hidden>
-      <aside class="card side">
-        <div class="group">
-          <span class="label" data-i18n="eq_traj">Trajectoire analysée</span>
-          <p class="eqtraj" id="eqtraj"></p>
-          <button class="link" id="eqtosim" type="button" data-i18n="eq_tosim">Changer de scénario ou de politique (onglet Simulation)</button>
-          <label class="knob eqknob" data-i18n-title="eq_T_title"><span data-i18n="eq_T">Horizon T</span>
-            <input type="number" id="eqT" min="1" max="20000" step="1"></label>
-          <p class="msg" id="eqTmsg" role="status" hidden></p>
+      <div class="card wide eqset">
+        <div class="eqopt">
+          <label class="label" for="eqval" data-i18n="eq_val">Valuation</label>
+          <select id="eqval">
+            <option value="comptage" data-i18n="eq_val_comptage"></option>
+            <option value="utiles" data-i18n="eq_val_utiles"></option>
+            <option value="delai" data-i18n="eq_val_delai"></option>
+          </select>
+          <div class="policy formula" id="eqvalbox"><span class="tex" id="eqvaltex"></span></div>
         </div>
-
-        <div class="group">
-          <span class="label" data-i18n="eq_val">Valuation</span>
-          <div class="seg" id="eqval" role="group">
-            <button type="button" data-v="comptage" data-i18n="eq_val_comptage">Comptage</button>
-            <button type="button" data-v="utiles" data-i18n="eq_val_utiles">Services utiles</button>
-            <button type="button" data-v="delai" data-i18n="eq_val_delai">Délai</button>
+        <div class="eqopt">
+          <label class="label" for="eqnotion" data-i18n="eq_notion">Notion</label>
+          <select id="eqnotion">
+            <option value="wprop">WPROP</option><option value="wprop1">WPROP1</option><option value="ef">EF</option>
+            <option value="ef1">EF1</option><option value="wef">WEF</option><option value="quota">Quota</option>
+          </select>
+          <div class="policy formula" id="eqnotionbox"><span class="tex" id="eqnotiontex"></span></div>
+        </div>
+        <div class="eqopt">
+          <span class="label" data-i18n="eq_echelle">Échelle de temps</span>
+          <div class="seg" id="eqech" role="group">
+            <button type="button" data-v="prefixe" data-i18n="eq_ech_prefixe"></button>
+            <button type="button" data-v="fenetre" data-i18n="eq_ech_fenetre"></button>
+            <button type="button" data-v="final" data-i18n="eq_ech_final"></button>
           </div>
-          <div class="policy"><span class="tex" id="eqvaltex"></span><span class="hint" id="eqvalhint"></span></div>
+          <label class="knob eqknob" id="eqwbox"><span data-i18n="eq_w">Taille des fenêtres w</span>
+            <input type="number" id="eqw" min="1" step="1"></label>
         </div>
-
-        <div class="group">
+        <div class="eqopt">
           <label class="label" for="eqdroits" data-i18n="eq_droits">Droits w</label>
           <select id="eqdroits"></select>
-          <p class="hint" id="eqdroitshint"></p>
-          <div class="tablewrap"><table class="edit eqw">
+          <!-- quatre agents visibles, défilement au-delà -->
+          <div class="tablewrap eqwwrap"><table class="edit eqw">
             <thead><tr><th></th><th data-i18n="col_x">x = λ/σ</th><th id="eqwhead" data-i18n="eq_col_saisi">saisi</th><th>w</th></tr></thead>
             <tbody id="eqwtab"></tbody>
           </table></div>
           <p class="msg" id="eqwmsg" role="status" hidden></p>
         </div>
-
-        <div class="group">
-          <span class="label" data-i18n="eq_echelle">Échelle de temps</span>
-          <div class="seg" id="eqech" role="group">
-            <button type="button" data-v="prefixe" data-i18n="eq_ech_prefixe">Pour tout t</button>
-            <button type="button" data-v="fenetre" data-i18n="eq_ech_fenetre">Fenêtres</button>
-            <button type="button" data-v="final" data-i18n="eq_ech_final">Final</button>
-          </div>
-          <label class="knob eqknob" id="eqwbox"><span data-i18n="eq_w">Taille des fenêtres w</span>
-            <input type="number" id="eqw" min="1" step="1"></label>
-          <p class="hint" id="eqechhint"></p>
-        </div>
-
-        <div class="group">
-          <span class="label" data-i18n="eq_notion">Notion de la frise</span>
-          <div class="eqchoice" id="eqnotion" role="group">
-            <button type="button" data-v="wprop">WPROP</button><button type="button" data-v="wprop1">WPROP1</button><button type="button" data-v="ef">EF</button>
-            <button type="button" data-v="ef1">EF1</button><button type="button" data-v="wef">WEF</button><button type="button" data-v="quota">Quota</button>
-          </div>
-          <div class="policy"><span class="tex" id="eqnotiontex"></span><span class="hint" id="eqnotionhint"></span></div>
-        </div>
         <p class="hint eqstatus" id="eqstatus" role="status"></p>
-      </aside>
+      </div>
 
-      <div class="eqmain">
-        <div class="card wide">
-          <div class="chead">
-            <span class="ctitle" id="eqfrisetitle"></span>
-            <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
-          </div>
-          <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
-          <div class="eqscale"><span data-i18n="eq_viol">violée</span><b id="eqbarneg"></b><i id="eqbar"></i><b id="eqbarpos"></b><span data-i18n="eq_resp">respectée</span></div>
-          <p class="hint" data-i18n="eq_frise_hint"></p>
+      <div class="card wide">
+        <div class="chead">
+          <span class="ctitle" id="eqfrisetitle"></span>
+          <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
         </div>
+        <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
+        <div class="eqscale"><span data-i18n="eq_viol">violée</span><b id="eqbarneg"></b><i id="eqbar"></i><b id="eqbarpos"></b><span data-i18n="eq_resp">respectée</span></div>
+      </div>
 
-        <div class="card wide">
-          <span class="label" id="eqsyntitle"></span>
-          <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
-          <p class="hint"><span data-i18n="eq_syn_hint"></span> <span id="eqsynnote"></span></p>
-        </div>
+      <div class="card wide">
+        <span class="label" id="eqsyntitle"></span>
+        <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
+        <p class="hint" id="eqsynnote"></p>
+      </div>
 
-        <div class="card">
-          <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
-          <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
-          <label class="knob eqtsel"><span><span data-i18n="eq_tsel">Instant</span> t = <b id="eqtselval"></b></span>
-            <input type="range" id="eqtsel" min="1" max="1" step="1"></label>
-          <p class="hint" id="eqmathint"></p>
-        </div>
+      <div class="card">
+        <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
+        <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
+      </div>
 
-        <div class="card">
-          <div class="chead">
-            <span class="label" data-i18n="eq_courbe_title">Marge minimale selon la taille de fenêtre w</span>
-            <button class="btn ghost small" type="button" id="eqpngcourbe" data-i18n="png" data-i18n-title="png_title"></button>
-          </div>
-          <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
-          <div class="legend" id="eqlegend"></div>
-          <p class="hint"><span data-i18n="eq_courbe_hint"></span> <span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
+      <div class="card">
+        <div class="chead">
+          <span class="label" data-i18n="eq_courbe_title">Marge minimale selon la taille de fenêtre w</span>
+          <button class="btn ghost small" type="button" id="eqpngcourbe" data-i18n="png" data-i18n-title="png_title"></button>
         </div>
+        <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
+        <div class="legend" id="eqlegend"></div>
+        <p class="hint"><span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
       </div>
     </section>
 

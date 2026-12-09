@@ -233,13 +233,16 @@ const Equite = (() => {
   }
 
   /* ---------- Échelle « pour tout t » : incrémental, O(n²) rejeux d'un pas par instant ---------- */
-  function prefixe(tr, val, w) {
+  function prefixe(tr, val, w, garderP = false) {
     const n = tr.n, T = tr.T, res = resultat(n, T, val, "prefixe"), V = tampons(n);
+    // garderP : valeurs v_i(B_j) de chaque instant, res.P[t·n² + i·n + j], pour la matrice d'envie sans rejeu (envie(res, t))
+    const PP = res.P = garderP ? new Float64Array((T + 1) * n * n).fill(NaN) : null;
     if (val === "comptage") {
       const Nb = new Float64Array(n);
       for (let t = 1; t <= T; t++) {
         for (let j = 0; j < n; j++) Nb[j] = tr.N[t * n + j];
         valeursComptage(n, Nb, t, V); marges(n, V, w, val, res, t); res.times.push(t);
+        if (PP) PP.set(V.P, t * n * n);
       }
       return res;
     }
@@ -256,8 +259,14 @@ const Equite = (() => {
         RM[i].step(k, true); if (dl) R0[i].step(k, false);
       }
       valeursRejeu(tr, dl, R, RM, R0, V); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
+      if (PP) PP.set(V.P, (k + 1) * n * n);
     }
     return res;
+  }
+  /** Matrice d'envie à l'instant t d'un préfixe calculé avec garderP : M[i][j] = v_i(B_j) − v_i(B_i) (comme instant().envie) */
+  function envie(res, t) {
+    const n = res.n, o = t * n * n, P = res.P;
+    return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => P[o + i * n + j] - P[o + i * n + i]));
   }
 
   /* ---------- Biens de [a, t) : rejeu depuis l'état réel u_i(a) ---------- */
@@ -343,6 +352,44 @@ const Equite = (() => {
     return out;
   }
 
+  /* ---------- Synthèse jusqu'à un instant t, en direct ----------
+     Les marges à l'instant t ne dépendent que des biens d'avant t : un calcul fait jusqu'à T sert pour tout t ≤ T.
+     indexSynthese(res) cumule, pour chaque notion et dans l'ordre de res.times, le nombre d'instants violés et la pire
+     marge ; syntheseJusqua(idx, t) donne alors synthese() restreinte aux instants ≤ t, en O(log T). */
+  function indexSynthese(res) {
+    const n = res.n, L = res.times.length, out = { times: res.times, k: {} };
+    for (const k of Object.keys(res.m)) {
+      const M = res.m[k], cv = new Int32Array(L + 1), pm = new Float64Array(L + 1), pa = new Int8Array(L + 1), pt = new Int32Array(L + 1);
+      pm[0] = Infinity; pa[0] = -1; pt[0] = -1;
+      for (let j = 0; j < L; j++) {
+        const t = res.times[j];
+        let v = false, pire = pm[j], ai = pa[j], at = pt[j];
+        for (let i = 0; i < n; i++) {
+          const m = M[t * n + i];
+          if (violee(k, m)) v = true;
+          if (m < pire) { pire = m; ai = i; at = t; }
+        }
+        cv[j + 1] = cv[j] + (v ? 1 : 0); pm[j + 1] = pire; pa[j + 1] = ai; pt[j + 1] = at;
+      }
+      out.k[k] = { cv, pm, pa, pt };
+    }
+    return out;
+  }
+  /** Nombre d'instants de times inférieurs ou égaux à t (times croissant) */
+  function nbJusqua(times, t) {
+    let lo = 0, hi = times.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (times[mid] <= t) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+  function syntheseJusqua(idx, t) {
+    const j = nbJusqua(idx.times, t), out = {};
+    for (const k of Object.keys(idx.k)) {
+      const { cv, pm, pa, pt } = idx.k[k], ok = pa[j] >= 0;
+      out[k] = { frac: j ? cv[j] / j : NaN, nb: j, viol: cv[j], pire: ok ? pm[j] : NaN, agent: pa[j], t: ok ? pt[j] : -1 };
+    }
+    return out;
+  }
+
   /** Tailles de fenêtre du graphique « marge minimale selon w » : 1, 2, 3, 4, 6, 8, 12, 16, 24… jusqu'à T (inclus) */
   function taillesFenetres(T) {
     const L = [];
@@ -380,6 +427,7 @@ const Equite = (() => {
   }
 
   return { VALUATIONS, DROITS, ECHELLES, NOTIONS, PAIRES, EPS, notionsPour, violee, droits, contratValide, trajectoire, Rejeu,
-    prefixe, fenetres, instant, synthese, pasFenetres, finsFenetres, coutFenetre, taillesFenetres, rejouer, utilesFormuleClose };
+    prefixe, fenetres, instant, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres, coutFenetre, taillesFenetres,
+    rejouer, utilesFormuleClose };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Equite;   // Node (tests) ; sans effet dans la page
