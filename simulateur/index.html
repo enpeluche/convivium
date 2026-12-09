@@ -87,10 +87,20 @@
     <section class="view sim" id="v-sim" role="tabpanel" aria-labelledby="tab-sim">
       <aside class="card side">
         <div class="group">
-          <label class="label" for="preset" data-i18n="scenario">Scénario</label>
+          <div class="label-row"><label class="label" for="preset" data-i18n="scenario">Scénario</label>
+            <button class="iconbtn" id="copyscen" type="button" data-i18n-title="copy_scen" data-i18n-aria="copy_scen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="link"/></svg></button></div>
           <select id="preset"></select>
-          <p class="hint" id="presethint"></p>
-          <button class="link" id="copyscen" type="button" data-i18n="copy_scen" data-i18n-title="copy_scen_title">Copier le lien de ce scénario</button>
+        </div>
+
+        <div class="group">
+          <div class="label-row"><span class="label" data-i18n="agents">Agents</span><button class="link small" id="zerou0" type="button" data-i18n="zero_u0"></button></div>
+          <div class="tablewrap"><table class="edit">
+            <thead><tr><th></th><th data-i18n="col_u0">u(0)</th><th>λ</th><th>σ</th><th data-i18n="col_x">x = λ/σ</th><th></th></tr></thead>
+            <tbody id="agents"></tbody>
+            <tfoot><tr><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr></tfoot>
+          </table></div>
+          <p class="msg" id="agentmsg" role="status" hidden></p>
+          <button class="link" id="addagent" type="button" data-i18n="add_agent"></button>
         </div>
 
         <div class="group">
@@ -133,17 +143,6 @@
             <p class="hint" data-i18n="rr_hint"></p>
             <p class="msg" id="rrwarn" role="status" hidden></p>
           </div>
-        </div>
-
-        <div class="group">
-          <div class="label-row"><span class="label" data-i18n="agents">Agents</span><button class="link small" id="zerou0" type="button" data-i18n="zero_u0"></button></div>
-          <div class="tablewrap"><table class="edit">
-            <thead><tr><th></th><th data-i18n="col_u0">u(0)</th><th>λ</th><th>σ</th><th data-i18n="col_x">x = λ/σ</th><th></th></tr></thead>
-            <tbody id="agents"></tbody>
-            <tfoot><tr><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr></tfoot>
-          </table></div>
-          <p class="msg" id="agentmsg" role="status" hidden></p>
-          <button class="link" id="addagent" type="button" data-i18n="add_agent"></button>
         </div>
 
         <div class="group">
