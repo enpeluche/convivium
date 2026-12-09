@@ -6,14 +6,21 @@
      u_i(t+1) = u_i(t) + λ_i                 sinon
    avec u_i(0) ∈ ℕ, λ_i ∈ ℕ*, σ_i ∈ ℕ, σ_i > λ_i.
 
-   Deux politiques (cfg.policy) :
+   Politiques (cfg.policy) :
 
-   "argmax"  s(t) = χ( argmax_i u_i(t) / λ_i ), où χ départage les ex æquo :
+   "argmax"        s(t) = χ( argmax_i u_i(t) / λ_i ) ;
+   "argmax_sigma"  s(t) = χ( argmax_i u_i(t) / σ_i ) ;
+   "argmax_u"      s(t) = χ( argmax_i u_i(t) ),
+   où χ départage les ex æquo :
      "prio"   ordre de priorité fixé (une permutation des agents) : on sert l'ex æquo le mieux classé ;
      "rot"    tourniquet : on sert le premier ex æquo (dans l'ordre A, B, C… circulaire) qui suit
               l'agent choisi lors de la dernière égalité ;
-     "random" tirage au sort (graine fixée, donc reproductible).
-   La comparaison u_i/λ_i > u_j/λ_j se fait en entiers (u_i·λ_j > u_j·λ_i) : aucune erreur d'arrondi.
+     "random" tirage au sort (graine fixée, donc reproductible) ;
+     "xmin"   le plus petit besoin x_i = λ_i/σ_i, puis l'ordre de priorité entre besoins égaux ;
+     "xmax"   le plus grand besoin x_i, puis l'ordre de priorité entre besoins égaux.
+   La comparaison u_i/w_i > u_j/w_j (w = λ, σ ou 1) se fait en entiers (u_i·w_j > u_j·w_i) : aucune erreur d'arrondi.
+   Les σ_i de cette comparaison sont ceux de la configuration : une période de puissance les multiplie tous par le
+   même facteur, ce qui ne change pas l'ordre des u_i/σ_i ; un apport ponctuel n'y entre pas.
 
    "rr"      tourniquet simple : s(t) = o_(t mod n) pour un ordre o imposé (une permutation des agents),
              sans regarder les états. Par exemple A, B, C, A, B, C… Chaque agent reçoit la part 1/n ;
@@ -38,7 +45,7 @@
    et frustration totale U_i(t) = u_i(t) + R_i(t). La dynamique de u est inchangée.
    Réglages : rel.mu[i] ≥ 0 (défaut 0), rel.beta (défaut 1), rel.agregat ("moyenne" | "max"),
    rel.comparaison_si_attente (défaut faux ; si vrai, R_i(t) = 0 quand u_i(t) = 0 : rien en attente),
-   rel.decision ("u" | "U", défaut "u") : grandeur que regarde la politique argmax (U_i/λ_i au lieu de u_i/λ_i).
+   rel.decision ("u" | "U", défaut "u") : grandeur que regardent les politiques argmax (U_i/w_i au lieu de u_i/w_i).
    Si tous les μ_i sont nuls, rien n'est calculé ni stocké : R ≡ 0, U ≡ u, et la simulation est celle d'avant.
    Les mesures (val, meanVal) prennent une grandeur "u" (défaut), "R" ou "U".
    ============================================================================= */
@@ -47,8 +54,8 @@
 const Model = (() => {
   const NAMES = "ABCDEFGH";
   const MAX_AGENTS = 8;
-  const CHIS = ["prio", "rot", "random"];
-  const POLICIES = ["argmax", "rr"];
+  const CHIS = ["prio", "rot", "random", "xmin", "xmax"];
+  const POLICIES = ["argmax", "argmax_sigma", "argmax_u", "rr"];
   const POWER = { min: 5, max: 20, den: 10, maxPeriods: 6 };   // f = k/10, k = 5 … 20 (×0,5 … ×2)
   const AGREGATS = ["moyenne", "max"];
   const MESURES = ["u", "R", "U"];
@@ -178,6 +185,8 @@ const Model = (() => {
       this.lam = cfg.agents.map(a => a.lam);
       this.sig = cfg.agents.map(a => a.sig);
       this.policy = POLICIES.includes(cfg.policy) ? cfg.policy : "argmax";
+      // poids w_i de la règle argmax u_i/w_i : λ_i, σ_i ou 1
+      this.w = this.policy === "argmax_sigma" ? this.sig.slice() : this.policy === "argmax_u" ? this.lam.map(() => 1) : this.lam.slice();
       this.order = normPrio(cfg.order, n);            // tourniquet : s(t) = order[t mod n]
       this.word = Array.isArray(cfg.word) ? cfg.word : null;   // suite imposée : s(t) = word[t]
       this.chi = CHIS.includes(cfg.chi) ? cfg.chi : "prio";
@@ -260,18 +269,26 @@ const Model = (() => {
     rowVal(t, m = "u") { return m !== "R" && m !== "U" ? this.row(t) : Array.from({ length: this.n }, (_, i) => this.val(t, i, m)); }
 
     choose(t, o) {
-      const n = this.n, lam = this.lam, u = this._u;
+      const n = this.n, w = this.w, u = this._u;
       if (this.word) return [this.word[t] | 0, 1];
       if (this.policy === "rr") return [this.order[t % n], 1];
       const best = [0], R = this.useU ? this._R : null, D = this.D;   // rel.decision = "U" : U_i·D = u_i·D + D·R_i
       for (let i = 1; i < n; i++) {
-        const b = best[0], c = R ? (u[o + i] + D * R[o + i]) * lam[b] - (u[o + b] + D * R[o + b]) * lam[i]   // signe de U_i/λ_i − U_b/λ_b
-          : u[o + i] * lam[b] - u[o + b] * lam[i];   // signe de u_i/λ_i − u_b/λ_b
+        const b = best[0], c = R ? (u[o + i] + D * R[o + i]) * w[b] - (u[o + b] + D * R[o + b]) * w[i]   // signe de U_i/w_i − U_b/w_b
+          : u[o + i] * w[b] - u[o + b] * w[i];   // signe de u_i/w_i − u_b/w_b
         if (c > 0) { best.length = 0; best.push(i); } else if (c === 0) best.push(i);
       }
       if (best.length === 1) return [best[0], 1];
       let k = best[0];
       if (this.chi === "prio") { for (const i of best) if (this.rank[i] < this.rank[k]) k = i; }
+      else if (this.chi === "xmin" || this.chi === "xmax") {
+        // besoin x_i = λ_i/σ_i, comparé en entiers ; à besoin égal, l'ordre de priorité
+        const lam = this.lam, sig = this.sig, sgn = this.chi === "xmin" ? 1 : -1;
+        for (const i of best) {
+          const d = sgn * (lam[i] * sig[k] - lam[k] * sig[i]);   // < 0 : i est préféré à k
+          if (d < 0 || (d === 0 && this.rank[i] < this.rank[k])) k = i;
+        }
+      }
       else if (this.chi === "rot") {
         const p = this.rot, d = i => (i - p + n) % n;
         for (const i of best) if (d(i) < d(k)) k = i;
