@@ -170,7 +170,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 
 /* ---------- Vues ---------- */
 .view { flex: 1; min-height: 0; padding: 10px 20px 16px; }
-.sim { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; }
+.sim { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+/* réglages du scénario, à gauche de Simulation, Analyse et Équité */
+.editor { flex: none; width: 340px; margin: 10px 0 16px 20px; }
+main.has-editor > .view { padding-left: 12px; }
 .side { overflow-y: auto; display: flex; flex-direction: column; padding: 0 14px; }
 .side > .group { padding: 14px 0; }
 .side > .group + .group { border-top: 1px solid var(--line); }
@@ -203,8 +206,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 
 /* ordres (priorité π de χ, passage o du tourniquet) : même présentation ; la vignette sélectionnée est entourée */
 .prio { display: grid; gap: 6px; }
-.priolist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; counter-reset: rang; }
-.priolist li { display: inline-flex; align-items: center; gap: 4px; }
+/* une seule ligne, défilement horizontal au-delà (le rembourrage laisse la place à l'anneau de sélection) */
+.priolist { list-style: none; margin: 0 -4px; padding: 4px; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.priolist li { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .priolist li + li::before { content: "›"; color: var(--muted); margin-right: 2px; }
 .priolist button.chip { border: 0; cursor: grab; font: inherit; font-weight: 650; font-size: 0.85rem; width: 30px; height: 28px; transition: transform .15s, box-shadow .15s; }
 .priolist button.chip:hover, .priolist button.chip:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-1px); }
@@ -242,10 +246,10 @@ table.edit td.x { font-size: 0.84rem; color: var(--muted); white-space: nowrap; 
 table.edit tfoot td { padding-top: 8px; font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--line); }
 table.edit tfoot td#xtotal { color: var(--fg); font-weight: 600; text-align: center; }
 
-/* tableau des agents : hauteur fixe (en-tête, cinq lignes, ligne +, charge), défilement au-delà de cinq agents ;
-   l'en-tête et le pied restent visibles. Hauteurs de ligne fixées pour que cinq agents tiennent exactement. */
+/* tableau des agents : hauteur fixe (en-tête, quatre lignes, ligne +, charge), défilement au-delà de quatre agents ;
+   l'en-tête et le pied restent visibles. Hauteurs de ligne fixées pour que quatre agents tiennent exactement. */
 .agentwrap { --th: 22px; --row: 32px; --add: 34px; --sum: 30px;
-  height: calc(var(--th) + 5 * var(--row) + var(--add) + var(--sum) + 1px);   /* + 1px : la bordure au-dessus de la charge */ overflow: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+  height: calc(var(--th) + 4 * var(--row) + var(--add) + var(--sum) + 1px);   /* + 1px : la bordure au-dessus de la charge */ overflow: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 table.edit.agents thead tr { height: var(--th); }
 table.edit.agents thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); padding-bottom: 0; vertical-align: middle; }
 table.edit.agents tbody tr { height: var(--row); }
@@ -502,10 +506,11 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
   html, body { height: auto; }
   body { overflow: auto; }
   .app { height: auto; min-height: 100%; }
-  main { display: block; }
+  main { display: flex; flex-direction: column; }
   .toolbar { position: sticky; top: 0; z-index: 9; background: var(--bg); padding-bottom: 8px; }
-  .sim { grid-template-columns: minmax(0, 1fr); }
   .side { overflow: visible; order: 2; }
+  .editor { width: auto; margin: 0 20px 16px; }
+  main.has-editor > .view { padding-left: 20px; }
   .stage .chartbox { flex: none; height: 360px; }
   .ana { grid-template-columns: minmax(0, 1fr); overflow: visible; }
   .doc { overflow: visible; }
@@ -517,7 +522,8 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
   .brand small { display: none; }
   .tabs { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .tabs button { padding: 8px 10px; white-space: nowrap; }
-  .view, .toolbar { padding-left: 16px; padding-right: 16px; }
+  .view, .toolbar, main.has-editor > .view { padding-left: 16px; padding-right: 16px; }
+  .editor { margin: 0 16px 16px; }
   .paper { padding: 20px 18px; }
   .knob { grid-template-columns: auto 90px; }
   .menu-list { min-width: 250px; }
@@ -543,26 +549,29 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 @media (prefers-color-scheme: dark) {
   :root { --eq-mid: #383838; --eq-pos: #338ced; --eqs1: #338ced; --eqs2: #e76624; --eqs3: #00a888; --eqs4: #d28e05; --eqs5: #e24d8b; --eqs6: #0aac23; }
 }
-.equite { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
-.eqmain { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-content: start; }
-.eqmain > .card { display: grid; gap: 10px; align-content: start; }
-.eqmain > .wide { grid-column: 1 / -1; }
-.eqtraj { margin: 0; font-size: 0.86rem; line-height: 1.55; }
+.equite { overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-content: start; }
+.equite > .card { display: grid; gap: 10px; align-content: start; }
+.equite > .wide { grid-column: 1 / -1; }
+/* réglages de l'équité : quatre colonnes (valuation, notion, échelle, droits), deux sur un écran moyen */
+.eqset { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 18px; }
+.eqopt { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.eqopt .seg button { white-space: nowrap; padding: 5px 6px; }
+.eqset .eqstatus { grid-column: 1 / -1; }
+.eqset .eqstatus:empty { display: none; }
+/* droits : quatre agents visibles, défilement au-delà */
+.eqwwrap { --th: 22px; --row: 30px; height: calc(var(--th) + 4 * var(--row)); overflow: auto; scrollbar-width: thin; }
+table.edit.eqw thead tr { height: var(--th); }
+table.edit.eqw thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); padding-bottom: 0; vertical-align: middle; }
+table.edit.eqw tbody tr { height: var(--row); }
+table.edit.eqw td.x { text-align: center; }
 .knob.eqknob { grid-template-columns: auto 96px; }
 .knob.eqknob input { padding: 3px 6px; font-size: 0.86rem; }
 .knob.eqknob.dim { opacity: 0.55; }
-.equite .policy .hint { font-size: 0.8rem; }
 .equite .policy .tex { overflow-x: auto; overflow-y: hidden; }
-.eqchoice { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.eqchoice button { font: inherit; font-size: 0.84rem; font-weight: 550; padding: 5px 6px; border: 0; background: var(--bg); color: var(--fg); cursor: pointer;
-  border-left: 1px solid var(--line); border-top: 1px solid var(--line); margin: 0 0 -1px -1px; }
-.eqchoice button:hover { background: var(--accent-soft); }
-.eqchoice button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
-.eqchoice button:disabled { color: var(--muted); background: var(--bg); cursor: default; text-decoration: line-through; opacity: 0.6; }
 table.edit.eqw td.w { font-weight: 600; text-align: right; padding-right: 6px; }
 table.edit.eqw th:last-child { text-align: right; padding-right: 6px; }
 table.edit.eqw input { width: 5rem; }
-.eqstatus { padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.eqstatus { padding-top: 8px; border-top: 1px solid var(--line); }
 .chartbox.frise { height: calc(var(--rows, 5) * 30px + 34px); }
 .eqscale { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .eqscale b { font-weight: 600; color: var(--fg); }
@@ -580,12 +589,9 @@ table.res.eqmat th.corner { color: var(--muted); font-weight: 450; }
 table.res.eqmat td { color: var(--fg); border: 2px solid var(--panel); border-radius: 4px; }
 table.res.eqmat td.diag { color: var(--muted); }
 table.res.eqmat .nm { font-weight: 450; }
-.knob.eqtsel { grid-template-columns: auto minmax(120px, 1fr); }
 .tip i.key { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 .tip .pct { padding-left: 10px; min-width: 4.5em; text-align: right; }
 .tip .v.minus { color: var(--minus); }
 @media (max-width: 980px), (max-height: 600px) {
-  .equite { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-  .eqmain { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .equite { grid-template-columns: minmax(0, 1fr); overflow: visible; }
 }
-.equite .side .link { text-align: left; }

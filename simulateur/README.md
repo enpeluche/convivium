@@ -11,8 +11,8 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 | Fichier | Rôle |
 |---|---|
 | `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), frustration relative (progrès P, R, U), charge X, parts de référence, détection de période. Se charge aussi dans Node (`require`), pour les tests |
-| `assets/equite.js` | Calcul de l'onglet Équité : droits, valuations (comptage, services utiles et délai par rejeu de la dynamique), marges signées des notions, échelles (préfixes, fenêtres, final), synthèse. Ne dépend que de `model.js` ; se charge aussi dans Node, pour les tests |
-| `assets/equite-ui.js` | Interface de l'onglet Équité : réglages, frise de violation, synthèse, matrice d'envie, courbe de la marge minimale selon la taille de fenêtre |
+| `assets/equite.js` | Calcul de l'onglet Équité : droits, valuations (comptage, services utiles et délai par rejeu de la dynamique), marges signées des notions, échelles (préfixes, fenêtres, instant t), synthèse jusqu'à un instant donné. Ne dépend que de `model.js` ; se charge aussi dans Node, pour les tests |
+| `assets/equite-ui.js` | Interface de l'onglet Équité, qui suit la lecture : réglages, frise de violation, synthèse, matrice d'envie, courbe de la marge minimale selon la taille de fenêtre |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
 | `assets/app.js` | Interface : onglets, éditeur d'agents, lecture, tableaux, exports, sauvegarde, liens de scénario (`readURL`, `simLink`), « À vous de jouer » (`GAME`). **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
@@ -36,19 +36,20 @@ Dans le code : `cfg.rel = { mu: [...], beta, agregat: "moyenne" | "max", compara
 
 ## Équité
 
-L'onglet **Équité** mesure, sur la trajectoire de l'onglet Simulation, à quel point des notions d'équité de la division équitable sont respectées ou violées. Il lit s(t) et u(t) sans rien changer à la simulation ; la lecture se met en pause quand on l'ouvre, car l'onglet a son propre horizon T.
+L'onglet **Équité** mesure, sur la trajectoire de l'onglet Simulation, à quel point des notions d'équité de la division équitable sont respectées ou violées. Il lit s(t) et u(t) sans rien changer à la simulation, et suit la lecture comme la Simulation et l'Analyse : la barre de lecture et l'éditeur de scénario restent à l'écran, et tout ce que montre l'onglet est l'état à l'instant t affiché (Espace, ← → et un clic sur la frise déplacent cet instant).
 
 Chaque instant k est un bien indivisible, donné à s(k) ; le panier de i est B_i(t) = {k < t : s(k) = i}.
 
 - **Valuations** : *comptage* (|B|) ; *services utiles* (|B| − Σ γ_i^B : pour évaluer un panier B, même celui d'un autre agent, on rejoue la dynamique de i en le servant exactement aux instants de B, depuis u_i(0)) ; *délai*, un coût, c_i(B) = (1/L) Σ u_i^B(k)/λ_i (loi de Little), dont les notions regardent le délai évité G = c(∅) − c(B).
 - **Droits** w (de somme 1) : égaux, besoin x/X, rationné, contractuels (saisis puis renormalisés), et, en plus, les parts de référence de l'onglet Analyse.
 - **Notions**, chacune avec une marge signée (positive : respectée) : WPROP, WPROP1, EF, EF1, WEF, et le quota (comptage seulement).
-- **Échelles** : pour tout t (paniers B(t), le « T » de TEF1) ; fenêtres glissantes [t − w, t), rejouées depuis l'état réel u_i(t − w) ; final (t = T).
-- **Graphiques** : frise de violation (agents × temps), synthèse (notion × échelle : part violée et pire marge), matrice d'envie à l'instant choisi, marge minimale selon la taille de fenêtre w.
+- **Échelles** : tout τ ≤ t (paniers B(τ) pour chaque τ jusqu'à t, le « T » de TEF1) ; fenêtres glissantes [τ − w, τ), rejouées depuis l'état réel u_i(τ − w) ; instant t (paniers B(t) seulement).
+- **Réglages** : une carte en haut de l'onglet (valuation, notion, échelle et taille de fenêtre, droits) ; les explications sont dans les infobulles. Le tableau des droits montre quatre agents et défile au-delà.
+- **Graphiques** : frise de violation (agents × temps, sur la fenêtre de l'horizon affiché, jusqu'à t), synthèse (notion × échelle : part violée et pire marge jusqu'à t), matrice d'envie à l'instant t, marge minimale selon la taille de fenêtre w, sur [0, t].
 
-Le calcul est incrémental (un pas de rejeu par instant ; pour EF1 et WPROP1, le meilleur bien à retirer ou à ajouter est suivi exactement par une petite frontière de Pareto). L'horizon est plafonné à 20 000 instants ; au-delà d'un budget de calcul, les fins de fenêtre sont échantillonnées, et l'onglet le dit. La courbe en w se calcule par morceaux, sans bloquer la page. Les réglages de l'onglet sont gardés à part (`localStorage`, clé `convivium-simulateur-equite-v1`) : la sauvegarde, les liens et les exports du simulateur sont inchangés.
+Le calcul est incrémental (un pas de rejeu par instant ; pour EF1 et WPROP1, le meilleur bien à retirer ou à ajouter est suivi exactement par une petite frontière de Pareto). Il est causal : les marges à l'instant t ne dépendent que des biens d'avant t. On calcule donc une fois jusqu'à un horizon T ≥ t (au moins 256, puis doublé quand la lecture le dépasse) et on lit chaque vue à t ; des sommes cumulées donnent la synthèse jusqu'à t en O(log T). Pendant la lecture, la frise et la courbe suivent chaque image, la synthèse et la matrice quatre fois par seconde. Une modification du scénario relance le calcul. L'analyse s'arrête à t = 20 000, et l'onglet le dit ; au-delà d'un budget de calcul, les fins de fenêtre sont échantillonnées, et l'onglet le dit aussi. La courbe en w se calcule par morceaux, sans bloquer la page. Les réglages de l'onglet sont gardés à part (`localStorage`, clé `convivium-simulateur-equite-v1`) : la sauvegarde, les liens et les exports du simulateur sont inchangés.
 
-Dans le code : `Equite.trajectoire(sim, T)`, puis `Equite.prefixe(tr, val, w)`, `Equite.fenetres(tr, val, w, taille, pas)`, `Equite.instant(tr, val, w, a, t)` et `Equite.synthese(res)`. Tests : `tests/equite.test.js` (`node --test` à la racine du dépôt).
+Dans le code : `Equite.trajectoire(sim, T)`, puis `Equite.prefixe(tr, val, w, garderP)` (avec `garderP`, les valeurs des paniers sont gardées pour `Equite.envie(res, t)`), `Equite.fenetres(tr, val, w, taille, pas)`, `Equite.instant(tr, val, w, a, t)`, `Equite.synthese(res)`, et pour lire à un instant, `Equite.indexSynthese(res)` puis `Equite.syntheseJusqua(idx, t)`. Tests : `tests/equite.test.js` et `tests/equite-direct.test.js` (`node --test tests/*.test.js` à la racine du dépôt).
 
 ## À vous de jouer
 
@@ -64,7 +65,7 @@ Les avatars sont des images carrées dans `assets/avatars/`, choisies d'après l
 
 ## Liens de scénario
 
-Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. L'adresse suit le réglage : en Simulation et en Analyse, la barre d'adresse montre toujours le lien du réglage affiché, qu'on peut copier tel quel ; l'icône de lien, à droite du titre **Scénario** (infobulle « Copier le lien de ce scénario »), fait la même chose. C'est `?scenario=…` si le réglage correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance, un départage autre que la priorité A, B, C, ou la politique u/σ ou u, c'est le lien complet `#s=…`.) Dans les autres onglets, l'adresse redevient nue.
+Une URL peut donner tout le réglage de l'onglet **Simulation**, pour ouvrir un exemple précis depuis une diapo. L'adresse suit le réglage : en Simulation, en Analyse et en Équité, la barre d'adresse montre toujours le lien du réglage affiché, qu'on peut copier tel quel ; l'icône de lien, à droite du titre **Scénario** (infobulle « Copier le lien de ce scénario »), fait la même chose. C'est `?scenario=…` si le réglage correspond à un scénario du menu, sinon les paramètres qui le décrivent. (Si le réglage a des options que ces paramètres ne décrivent pas, comme des apports, une puissance, un départage autre que la priorité A, B, C, ou la politique u/σ ou u, c'est le lien complet `#s=…`.) Dans les autres onglets, l'adresse redevient nue.
 
 Tous les paramètres sont facultatifs :
 
