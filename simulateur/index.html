@@ -112,12 +112,24 @@
           <option value="argmax_sigma" data-i18n="pol_argmax_sigma"></option>
           <option value="argmax_u" data-i18n="pol_argmax_u"></option>
           <option value="rr" data-i18n="pol_rr"></option>
+          <option value="tijdeman" data-i18n="pol_tijdeman"></option>
         </select>
         <div class="policy formula"><span class="tex" id="poltex"></span></div>
         <div class="prio" id="rrbox" hidden>
           <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
             <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
           <ol class="priolist" id="rrlist"></ol>
+        </div>
+        <!-- règle de Tijdeman : droits w (mêmes choix que l'onglet Équité), fondée sur les comptes et non sur l'état -->
+        <div class="prio tijbox" id="tijbox" hidden>
+          <p class="hint tijdef" id="tijdef"></p>
+          <label class="sublabel" for="tijdroits" data-i18n="tij_droits">Droits w</label>
+          <select id="tijdroits"></select>
+          <div class="policy formula"><span class="tex" id="tijwtex"></span></div>
+          <div class="relmu" id="tijc" hidden></div>
+          <p class="msg" id="tijmsg" role="status" hidden></p>
+          <div class="tijw" id="tijw"></div>
+          <p class="hint tijnote" data-i18n="tij_note"></p>
         </div>
       </div>
 

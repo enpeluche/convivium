@@ -26,6 +26,18 @@
              sans regarder les états. Par exemple A, B, C, A, B, C… Chaque agent reçoit la part 1/n ;
              u_i reste borné si et seulement si x_i ≤ 1/n (sinon il gagne au moins nλ_i − σ_i par tour).
 
+   "tijdeman"  la règle de Tijdeman (« The chairman assignment problem », Discrete Mathematics 31, 1980) pour des
+             droits w_i > 0, Σ w_i = 1, fixés au départ (cfg.tij) : elle ne regarde que les comptes N_i(t), jamais
+             les états u_i. Avec k agents et δ = 1/(2k − 2), à l'instant t (le (t+1)-ième tour) :
+               éligibles E(t) = { i : w_i·(t + 1) − N_i(t) ≥ δ } (jamais vide) ;
+               échéance d_i(t) = le plus petit entier d ≥ t + 1 tel que w_i·d − N_i(t) ≥ 1 − δ ;
+               s(t) = l'éligible d'échéance la plus proche, le premier dans l'ordre A, B, C… en cas d'égalité.
+             Tijdeman montre que |N_i(t) − w_i·t| ≤ 1 − δ pour tout i et tout t. Les droits sont des rationnels
+             exacts et toutes les comparaisons se font en entiers (BigInt) : aucune erreur d'arrondi.
+             cfg.tij = { droits, contrat } : "egaux" (1/n), "besoin" (x_i/X), "rationne" (x_i·min(1, 1/X),
+             renormalisé : c'est encore x_i/X), "contrat" (poids saisis > 0, renormalisés), sur les λ_i et σ_i
+             de base (sans puissance ni apport), comme les droits de l'onglet Équité.
+
    cfg.word (mode « à vous de jouer ») : la suite des agents servis est imposée, s(t) = word[t].
 
    Augmentation de ressource : un apport ponctuel { agent i, instant t, quantité q } donne, une seule fois,
@@ -55,7 +67,8 @@ const Model = (() => {
   const NAMES = "ABCDEFGH";
   const MAX_AGENTS = 8;
   const CHIS = ["prio", "rot", "random", "xmin", "xmax"];
-  const POLICIES = ["argmax", "argmax_sigma", "argmax_u", "rr"];
+  const POLICIES = ["argmax", "argmax_sigma", "argmax_u", "rr", "tijdeman"];
+  const TIJ_DROITS = ["egaux", "besoin", "rationne", "contrat"];
   const POWER = { min: 5, max: 20, den: 10, maxPeriods: 6 };   // f = k/10, k = 5 … 20 (×0,5 … ×2)
   const AGREGATS = ["moyenne", "max"];
   const MESURES = ["u", "R", "U"];
@@ -73,6 +86,43 @@ const Model = (() => {
   /** Fraction exacte réduite { p, q } */
   const frac = (p, q) => { const g = gcd(p, q); return { p: p / g, q: q / g }; };
   const fracAdd = (A, B) => frac(A.p * B.q + B.p * A.q, A.q * B.q);
+
+  /* ---------- Rationnels exacts en BigInt (droits de la règle de Tijdeman) ---------- */
+  const bgcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a || 1n; };
+  /** Un nombre fini > 0 écrit en décimal (0.3, 2, 1e-7…) : la fraction exacte de cette écriture, { p, q } en BigInt */
+  function decFrac(v) {
+    const m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(String(v));
+    if (!m) return null;
+    const f = m[2] || "", e = Number(m[3] || 0) - f.length;
+    let p = BigInt(m[1] + f), q = 1n;
+    if (e >= 0) p *= 10n ** BigInt(e); else q = 10n ** BigInt(-e);
+    const g = bgcd(p, q);
+    return { p: p / g, q: q / g };
+  }
+  /** Contractuels : n nombres finis strictement positifs, ou null */
+  const contratOk = (c, n) => Array.isArray(c) && c.length === n && c.every(v => typeof v === "number" && Number.isFinite(v) && v > 0);
+  /**
+   * Droits de la règle de Tijdeman, exacts : w_i = p_i / Q avec p_i, Q en BigInt, Σ p_i = Q, réduits.
+   * Sur les λ_i et σ_i de base. Contractuels invalides : droits égaux.
+   */
+  function tijRights(agents, tij) {
+    const n = agents.length, kind = tij && TIJ_DROITS.includes(tij.droits) ? tij.droits : "egaux";
+    let a;
+    if (kind === "besoin" || kind === "rationne") {
+      // x_i = λ_i/σ_i ; w_i = x_i/X. Rationné : x_i·min(1, 1/X) renormalisé, le facteur commun disparaît : encore x_i/X.
+      const L = agents.reduce((m, g) => m / bgcd(m, BigInt(g.sig)) * BigInt(g.sig), 1n);
+      a = agents.map(g => BigInt(g.lam) * (L / BigInt(g.sig)));
+    } else if (kind === "contrat" && contratOk(tij.contrat, n)) {
+      const F = tij.contrat.map(decFrac);
+      if (F.every(f => f && f.p > 0n)) {
+        const L = F.reduce((m, f) => m / bgcd(m, f.q) * f.q, 1n);
+        a = F.map(f => f.p * (L / f.q));
+      }
+    }
+    if (!a) a = agents.map(() => 1n);
+    const Q0 = a.reduce((s, v) => s + v, 0n), g = a.reduce((m, v) => bgcd(m, v), Q0);
+    return { p: a.map(v => v / g), Q: Q0 / g, kind };
+  }
 
   /* ---------- Grandeurs statiques ---------- */
   /** Besoins x_i = λ_i/(F·σ_i), charge X (exacte) et régime, pour un facteur de puissance F = { p, q } (1 par défaut). */
@@ -193,6 +243,12 @@ const Model = (() => {
       const prio = normPrio(cfg.prio, n);
       this.rank = new Int32Array(n); prio.forEach((i, r) => { this.rank[i] = r; });
       this.rot = 0;                                   // tourniquet : premier candidat à la prochaine égalité
+      if (this.policy === "tijdeman") {
+        // retards × Q : Dl_i = p_i·(t + 1) − Q·N_i(t), avant le choix de l'instant t (t = 0 : Dl_i = p_i) ; |Dl_i| ≤ 2Q
+        const R = this.tij = tijRights(cfg.agents, cfg.tij);
+        this.tijK = BigInt(Math.max(1, 2 * n - 2));     // 2k − 2 (k = 1 : un seul agent, toujours servi)
+        this.tijDl = R.p.slice();
+      }
       this.rng = mulberry(9001 + 7919 * (cfg.seed || 1));
       // puissance : segments de facteur constant, échelle entière D, σ_i(t)·D par segment, besoins par segment
       this.segs = powerSegments(cfg.powers);
@@ -272,6 +328,7 @@ const Model = (() => {
       const n = this.n, w = this.w, u = this._u;
       if (this.word) return [this.word[t] | 0, 1];
       if (this.policy === "rr") return [this.order[t % n], 1];
+      if (this.policy === "tijdeman") return [this.tijChoose(), 1];
       const best = [0], R = this.useU ? this._R : null, D = this.D;   // rel.decision = "U" : U_i·D = u_i·D + D·R_i
       for (let i = 1; i < n; i++) {
         const b = best[0], c = R ? (u[o + i] + D * R[o + i]) * w[b] - (u[o + b] + D * R[o + b]) * w[i]   // signe de U_i/w_i − U_b/w_b
@@ -295,6 +352,29 @@ const Model = (() => {
         this.rot = (k + 1) % n;
       } else k = best[Math.floor(this.rng() * best.length)];
       return [k, best.length];
+    }
+
+    /**
+     * Règle de Tijdeman, en entiers : avec K = 2k − 2, i est éligible si K·Dl_i ≥ Q ; son échéance, comptée depuis
+     * t + 1, est e_i = max(0, ⌈((K − 1)·Q − K·Dl_i) / (K·p_i)⌉). On sert l'éligible de plus petite échéance
+     * (le premier dans l'ordre A, B, C… à égalité), puis Dl_i += p_i pour tous et Dl_s −= Q pour le servi.
+     */
+    tijChoose() {
+      const n = this.n, Dl = this.tijDl, { p, Q } = this.tij, K = this.tijK;
+      let k = 0;
+      if (n > 1) {
+        let best = -1n;
+        k = -1;
+        for (let i = 0; i < n; i++) {
+          if (K * Dl[i] < Q) continue;
+          const num = (K - 1n) * Q - K * Dl[i], den = K * p[i];
+          const e = num <= 0n ? 0n : (num + den - 1n) / den;
+          if (k < 0 || e < best) { k = i; best = e; }
+        }
+      }
+      for (let i = 0; i < n; i++) Dl[i] += p[i];
+      Dl[k] -= Q;
+      return k;
     }
 
     step() {
@@ -338,6 +418,15 @@ const Model = (() => {
     agents.forEach((a, i) => { if (n * a.lam * F.q > a.sig * F.p) L.push(i); });
     return L;
   }
+  /**
+   * Règle de Tijdeman : agents dont le besoin dépasse le droit, x_i(F) > w_i (en entiers λ_i·q·Q > σ_i·p·p_i pour F = p/q),
+   * donc dont l'état diverge (la part reçue tend vers w_i).
+   */
+  function tijOver(agents, tij, F = { p: 1, q: 1 }) {
+    const R = tijRights(agents, tij), L = [];
+    agents.forEach((a, i) => { if (BigInt(a.lam) * BigInt(F.q) * R.Q > BigInt(a.sig) * BigInt(F.p) * R.p[i]) L.push(i); });
+    return L;
+  }
   /** Facteur de puissance final (après la dernière période qui se termine). */
   function finalPower(powers) { const S = powerSegments(powers); return S[S.length - 1]; }
 
@@ -350,8 +439,9 @@ const Model = (() => {
    * sous F ; status "diverge" donne aussi over (agents x_i > 1/n).
    */
   function asymptotic(cfg, limit = 60000) {
-    const rr = cfg.policy === "rr", F = finalPower(cfg.powers), L = load(cfg.agents, F);
-    if (rr) { const over = rrOver(cfg.agents, F); if (over.length) return { status: "diverge", over, F, load: L }; }
+    const tij = cfg.policy === "tijdeman", rr = cfg.policy === "rr" || tij, F = finalPower(cfg.powers), L = load(cfg.agents, F);
+    if (tij) { const over = tijOver(cfg.agents, cfg.tij, F); if (over.length) return { status: "diverge", over, F, load: L, tij: true }; }
+    else if (rr) { const over = rrOver(cfg.agents, F); if (over.length) return { status: "diverge", over, F, load: L }; }
     else {
       if (cfg.chi === "random") return { status: "random", F, load: L };
       if (L.Xf.p > L.Xf.q) return { status: "famine", F, load: L };
@@ -363,7 +453,7 @@ const Model = (() => {
     for (let t = 0; t <= limit + S.tStable; t++) {
       if (t > S.len) S.step();
       if (t < S.tStable) continue;
-      const key = S.rowKey(t) + (rot ? "|" + S.rot : rr ? "|" + (t % S.n) : "");
+      const key = S.rowKey(t) + (tij ? "|" + S.tijDl.join(",") : rot ? "|" + S.rot : rr ? "|" + (t % S.n) : "");
       const t0 = seen.get(key);
       if (t0 !== undefined) {
         const tau = t - t0, n = S.n, ag = [];
@@ -380,7 +470,7 @@ const Model = (() => {
     return { status: "limit", limit, F, load: L };
   }
 
-  return { NAMES, MAX_AGENTS, CHIS, POLICIES, POWER, AGREGATS, MESURES, Sim, load, reference, asymptotic, rrOver, powerK, powerSegments, finalPower,
-    normPrio, frac, mulberry, relOptions, relative };
+  return { NAMES, MAX_AGENTS, CHIS, POLICIES, TIJ_DROITS, POWER, AGREGATS, MESURES, Sim, load, reference, asymptotic, rrOver, tijOver, tijRights,
+    decFrac, powerK, powerSegments, finalPower, normPrio, frac, mulberry, relOptions, relative };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Model;   // Node (tests, expériences) ; sans effet dans la page

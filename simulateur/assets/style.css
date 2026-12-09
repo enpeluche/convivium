@@ -532,6 +532,11 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 
 /* ---------- Frustration relative : μ par agent, mesure affichée ---------- */
 .relmu { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+/* règle de Tijdeman : droits w */
+.tijbox { display: grid; gap: 8px; }
+.tijbox .tijdef, .tijbox .tijnote { margin: 0; font-size: 0.8rem; line-height: 1.35; }
+.tijw { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
+.tijw > span[data-agent] { display: inline-flex; align-items: center; gap: 5px; }
 .relmu label { display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; color: var(--muted); }
 .relmu input { width: 4.4rem; padding: 4px 5px; font-size: 0.86rem; }
 .relmu label.hl .chip { box-shadow: 0 0 0 2px var(--accent-soft); }
