@@ -4,48 +4,85 @@
    On lit une trajectoire simulée (s(t) et u(t)) ; on ne la modifie jamais. Chaque instant k est un bien
    indivisible attribué à s(k) ; le panier de i à l'instant t est B_i(t) = { k < t : s(k) = i }.
 
-   Valuations (valeur d'un panier B pour l'agent i) :
-     "comptage"  v_i(B) = |B| ;
-     "utiles"    v_i(B) = Σ_{k∈B} (1 − γ_i^B(k)) : services utiles, la trajectoire u_i^B étant REJOUÉE en servant i
-                 exactement aux instants de B, depuis son état au début des biens considérés ;
-     "delai"     coût c_i(B) = (1/L) Σ_k u_i^B(k)/λ_i sur les L instants considérés (plus bas = mieux).
-                 Pour les notions, on le change en gain : délai évité G_i(B) = c_i(∅) − c_i(B) (≥ 0, G(∅) = 0).
-                 EF reste « c_i(B_i) ≤ c_i(B_j) » ; WPROP, WPROP1 et WEF portent sur G.
+   Valuations (valeur d'un panier B pour l'agent i), sur les biens de l'échelle, [a, b), L = b − a instants :
+     "comptage"     v_i(B) = |B| ;
+     "part"         v_i(B) = |B| / L : la part reçue (y_i(t) sur un préfixe). Sur une même échelle, mêmes verdicts que
+                    le comptage (tout est divisé par le même L) ; sert à comparer des valeurs entre échelles ;
+     "aire_n"       v_i(B) = Σ_{k ∈ B} (b − k) : aire sous N. Un service reçu en k rapporte à chaque instant restant de
+                    l'échelle. Additive, la même pour tous les agents, sans rejeu, sans λ ni σ. À nombre de services
+                    égal, la maximiser revient à minimiser la somme des dates de service de i ;
+     "utiles"       v_i(B) = Σ_{k∈B} (1 − γ_i^B(k)) : services utiles, la trajectoire u_i^B étant REJOUÉE en servant i
+                    exactement aux instants de B, depuis son état au début des biens considérés ;
+     "delai"        coût c_i(B) = (1/L) Σ_k u_i^B(k)/λ_i sur les L instants considérés (plus bas = mieux) ;
+     "delai_cumul"  coût c_i(B) = Σ_k u_i^B(k)/λ_i : aire sous u, temps d'attente cumulé des unités de travail de i
+                    (loi de Little), L fois le délai moyen : mêmes verdicts sur une même échelle.
+                    Pour les notions, un coût devient un gain : délai évité G_i(B) = c_i(∅) − c_i(B) (≥ 0, G(∅) = 0).
+                    EF reste « c_i(B_i) ≤ c_i(B_j) » ; les autres notions portent sur G.
+     Comptage, part et aire sous N sont « directes » (calculées sans rejeu) et comparables entre agents.
 
    Le rejeu suit la dynamique exacte du simulateur : σ_i(k) = F(k)·σ_i (puissance) et apports ponctuels q_i(k).
    L'apport s'applique avant le service : b = max(0, u + λ − q), puis, si i est servi, il retire min(σ, b) ;
    la part utile du service vaut min(σ_i(k), b)/σ_i(k). Sans puissance ni apport, c'est 1 − γ_i(k) avec
    γ_i(k) = max(0, σ_i − λ_i − u_i(k))/σ_i, et u_i^{B_i} redonne la trajectoire réelle.
 
-   Notions (marge signée : positive = respectée, négative = violée), M = tous les biens de l'échelle :
+   Notions (marge signée : positive = respectée, négative = violée), M = tous les biens de l'échelle, n agents :
      WPROP   v_i(B_i) − w_i v_i(M)
      WPROP1  max_{g ∈ M∖B_i} v_i(B_i ∪ {g}) − w_i v_i(M)        (si B_i = M : la marge de WPROP)
+     PROP    v_i(B_i) − v_i(M)/n                                  (non pondérée)
+     MMS     v_i(B_i) − ⌊L/n⌋ (part : divisé par L)               (comptage et part seulement : forme close)
+     Quota   1 − |N_i − w_i |M||  (comptage seulement ; inégalité stricte : une marge nulle est une violation)
+     Couv.   N_i − x_i L  (part : y_i − x_i), couverture des besoins, propre au modèle (comptage et part seulement)
      EF      min_j [ v_i(B_i) − v_i(B_j) ]
      EF1     min_j [ v_i(B_i) − min_{g ∈ B_j} v_i(B_j ∖ {g}) ]   (si B_j = ∅ : v_i(B_i) − v_i(∅))
+     EFX     min_j [ v_i(B_i) − max_{g ∈ B_j} v_i(B_j ∖ {g}) ]   (tout g ; si B_j = ∅ : comme EF1)
      WEF     min_j [ v_i(B_i) − (w_i/w_j) v_i(B_j) ]             (même signe que v_i(B_i)/w_i − v_i(B_j)/w_j)
-     Quota   1 − |N_i − w_i |M||  (comptage seulement ; inégalité stricte : une marge nulle est une violation)
+     WEF1    min_j [ v_i(B_i) − (w_i/w_j) min_{g ∈ B_j} v_i(B_j ∖ {g}) ]
+     EQ      min_j [ v_i(B_i) − v_j(B_j) ]   ; la pire marge vaut −(max_i v_i(B_i) − min_i v_i(B_i))
+     EQ1     min_j [ v_i(B_i) − min_{g ∈ B_j} v_j(B_j ∖ {g}) ]
+     EQ et EQ1 comparent des valeurs d'agents différents : valuations directes seulement.
 
    Meilleur bien g (EF1, WPROP1) pour les valuations rejouées : recherche exacte et incrémentale. Retirer (ou ajouter)
    le service g décale l'état d'un écart d ≥ 0 après g ; cet écart évolue par une application croissante de d, la même
    pour tous les candidats, et le gain futur est croissant en d. Un candidat moins bon à la fois sur le score et sur d
    le reste donc pour toujours : on ne garde que la frontière de Pareto (score, d), en général de quelques éléments.
 
+   Meilleur et pire retrait (EF1, EFX) : la même frontière, l'une pour le plus grand score, l'autre pour le plus petit
+   (un plus petit score reste plus petit si son d est aussi favorable à un petit score : l'argument est symétrique).
+
    Échelles : "prefixe" (B_i(t), pour chaque t = 1 … T), "fenetre" (biens de [t − w, t), rejeu depuis l'état RÉEL
-   u_i(t − w)), "final" (t = T seulement, identique au préfixe en T).
+   u_i(t − w)), "moyenne" (moyenne cumulée (1/t) Σ_{τ ≤ t} m(τ) des marges des préfixes ; respectée en moyenne si ≥ 0),
+   "final" (t = T seulement, identique au préfixe en T).
    ============================================================================= */
 "use strict";
 
 const Equite = (() => {
   const Mdl = typeof Model === "object" && Model ? Model : typeof require === "function" ? require("./model.js") : null;
-  const VALUATIONS = ["comptage", "utiles", "delai"];
+  const VALUATIONS = ["comptage", "part", "aire_n", "utiles", "delai", "delai_cumul"];
+  const DIRECTES = ["comptage", "part", "aire_n"];   // sans rejeu, et comparables entre agents
+  const COUTS = ["delai", "delai_cumul"];            // des coûts : les notions portent sur le délai évité
   const DROITS = ["egaux", "besoin", "rationne", "contrat", "reference"];
-  const ECHELLES = ["prefixe", "fenetre", "final"];
-  const NOTIONS = ["wprop", "wprop1", "ef", "ef1", "wef", "quota"];
-  const PAIRES = ["ef", "ef1", "wef"];          // notions entre deux agents : la marge de i est la pire sur j
+  const ECHELLES = ["prefixe", "fenetre", "moyenne", "final"];
+  const NOTIONS = ["wprop", "wprop1", "prop", "mms", "quota", "couverture", "ef", "ef1", "efx", "wef", "wef1", "eq", "eq1"];
+  /** Familles de notions (graphique de la marge minimale selon w : une famille à la fois) */
+  const FAMILLES = { proportionnalite: ["wprop", "wprop1", "prop", "mms", "quota", "couverture"], envie: ["ef", "ef1", "efx", "wef", "wef1"],
+    equitabilite: ["eq", "eq1"] };
+  const PAIRES = ["ef", "ef1", "wef", "efx", "wef1", "eq", "eq1"];   // notions entre deux agents : la marge de i est la pire sur j
   const EPS = 1e-9;                             // tolérance d'arrondi sur les marges
 
-  /** Notions disponibles pour une valuation (le quota n'a de sens qu'en comptage) */
-  const notionsPour = val => (val === "comptage" ? NOTIONS : NOTIONS.filter(k => k !== "quota"));
+  /**
+   * Notions disponibles pour une valuation : le quota en comptage ; MMS et couverture des besoins en comptage et part
+   * (MMS : forme close ⌊L/n⌋ ; ailleurs, problème NP-difficile en général) ; EQ et EQ1 pour les valuations comparables
+   * entre agents (directes).
+   */
+  function notionsPour(val) {
+    return NOTIONS.filter(k => (k === "quota" ? val === "comptage" : k === "mms" || k === "couverture" ? val === "comptage" || val === "part"
+      : k === "eq" || k === "eq1" ? DIRECTES.includes(val) : true));
+  }
+  /** Raison pour laquelle une notion n'est pas disponible avec une valuation (clé de texte), ou null */
+  function pourquoiPas(val, k) {
+    if (notionsPour(val).includes(k)) return null;
+    return k === "quota" ? "eq_only_quota" : k === "mms" ? "eq_only_mms" : k === "couverture" ? "eq_only_couv" : "eq_only_eq";
+  }
   /** Marge violée ? Le quota est une inégalité stricte (|N − wL| < 1) : une marge nulle le viole. */
   const violee = (notion, m) => (notion === "quota" ? !(m > EPS) : m < -EPS);
 
@@ -89,6 +126,7 @@ const Equite = (() => {
       if (B) { if (!qD) qD = new Float64Array(T * n); for (let i = 0; i < n; i++) qD[k * n + i] = B[i] * D; }
     }
     return { n, T, D, s, u, N, sigD, qD, lam: Array.from(sim.lam), sig: Array.from(sim.sig), lamD: Float64Array.from(sim.lam, l => l * D),
+      x: Array.from(sim.lam, (l, i) => l / sim.sig[i]),
       powered: sim.segs.length > 1 || sim.segs[0].p !== sim.segs[0].q, boosted: !!qD };
   }
 
@@ -124,17 +162,38 @@ const Equite = (() => {
     else while (j < C.length && (C[j].d < c.d || (C[j].d === c.d && C[j].o >= c.o))) j++;
     C.splice(j, 0, c);
   }
+  /* Même frontière pour le PLUS PETIT score (EFX : le retrait le moins coûteux). dBon : un grand d est favorable à un
+     petit score (le contraire du cas du plus grand score). Renvoie le plus petit score. */
+  function elagueMin(C) {
+    let m = Infinity, k = 0, j = 0;
+    while (j < C.length) {
+      let best = C[j];
+      const d = best.d;
+      for (j++; j < C.length && C[j].d === d; j++) if (C[j].o < best.o) best = C[j];
+      if (best.o < m) { m = best.o; C[k++] = best; }
+    }
+    C.length = k;
+    return m;
+  }
+  function insereMin(C, c, dBon) {
+    let j = 0;
+    if (dBon) while (j < C.length && (C[j].d > c.d || (C[j].d === c.d && C[j].o <= c.o))) j++;
+    else while (j < C.length && (C[j].d < c.d || (C[j].d === c.d && C[j].o <= c.o))) j++;
+    C.splice(j, 0, c);
+  }
+  /* remX : candidats au retrait, frontière du plus PETIT score (EFX), tenue comme rem ; remMin, le plus petit score. */
   class Rejeu {
     constructor(tr, i, val, rem, add) {
-      this.tr = tr; this.i = i; this.dl = val === "delai";
-      this.rem = rem ? [] : null; this.add = add ? [] : null;
+      this.tr = tr; this.i = i; this.dl = COUTS.includes(val);
+      this.rem = rem ? [] : null; this.add = add ? [] : null; this.remX = rem ? [] : null;
       this.reset(0);
     }
     reset(uD) {
       this.u = uD; this.V = 0; this.cnt = 0; this.sum = 0; this.len = 0;
       if (this.rem) this.rem.length = 0;
       if (this.add) this.add.length = 0;
-      this.remBest = -Infinity; this.addBest = -Infinity;
+      if (this.remX) this.remX.length = 0;
+      this.remBest = -Infinity; this.addBest = -Infinity; this.remMin = Infinity;
       return this;
     }
     step(k, servi) {
@@ -145,10 +204,19 @@ const Equite = (() => {
       let use = 0;
       if (servi) { use = b < sig ? b : sig; this.V += use / sig; this.cnt++; }
       const un = b - use;
-      const R = this.rem, A = this.add;
+      const R = this.rem, A = this.add, X = this.remX;
       if (R && R.length) {                             // trajectoire sans g : u' = u + d
         for (const c of R) {
           const d = c.d; if (d === 0) continue;         // écart résorbé : plus rien ne change
+          if (dl) c.o += d;
+          let b2 = u + d + lam - q; if (b2 < 0) b2 = 0;
+          if (servi) { const use2 = b2 < sig ? b2 : sig; if (!dl) c.o -= (use2 - use) / sig; c.d = b2 - use2 - un; }
+          else c.d = b2 - b;
+        }
+      }
+      if (X && X.length) {                             // les mêmes retraits, pour le plus petit score
+        for (const c of X) {
+          const d = c.d; if (d === 0) continue;
           if (dl) c.o += d;
           let b2 = u + d + lam - q; if (b2 < 0) b2 = 0;
           if (servi) { const use2 = b2 < sig ? b2 : sig; if (!dl) c.o -= (use2 - use) / sig; c.d = b2 - use2 - un; }
@@ -167,13 +235,17 @@ const Equite = (() => {
       this.u = un;
       if (R) { if (servi) insere(R, { d: use, o: dl ? 0 : use / sig }, dl); if (R.length) this.remBest = elague(R); }
       if (A) { if (!servi) { const d0 = b < sig ? b : sig; insere(A, { d: d0, o: dl ? 0 : d0 / sig }, dl); } if (A.length) this.addBest = elague(A); }
+      if (X) { if (servi) insereMin(X, { d: use, o: dl ? 0 : use / sig }, !dl); if (X.length) this.remMin = elagueMin(X); }
     }
   }
 
   /* ---------- Valeurs d'un instant : matrice P[i·n + j] = v_i(B_j) (gain pour le délai) ----------
-     PM[i] = v_i(M), P1a[i] = max_g v_i(B_i ∪ {g}), P1r[i·n + j] = min_g v_i(B_j ∖ {g}). */
-  function tampons(n) {
-    return { P: new Float64Array(n * n), PM: new Float64Array(n), P1a: new Float64Array(n), P1r: new Float64Array(n * n) };
+     PM[i] = v_i(M), P1a[i] = max_g v_i(B_i ∪ {g}), P1r[i·n + j] = min_g v_i(B_j ∖ {g}), PXr[i·n + j] = max_g v_i(B_j ∖ {g}) ;
+     valuations directes seulement : S1[j] = min_g v_j(B_j ∖ {g}) (EQ1), Nb[j] = |B_j|, L = longueur de l'échelle.
+     x : besoins λ_i/σ_i (couverture des besoins). */
+  function tampons(n, x) {
+    return { P: new Float64Array(n * n), PM: new Float64Array(n), P1a: new Float64Array(n), P1r: new Float64Array(n * n),
+      PXr: new Float64Array(n * n), S1: new Float64Array(n), Nb: new Float64Array(n), L: 0, x: x || null };
   }
   /** Comptage sur les biens d'effectifs Nb[j] (j = 0 … n−1), |M| = L */
   function valeursComptage(n, Nb, L, V) {
@@ -182,18 +254,66 @@ const Equite = (() => {
       for (let j = 0; j < n; j++) { V.P[i * n + j] = Nb[j]; V.P1r[i * n + j] = Math.max(0, Nb[j] - 1); }
     }
   }
-  /** Valuations rejouées : R[i·n + j] (i sur B_j), RM[i] (servi partout), R0[i] (jamais servi, délai seulement) */
-  function valeursRejeu(tr, dl, R, RM, R0, V) {
-    const n = tr.n;
-    for (let i = 0; i < n; i++) {
-      const L = RM[i].len, sc = dl ? 1 / (tr.lamD[i] * L) : 1, c0 = dl ? R0[i].sum * sc : 0;
-      const val = r => (dl ? c0 - r.sum * sc : r.V);
-      V.PM[i] = val(RM[i]);
+  /** Aides des valuations directes, calculées une fois par trajectoire : SK[t·n + j] = Σ_{k<t, s(k)=j} k ;
+      nextS[t·n + j] = premier k ≥ t servi à j (T s'il n'y en a pas) ; prevS[t·n + j] = dernier k < t servi à j (−1) ;
+      nextNot[t·n + i] = premier k ≥ t NON servi à i (T s'il n'y en a pas). */
+  function aides(tr) {
+    if (tr._aides) return tr._aides;
+    const n = tr.n, T = tr.T, s = tr.s, SK = new Float64Array((T + 1) * n), nextS = new Int32Array((T + 1) * n),
+      prevS = new Int32Array((T + 1) * n), nextNot = new Int32Array((T + 1) * n);
+    for (let j = 0; j < n; j++) { prevS[j] = -1; nextS[T * n + j] = T; nextNot[T * n + j] = T; }
+    for (let t = 0; t < T; t++) for (let j = 0; j < n; j++) {
+      SK[(t + 1) * n + j] = SK[t * n + j] + (s[t] === j ? t : 0);
+      prevS[(t + 1) * n + j] = s[t] === j ? t : prevS[t * n + j];
+    }
+    for (let t = T - 1; t >= 0; t--) for (let j = 0; j < n; j++) {
+      nextS[t * n + j] = s[t] === j ? t : nextS[(t + 1) * n + j];
+      nextNot[t * n + j] = s[t] !== j ? t : nextNot[(t + 1) * n + j];
+    }
+    return (tr._aides = { SK, nextS, prevS, nextNot });
+  }
+  /** Valuations directes (comptage, part, aire sous N) sur les biens de [a, b) */
+  function valeursDirectes(tr, val, a, b, V) {
+    const n = tr.n, L = b - a, Nb = V.Nb;
+    for (let j = 0; j < n; j++) Nb[j] = tr.N[b * n + j] - tr.N[a * n + j];
+    V.L = L;
+    if (val === "aire_n") {
+      const { SK, nextS, prevS, nextNot } = aides(tr);
       for (let j = 0; j < n; j++) {
-        const r = R[i * n + j], p = val(r);
+        const v = b * Nb[j] - (SK[b * n + j] - SK[a * n + j]);           // Σ_{k ∈ B_j ∩ [a, b)} (b − k)
+        const f = nextS[a * n + j], l = prevS[b * n + j];                // premier et dernier service de j dans [a, b)
+        const vf = f < b ? b - f : 0, vl = l >= a ? b - l : 0;           // le bien le plus précieux, le moins précieux
+        V.S1[j] = v - vf;
+        for (let i = 0; i < n; i++) { V.P[i * n + j] = v; V.P1r[i * n + j] = v - vf; V.PXr[i * n + j] = v - vl; }
+      }
+      for (let i = 0; i < n; i++) {
+        const g = nextNot[a * n + i];                                    // le premier instant de [a, b) qui n'est pas à i
+        V.PM[i] = L * (L + 1) / 2; V.P1a[i] = V.P[i * n + i] + (g < b ? b - g : 0);
+      }
+      return;
+    }
+    valeursComptage(n, Nb, L, V);
+    for (let j = 0; j < n; j++) { V.S1[j] = Math.max(0, Nb[j] - 1); for (let i = 0; i < n; i++) V.PXr[i * n + j] = V.P1r[i * n + j]; }
+    if (val === "part" && L > 0) {
+      for (let k = 0; k < n * n; k++) { V.P[k] /= L; V.P1r[k] /= L; V.PXr[k] /= L; }
+      for (let i = 0; i < n; i++) { V.PM[i] /= L; V.P1a[i] /= L; V.S1[i] /= L; }
+    }
+  }
+  /** Valuations rejouées : R[i·n + j] (i sur B_j), RM[i] (servi partout), R0[i] (jamais servi, délai seulement) */
+  function valeursRejeu(tr, val, R, RM, R0, V) {
+    const n = tr.n, dl = COUTS.includes(val), cumul = val === "delai_cumul";
+    for (let i = 0; i < n; i++) {
+      const L = RM[i].len, sc = dl ? (cumul ? 1 / tr.lamD[i] : 1 / (tr.lamD[i] * L)) : 1, c0 = dl ? R0[i].sum * sc : 0;
+      const valeur = r => (dl ? c0 - r.sum * sc : r.V);
+      V.PM[i] = valeur(RM[i]);
+      for (let j = 0; j < n; j++) {
+        const r = R[i * n + j], p = valeur(r);
         V.P[i * n + j] = p;
         if (j === i) V.P1a[i] = p + (r.addBest > -Infinity ? r.addBest * sc : 0);
-        else V.P1r[i * n + j] = p - (r.remBest > -Infinity ? r.remBest * sc : 0);
+        else {
+          V.P1r[i * n + j] = p - (r.remBest > -Infinity ? r.remBest * sc : 0);
+          V.PXr[i * n + j] = p - (r.remMin < Infinity ? r.remMin * sc : 0);
+        }
       }
     }
   }
@@ -212,6 +332,8 @@ const Equite = (() => {
     if (out) for (const k of notionsPour(val)) out[k] = new Float64Array(n);
     const put = (k, i, v) => { if (out) out[k][i] = v; else res.m[k][t * n + i] = v; };
     const putj = (k, i, j) => { if (!out) res.jpire[k][t * n + i] = j; };
+    const has = k => (out ? !!out[k] : !!res.m[k]);
+    const direct = DIRECTES.includes(val), part = val === "part";
     for (let i = 0; i < n; i++) {
       const pii = V.P[i * n + i];
       put("wprop", i, pii - w[i] * V.PM[i]);
@@ -228,25 +350,42 @@ const Equite = (() => {
       if (n === 1) { ef = ef1 = wef = 0; }              // personne à envier
       put("ef", i, ef); put("ef1", i, ef1); put("wef", i, wef);
       putj("ef", i, jef); putj("ef1", i, jef1); putj("wef", i, jwef);
+      // notions ajoutées (après les précédentes, qui restent calculées exactement comme avant)
+      put("prop", i, pii - V.PM[i] / n);
+      if (has("mms")) put("mms", i, part ? pii - Math.floor(V.L / n) / V.L : pii - Math.floor(V.L / n));
+      if (has("couverture")) put("couverture", i, part ? pii - V.x[i] : pii - V.x[i] * V.L);
+      let efx = Infinity, wef1 = Infinity, eq = Infinity, eq1 = Infinity, jefx = -1, jwef1 = -1, jeq = -1, jeq1 = -1;
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const a = pii - V.PXr[i * n + j], b = pii - (w[i] / w[j]) * V.P1r[i * n + j];
+        if (a < efx) { efx = a; jefx = j; }
+        if (b < wef1) { wef1 = b; jwef1 = j; }
+        if (direct) {
+          const c = pii - V.P[j * n + j], d = pii - V.S1[j];
+          if (c < eq) { eq = c; jeq = j; }
+          if (d < eq1) { eq1 = d; jeq1 = j; }
+        }
+      }
+      if (n === 1) { efx = wef1 = eq = eq1 = 0; }
+      put("efx", i, efx); put("wef1", i, wef1); putj("efx", i, jefx); putj("wef1", i, jwef1);
+      if (has("eq")) { put("eq", i, eq); put("eq1", i, eq1); putj("eq", i, jeq); putj("eq1", i, jeq1); }
     }
     return out;
   }
 
   /* ---------- Échelle « pour tout t » : incrémental, O(n²) rejeux d'un pas par instant ---------- */
   function prefixe(tr, val, w, garderP = false) {
-    const n = tr.n, T = tr.T, res = resultat(n, T, val, "prefixe"), V = tampons(n);
+    const n = tr.n, T = tr.T, res = resultat(n, T, val, "prefixe"), V = tampons(n, tr.x);
     // garderP : valeurs v_i(B_j) de chaque instant, res.P[t·n² + i·n + j], pour la matrice d'envie sans rejeu (envie(res, t))
     const PP = res.P = garderP ? new Float64Array((T + 1) * n * n).fill(NaN) : null;
-    if (val === "comptage") {
-      const Nb = new Float64Array(n);
+    if (DIRECTES.includes(val)) {
       for (let t = 1; t <= T; t++) {
-        for (let j = 0; j < n; j++) Nb[j] = tr.N[t * n + j];
-        valeursComptage(n, Nb, t, V); marges(n, V, w, val, res, t); res.times.push(t);
+        valeursDirectes(tr, val, 0, t, V); marges(n, V, w, val, res, t); res.times.push(t);
         if (PP) PP.set(V.P, t * n * n);
       }
       return res;
     }
-    const dl = val === "delai", R = [], RM = [], R0 = [];
+    const dl = COUTS.includes(val), R = [], RM = [], R0 = [];
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) R.push(new Rejeu(tr, i, val, j !== i, j === i).reset(tr.u[i]));
       RM.push(new Rejeu(tr, i, val, false, false).reset(tr.u[i]));
@@ -258,7 +397,7 @@ const Equite = (() => {
         for (let j = 0; j < n; j++) R[i * n + j].step(k, s === j);
         RM[i].step(k, true); if (dl) R0[i].step(k, false);
       }
-      valeursRejeu(tr, dl, R, RM, R0, V); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
+      valeursRejeu(tr, val, R, RM, R0, V); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
       if (PP) PP.set(V.P, (k + 1) * n * n);
     }
     return res;
@@ -281,12 +420,8 @@ const Equite = (() => {
   /** Remplit V pour les biens de [a, t) ; Z = rejeux(tr, val) réutilisables (pour les valuations rejouées) */
   function valeursIntervalle(tr, val, a, t, V, Z) {
     const n = tr.n;
-    if (val === "comptage") {
-      const Nb = new Float64Array(n);
-      for (let j = 0; j < n; j++) Nb[j] = tr.N[t * n + j] - tr.N[a * n + j];
-      valeursComptage(n, Nb, t - a, V); return;
-    }
-    const dl = val === "delai", { R, RM, R0 } = Z || rejeux(tr, val);
+    if (DIRECTES.includes(val)) { valeursDirectes(tr, val, a, t, V); return; }
+    const dl = COUTS.includes(val), { R, RM, R0 } = Z || rejeux(tr, val);
     for (let i = 0; i < n; i++) {
       const u0 = tr.u[a * n + i];
       for (let j = 0; j < n; j++) R[i * n + j].reset(u0);
@@ -299,10 +434,10 @@ const Equite = (() => {
         RM[i].step(k, true); if (dl) R0[i].step(k, false);
       }
     }
-    valeursRejeu(tr, dl, R, RM, R0, V);
+    valeursRejeu(tr, val, R, RM, R0, V);
   }
   /** Coût d'une fenêtre, en pas de rejeu */
-  const coutFenetre = (tr, val, win) => (val === "comptage" ? tr.n * tr.n : win * (tr.n * tr.n + 2 * tr.n));
+  const coutFenetre = (tr, val, win) => (DIRECTES.includes(val) ? tr.n * tr.n : win * (tr.n * tr.n + 2 * tr.n));
   /** Pas d'échantillonnage des fins de fenêtre pour rester sous budget (en pas de rejeu) */
   function pasFenetres(tr, val, win, budget) {
     const nb = tr.T - win + 1;
@@ -318,7 +453,7 @@ const Equite = (() => {
   }
   /** Échelle « fenêtres glissantes de taille win » ; pas : une fin de fenêtre sur pas (échantillonnage) */
   function fenetres(tr, val, w, win, pas = 1) {
-    const n = tr.n, res = resultat(n, tr.T, val, "fenetre", win), V = tampons(n), Z = val === "comptage" ? null : rejeux(tr, val);
+    const n = tr.n, res = resultat(n, tr.T, val, "fenetre", win), V = tampons(n, tr.x), Z = DIRECTES.includes(val) ? null : rejeux(tr, val);
     res.pas = pas;
     for (const t of finsFenetres(tr.T, win, pas)) { valeursIntervalle(tr, val, t - win, t, V, Z); marges(n, V, w, val, res, t); res.times.push(t); }
     return res;
@@ -326,10 +461,24 @@ const Equite = (() => {
 
   /** Tout ce qu'il faut savoir sur les biens de [a, t) : valeurs, marges par agent et matrice d'envie */
   function instant(tr, val, w, a, t) {
-    const n = tr.n, V = tampons(n);
+    const n = tr.n, V = tampons(n, tr.x);
     valeursIntervalle(tr, val, a, t, V, null);
     const env = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => V.P[i * n + j] - V.P[i * n + i]));
-    return { a, t, P: V.P, PM: V.PM, P1a: V.P1a, P1r: V.P1r, marges: marges(n, V, w, val, null, t), envie: env };
+    return { a, t, P: V.P, PM: V.PM, P1a: V.P1a, P1r: V.P1r, PXr: V.PXr, marges: marges(n, V, w, val, null, t), envie: env };
+  }
+
+  /* ---------- Échelle « en moyenne » : moyenne cumulée des marges des préfixes ----------
+     m̄_i(t) = (1/t) Σ_{τ=1}^{t} m_i(τ) ; la notion est respectée en moyenne à t si m̄_i(t) ≥ 0 pour tout i. */
+  function moyenne(res) {
+    const n = res.n, out = resultat(n, res.T, res.val, "moyenne"), S = new Float64Array(n);
+    for (const k of Object.keys(res.m)) {
+      const M = res.m[k], O = out.m[k];
+      S.fill(0);
+      let c = 0;
+      for (const t of res.times) { c++; for (let i = 0; i < n; i++) { S[i] += M[t * n + i]; O[t * n + i] = S[i] / c; } }
+    }
+    out.times = res.times.slice();
+    return out;
   }
 
   /* ---------- Synthèse : fraction des instants (ou fenêtres) violés, pire marge ---------- */
@@ -399,6 +548,62 @@ const Equite = (() => {
     return [...new Set(L)].sort((a, b) => a - b);
   }
 
+  /* ---------- Indicateurs, sans verdict ---------- */
+  /**
+   * Indicateurs globaux d'un instant, à partir des valeurs P (v_i(B_j), gain pour un coût) et des droits w :
+   * utilitariste Σ_i v_i(B_i) ; égalitaire min_i v_i(B_i)/w_i ; Nash Σ_i w_i log v_i(B_i) (−∞ si un v_i(B_i) ≤ 0).
+   */
+  function indicateurs(P, n, w) {
+    const v = Array.from({ length: n }, (_, i) => P[i * n + i]);
+    let util = 0, egal = Infinity, nash = 0;
+    for (let i = 0; i < n; i++) {
+      util += v[i]; egal = Math.min(egal, v[i] / w[i]);
+      nash = v[i] > 0 && nash > -Infinity ? nash + w[i] * Math.log(v[i]) : -Infinity;
+    }
+    return { v, util, egal, nash };
+  }
+  /**
+   * Variabilité des temps de retour (Corominas, Kubiak et Moreno, Journal of Scheduling, 2007), sur une suite
+   * d'instants croissants t_1 < … < t_d : écarts g_j = t_{j+1} − t_j, RTV = Σ_j (g_j − ḡ)². 0 s'il y a moins de deux
+   * écarts. Un indicateur (plus bas = plus régulier), pas une notion vraie ou fausse.
+   */
+  function rtv(instants) {
+    const d = instants.length;
+    if (d < 3) return 0;
+    const moy = (instants[d - 1] - instants[0]) / (d - 1);
+    let s = 0;
+    for (let j = 0; j + 1 < d; j++) { const e = instants[j + 1] - instants[j] - moy; s += e * e; }
+    return s;
+  }
+  /** RTV de chaque agent sur les biens de [a, b) */
+  function rtvAgents(tr, a, b) {
+    const L = Array.from({ length: tr.n }, () => []);
+    for (let k = a; k < b; k++) L[tr.s[k]].push(k);
+    return L.map(rtv);
+  }
+  /** Aire sous N d'un panier sur [a, b) : Σ_{k ∈ B, a ≤ k < b} (b − k) */
+  const aireN = (B, a, b) => B.reduce((v, k) => (k >= a && k < b ? v + (b - k) : v), 0);
+  /**
+   * Identité des aires pour l'agent i jusqu'à T (σ constant, sans apport), quelle que soit la politique :
+   *   Σ_{t<T} u_i(t)/σ_i = T u_i(0)/σ_i + x_i Σ_{t<T} t − Σ_{t<T} N_i(t) + Σ_{t<T} Γ_i(t),
+   * Γ_i(t) = Σ_{k<t} γ_i(k) le gaspillage normalisé cumulé. Elle vient de u_i(t)/σ_i = u_i(0)/σ_i + x_i t − N_i(t) + Γ_i(t).
+   * Lit la simulation (sim.ensure(T) fait) : { aireU, constante, aireN, aireG, ecart, applicable }.
+   */
+  function airesIdentite(sim, i, T) {
+    const sig = sim.sig[i], x = sim.lam[i] / sig;
+    // Σ u (× D) et Σ N : des entiers, sommés exactement ; Σ Γ : sommation compensée (Neumaier), Γ étant lu tel quel
+    let su = 0, aN = 0, aG = 0, cG = 0;
+    for (let t = 0; t < T; t++) {
+      su += sim._u[t * sim.n + i]; aN += sim.Nc(t, i);
+      const g = sim.GAc(t, i), s = aG + g;
+      cG += Math.abs(aG) >= Math.abs(g) ? (aG - s) + g : (g - s) + aG; aG = s;
+    }
+    aG += cG;
+    const aireU = su / (sim.D * sig), constante = T * sim.U(0, i) / sig + x * (T * (T - 1) / 2);
+    const applicable = sim.segs.length === 1 && sim.segs[0].p === sim.segs[0].q && sim.boost.size === 0;
+    return { aireU, constante, aireN: aN, aireG: aG, ecart: aireU - (constante - aN + aG), applicable };
+  }
+
   /* ---------- Outils pour un agent seul (tests, vérifications) ---------- */
   /** Trajectoire minimale d'un agent { u0, lam, sig } sur t instants (σ_k et q_k facultatifs, entiers) */
   function trajAgent(agent, t, sigs, qs) {
@@ -412,7 +617,7 @@ const Equite = (() => {
   function rejouer(agent, B, t, val = "utiles", sigs = null, qs = null) {
     const tr = trajAgent(agent, t, sigs, qs), S = new Set(B), r = new Rejeu(tr, 0, val, true, true).reset(agent.u0), u = [agent.u0];
     for (let k = 0; k < t; k++) { r.step(k, S.has(k)); u.push(r.u); }
-    return { u, utiles: r.V, delai: r.sum / (agent.lam * t), remBest: r.remBest, addBest: r.addBest, cnt: r.cnt };
+    return { u, utiles: r.V, delai: r.sum / (agent.lam * t), delaiCumul: r.sum / agent.lam, remBest: r.remBest, addBest: r.addBest, remMin: r.remMin, cnt: r.cnt };
   }
   /** Formule close des services utiles (σ constant, sans apport) : |B| − max_{k ≤ t} (N^B(k) − x k − u0/σ)^+ */
   function utilesFormuleClose(agent, B, t) {
@@ -426,8 +631,8 @@ const Equite = (() => {
     return B.length - m;
   }
 
-  return { VALUATIONS, DROITS, ECHELLES, NOTIONS, PAIRES, EPS, notionsPour, violee, droits, contratValide, trajectoire, Rejeu,
-    prefixe, fenetres, instant, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres, coutFenetre, taillesFenetres,
-    rejouer, utilesFormuleClose };
+  return { VALUATIONS, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, notionsPour, pourquoiPas, violee, droits, contratValide,
+    trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
+    coutFenetre, taillesFenetres, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Equite;   // Node (tests) ; sans effet dans la page
