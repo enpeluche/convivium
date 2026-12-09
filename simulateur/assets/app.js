@@ -367,7 +367,7 @@ function renderAsym() {
   const A = getAsym(), W = $("asymword"), tab = $("asymtab");
   if (A.status !== "ok") {
     $("asymmsg").innerHTML = A.status === "famine" ? tr("asym_famine") : A.status === "random" ? tr("asym_random") : A.status === "relatif" ? tr("asym_relatif")
-      : A.status === "diverge" ? overMsg("asym_diverge", A.over) : tr("asym_limit", { n: A.limit });
+      : A.status === "diverge" ? (A.tij ? tijOverMsg(A.over) : overMsg("asym_diverge", A.over)) : tr("asym_limit", { n: A.limit });
     W.hidden = true; tab.innerHTML = ""; return;
   }
   $("asymmsg").innerHTML = tr("asym_ok", { tau: A.tau, tau0: A.tau0 }) + (mes() === "u" ? "" : " " + tr("asym_mes_note"));
@@ -446,6 +446,7 @@ function renderAgents() {
     if (state.cfg.names) { state.cfg.names.splice(d, 1); if (state.cfg.names.every(v => v === null)) state.cfg.names = null; }
     state.cfg.boosts = state.cfg.boosts.filter(x => x.agent !== d).map(x => ({ ...x, agent: x.agent > d ? x.agent - 1 : x.agent }));
     if (state.cfg.rel) { state.cfg.rel.mu.splice(d, 1); relTidy(); }
+    if (state.cfg.tij && state.cfg.tij.contrat) state.cfg.tij.contrat.splice(d, 1);
     hidden.clear(); renderPolicy(); custom(); renderAgents(); renderBoosts(); rebuild(); renderLegends();
   }));
   tb.querySelectorAll("tr").forEach(r => { r.onmouseenter = () => onHover("a" + r.dataset.agent); r.onmouseleave = () => onHover(null); });
@@ -579,7 +580,7 @@ function renderRel() {
   $("relagg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === R.agregat));
   $("relwait").checked = R.comparaison_si_attente;
   $("reldec").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === R.decision));
-  const rr = c.policy === "rr" && !c.word;               // le tourniquet ne regarde aucun état
+  const rr = (c.policy === "rr" || c.policy === "tijdeman") && !c.word;   // le tourniquet et Tijdeman ne regardent aucun état
   $("reldec").hidden = rr; $("reldeclab").hidden = rr;
   const w = POL_W[c.policy] && POL_W[c.policy][0];       // u/λ, u/σ, ou u seul
   $("reldec-u").textContent = w ? `u / ${w}` : "u";
@@ -1062,6 +1063,7 @@ const POL_W = { argmax: ["λ", "\\lambda_i"], argmax_sigma: ["σ", "\\sigma_i"],
 function renderPolTex() {
   const c = state.cfg;
   if (c.policy === "rr") { texInto($("poltex"), "s(t) = o_{\\,t \\bmod n}"); return; }
+  if (c.policy === "tijdeman") { texInto($("poltex"), "s(t) = \\argmin\\limits_{i \\in E(t)} d_i(t)"); return; }
   const v = relOn(c) && Model.relOptions(c.rel, c.agents.length).decision === "U" ? "U_i(t)" : "u_i(t)", w = POL_W[c.policy];
   texInto($("poltex"), `s(t) = \\chi\\Bigl(\\,\\argmax\\limits_{i \\in \\A} ${w ? `\\frac{${v}}{${w[1]}}` : v}\\Bigr)`);
 }
@@ -1074,12 +1076,58 @@ function chiTex(chi) {
   return "\\chi(S) = \\argmin\\limits_{i \\in S} \\pi(i)";
 }
 const byNeed = chi => chi === "xmin" || chi === "xmax";
+/* Règle de Tijdeman : droits w exacts (p/Q en BigInt), écrits en fraction si elle reste courte, sinon en décimal */
+const fracBig = (p, Q) => (Q === 1n ? String(p) : Q <= 9999n ? `${p}/${Q}` : fmt(Number(p * 1000000n / Q) / 1e6));
+const plainText = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
+function tijCfg() {
+  const c = state.cfg;
+  if (!c.tij) c.tij = { droits: "egaux", contrat: null };
+  return c.tij;
+}
+const TIJ_TEX = { egaux: "w_i = 1/n", besoin: "w_i = x_i / X", rationne: "w_i \\propto x_i \\min(1, 1/X)", contrat: "w_i = c_i \\,/ \\textstyle\\sum_j c_j" };
+function renderTij() {
+  const c = state.cfg, T = tijCfg(), n = c.agents.length, o = tr("tij_droits_opts");
+  if (T.contrat && T.contrat.length !== n) T.contrat = null;
+  if (T.droits === "contrat" && !T.contrat) T.contrat = c.agents.map(() => 1);
+  $("tijdroits").innerHTML = Model.TIJ_DROITS.map(k => `<option value="${k}">${o[k]}</option>`).join("");
+  $("tijdroits").value = T.droits;
+  texInto($("tijwtex"), TIJ_TEX[T.droits]);
+  $("tijdroits").title = plainText(tr("tij_hint_" + T.droits));
+  $("tijdef").innerHTML = tr("tij_def", { n, d: n > 1 ? `1/${2 * n - 2}` : "—" });
+  const C = $("tijc"), con = T.droits === "contrat";
+  C.hidden = !con;
+  if (con) {
+    C.innerHTML = c.agents.map((_, i) => `<label data-agent="${i}"><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>` +
+      `<input type="number" id="tijc-${i}" min="0" step="any" value="${T.contrat[i]}" aria-label="${tr("tij_c_aria", { a: NAMES[i] })}"></label>`).join("");
+    C.querySelectorAll("input").forEach(inp => {
+      inp.addEventListener("change", () => {
+        const i = +inp.id.split("-")[1], v = Number(inp.value.trim() === "" ? NaN : inp.value);
+        if (!Number.isFinite(v) || v <= 0) { flash(tr("tij_err_c"), "tijmsg"); inp.value = T.contrat[i]; return; }
+        T.contrat = T.contrat.slice(); T.contrat[i] = v; renderTijW(); rebuild();
+      });
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+    });
+  }
+  renderTijW();
+}
+/** Droits w effectivement utilisés, exacts */
+function renderTijW() {
+  const c = state.cfg, R = Model.tijRights(c.agents, c.tij);
+  $("tijw").innerHTML = `<span class="sublabel">w</span>` + R.p.map((p, i) => `<span data-agent="${i}"><span class="chip" style="background:${avar(i)}">${NAMES[i]}</span>${fracBig(p, R.Q)}</span>`).join("");
+}
+/* Règle de Tijdeman : agents dont le besoin dépasse le droit (leur état diverge) */
+function tijOverMsg(over) {
+  const c = state.cfg, R = Model.tijRights(c.agents, c.tij), F = Model.finalPower(c.powers), i = over[0], a = c.agents[i];
+  return over.length > 1 ? tr("asym_tij_many", { a: joinNames(over) })
+    : tr("asym_tij_one", { a: NAMES[i], w: fracBig(R.p[i], R.Q), x: fracStr(a.lam * F.q, a.sig * F.p) });
+}
 let chiDir = "xmin";                                     // dernier sens choisi pour χ par le besoin
 function renderPolicy() {
-  const c = state.cfg, rr = c.policy === "rr", bx = byNeed(c.chi);
+  const c = state.cfg, rr = c.policy === "rr", tij = c.policy === "tijdeman", bx = byNeed(c.chi);
   if (bx) chiDir = c.chi;
   $("pol").value = c.policy;
-  $("rrbox").hidden = !rr; $("chigroup").hidden = rr;
+  $("rrbox").hidden = !rr; $("chigroup").hidden = rr || tij; $("tijbox").hidden = !tij;
+  if (tij) renderTij();
   $("chi").value = bx ? "x" : c.chi;
   $("chixbox").hidden = !bx; $("chixmax").checked = c.chi === "xmax";
   texInto($("chitex"), chiTex(c.chi));
@@ -1209,6 +1257,11 @@ function validCfg(c) {
   const names = Array.isArray(c.names) && c.names.length === n ? c.names.map(v => (typeof v === "string" && v.trim() ? v.replace(/,/g, " ").trim().slice(0, 24) : null)) : null;
   const out = { agents, policy, order, chi, prio, seed: Number.isInteger(c.seed) ? c.seed : 1, boosts, powers,
     names: names && names.some(v => v) ? names : null };
+  // règle de Tijdeman : droits w (gardés même si une autre politique est choisie, pour y revenir)
+  if (c.tij && typeof c.tij === "object") {
+    const ok = Array.isArray(c.tij.contrat) && c.tij.contrat.length === n && c.tij.contrat.every(v => typeof v === "number" && Number.isFinite(v) && v > 0);
+    out.tij = { droits: Model.TIJ_DROITS.includes(c.tij.droits) ? c.tij.droits : "egaux", contrat: ok ? c.tij.contrat.slice() : null };
+  }
   // frustration relative : gardée seulement si elle s'écarte des valeurs par défaut
   if (c.rel && typeof c.rel === "object") {
     const R = Model.relOptions(c.rel, n), rel = { mu: Array.from(R.mu), beta: R.beta, agregat: R.agregat, comparaison_si_attente: R.comparaison_si_attente, decision: R.decision };
@@ -1271,6 +1324,7 @@ function relMeta() {
 /* Politique, pour l'en-tête des CSV */
 function policyMeta() {
   const c = state.cfg, word = L => L.map(i => NAMES[i]).join("");
+  if (c.policy === "tijdeman") { const R = Model.tijRights(c.agents, c.tij); return `policy=tijdeman ; rights=${R.kind} ; w=${R.p.map(p => fracBig(p, R.Q)).join(" ")}`; }
   return c.policy === "rr" ? `policy=rr ; order=${word(c.order)}` : `policy=${c.policy} ; chi=${c.chi} ; priority=${word(c.prio)}`;
 }
 
@@ -1371,6 +1425,11 @@ function wire() {
 
   $("preset").addEventListener("change", e => { if (e.target.value !== "custom") loadPreset(e.target.value); });
   $("pol").addEventListener("change", e => { state.cfg.policy = e.target.value; renderPolicy(); rebuild(); });
+  $("tijdroits").addEventListener("change", e => {
+    const T = tijCfg(); T.droits = e.target.value;
+    if (T.droits === "contrat" && !T.contrat) T.contrat = state.cfg.agents.map(() => 1);
+    renderPolicy(); rebuild();
+  });
   $("chi").addEventListener("change", e => { state.cfg.chi = e.target.value === "x" ? chiDir : e.target.value; renderPolicy(); rebuild(); });
   $("chixmax").addEventListener("change", e => { state.cfg.chi = e.target.checked ? "xmax" : "xmin"; renderPolicy(); rebuild(); });
   wireOrder("prio", "prioreset", "priorev");
@@ -1381,6 +1440,7 @@ function wire() {
     const k = state.cfg.agents.length;
     state.cfg.agents.push({ u0: 0, lam: 1, sig: 4 }); state.cfg.prio.push(k); state.cfg.order.push(k);
     if (state.cfg.names) state.cfg.names.push(null);
+    if (state.cfg.tij && state.cfg.tij.contrat) state.cfg.tij.contrat.push(1);
     renderPolicy(); custom(); renderAgents(); rebuild(); renderLegends();
     $(`ag-${state.cfg.agents.length - 1}-lam`).focus();
   });
