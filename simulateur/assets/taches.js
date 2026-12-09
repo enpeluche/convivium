@@ -44,6 +44,27 @@
    Critères d'efficacité (plus bas = mieux) : C_max, Σ C_j, Σ w_j C_j, Σ F_j, Σ w_j F_j, L_max = max (C_j − d_j),
    Σ T_j (T_j = max(0, C_j − d_j)), nombre de tâches en retard (C_j > d_j). Les critères additifs sont aussi donnés
    par agent. Avec une machine et des politiques conservatives, C_max ne dépend pas de la politique.
+
+   Critères d'équité (un nombre par ordonnancement, plus bas = mieux), sur t = 0 … C_max :
+     frustMax   max_{i,t} u_i(t)                       aireMax    max_i Σ_t u_i(t)
+     lp         max_i (Σ_t u_i(t)^p)^{1/p}             ecartAire  max_i Σ_t u_i(t) − min_i Σ_t u_i(t)
+     wfMax      max_i Σ_{j de i} w_j F_j               l2F        (Σ_j w_j F_j²)^{1/2}
+     fMax       max_j F_j
+     notion     −(pire marge) d'une notion de l'onglet Équité (EF, EF1, EFX, PROP ; droits égaux), sur les paniers
+                B_i = { t < C_max : s(t) = i } à la fin (un instant vide n'est à personne). Valuations comptage,
+                services utiles, délai moyen (1/L) Σ_k u_i^B(k)/λ̄_i ou cumulé Σ_k u_i^B(k)/λ̄_i, L = C_max, λ̄_i la
+                moyenne de λ_i(t) sur la trajectoire réelle (λ_i en mode constant). Comme dans l'onglet Équité, un coût
+                devient un gain c(∅) − c(B), et u_i^B est REJOUÉ : l'agent i servi aux seuls instants de B.
+                Mode constant : la dynamique du simulateur (le rejeu de l'onglet Équité, exactement). Modes à tâches :
+                APPROXIMATION, les instants d'un panier ne sont pas contigus ; on traite les tâches de i dans l'ordre
+                FIFO (r_j, puis indice), de façon PRÉEMPTIVE (une tâche peut être interrompue entre deux instants du
+                panier), une unité de travail par instant de B où une tâche de i est disponible (service utile).
+                Pour le travail restant, le rejeu de son propre panier redonne la vraie trajectoire ; pour l'âge
+                pondéré, non en général (la machine n'est ni préemptive ni FIFO dans un agent).
+
+   Frontière de Pareto (les deux critères à minimiser), prix de l'équité PoF(U) = (meilleure efficacité des points
+   d'équité ≤ U) / (meilleure efficacité), et énumération exacte des ordonnancements sans inactivité volontaire
+   (petites instances : au plus 9 tâches).
    ============================================================================= */
 "use strict";
 
@@ -58,7 +79,11 @@ const Taches = (() => {
   const EFFICACITE = ["cmax", "sumC", "sumWC", "sumF", "sumWF", "lmax", "sumT", "nRetard"];
   const ADDITIFS = ["sumC", "sumWC", "sumF", "sumWF", "sumT", "nRetard"];
   /** Bornes de l'instance (tableau éditable, import) */
-  const LIM = { agents: 8, taches: 400, r: 10000, p: 1000, d: 1000000, w: 1e6, horizon: 5000 };
+  const LIM = { agents: 8, taches: 400, r: 10000, p: 1000, d: 1000000, w: 1e6, horizon: 5000, exact: 9, exactNotion: 7 };
+  const EQUITE = ["frustMax", "aireMax", "lp", "ecartAire", "wfMax", "l2F", "fMax", "notion"];
+  const ETAT = ["frustMax", "aireMax", "lp", "ecartAire"];           // lus sur la trajectoire u
+  const VALS = ["comptage", "utiles", "delai", "delai_cumul"];
+  const NOTIONS = ["ef", "ef1", "efx", "prop"];
   const TOL = 1e-12;
 
   /* ---------- Instance : validation, JSON ---------- */
@@ -319,7 +344,280 @@ const Taches = (() => {
     return out;
   }
 
-  return { NOMS, FAMILLES, CLASSIQUES, HYBRIDES, POLITIQUES, MODES, EFFICACITE, ADDITIFS, LIM, GEN_DEF, TOL,
-    valider, versJSON, normGen, profil, generer, agentsDefaut, constantes, Machine, mieux, ordonnancer, rejouer, efficacite };
+  /* ---------- Critères d'équité ---------- */
+  /** (Σ_k x_k^p)^{1/p}, calculé à l'échelle du plus grand x (pas de dépassement pour un grand p) */
+  function normeP(xs, p) {
+    let m = 0; for (const x of xs) if (x > m) m = x;
+    if (m === 0) return 0;
+    let s = 0; for (const x of xs) s += Math.pow(x / m, p);
+    return m * Math.pow(s, 1 / p);
+  }
+  /**
+   * Critères d'équité d'un ordonnancement R (ordonnancer ou rejouer). opts.p : exposant de la norme ℓ^p (défaut 2) ;
+   * opts.notion = { val, notion } : la marge de l'onglet Équité (rejeu, coûteux : seulement si demandé) ;
+   * opts.seuls : ne calculer que ces critères. Renvoie aussi les aires par agent (aires) et Σ w_j F_j par agent (wf).
+   */
+  function equite(inst, R, opts = {}) {
+    const n = inst.n, T = R.T, p = opts.p > 0 ? opts.p : 2, out = {}, veut = k => !opts.seuls || opts.seuls.includes(k);
+    if (ETAT.some(veut)) {
+      const aires = new Float64Array(n), col = Array.from({ length: n }, () => new Float64Array(T + 1));
+      let fm = 0;
+      for (let t = 0; t <= T; t++) for (let i = 0; i < n; i++) { const v = R.u[t * n + i]; aires[i] += v; col[i][t] = v; if (v > fm) fm = v; }
+      out.frustMax = fm; out.aireMax = Math.max(...aires); out.ecartAire = Math.max(...aires) - Math.min(...aires);
+      if (veut("lp")) out.lp = Math.max(...col.map(c => normeP(c, p)));
+      out.aires = aires;
+    }
+    const wf = new Float64Array(n);
+    let l2 = 0, fmax = 0;
+    inst.taches.forEach((x, j) => { const f = R.C[j] - x.r; wf[x.a] += x.w * f; l2 += x.w * f * f; if (f > fmax) fmax = f; });
+    out.wfMax = Math.max(...wf); out.l2F = Math.sqrt(l2); out.fMax = fmax; out.wf = wf;
+    if (opts.notion && veut("notion")) { const M = marges(inst, R, opts.notion.val, opts.notion.notion); out.notion = -M.pire; out.marges = M; }
+    return out;
+  }
+
+  /* ---------- Rejeu d'un agent sur un panier (notions de l'onglet Équité) ---------- */
+  /** Données de rejeu de l'agent i : ses tâches dans l'ordre FIFO (r_j, puis indice), λ̄_i, constantes */
+  function prepRejeu(inst, R, i) {
+    const L = inst.taches.map((x, j) => ({ ...x, j })).filter(x => x.a === i).sort((x, y) => x.r - y.r || x.j - y.j), n = inst.n, T = R.T, K = constantes(inst)[i];
+    let lb = K.lam;
+    if (R.mode !== "constant") { lb = 0; for (let k = 0; k < T; k++) lb += R.lam[k * n + i]; lb = T ? lb / T : 0; if (!(lb > 0)) lb = 1; }
+    return { mode: R.mode, T, r: L.map(x => x.r), p: L.map(x => x.p), w: L.map(x => x.w), K, lb };
+  }
+  /** Agent servi aux instants k < T où inB[k] : { sumU = Σ_{k<T} u^B(k), utiles } (u^B(k) avant le service de k) */
+  function rejeuAgent(D, inB) {
+    const T = D.T;
+    let sum = 0, V = 0;
+    if (D.mode === "constant") {
+      const lam = D.K.lam, sig = D.K.sig;
+      let u = D.K.u0;
+      for (let k = 0; k < T; k++) {
+        sum += u;
+        const b = u + lam;
+        if (inB[k]) { const use = b < sig ? b : sig; V += use / sig; u = b - use; } else u = b;
+      }
+      return { sumU: sum, utiles: V };
+    }
+    // modes à tâches : FIFO préemptif ; les tâches finies forment un préfixe [0, f) de l'ordre FIFO
+    const r = D.r, p = D.p, w = D.w, m = r.length, age = D.mode === "age";
+    let f = 0, rest = m ? p[0] : 0, rel = 0, arr = 0, fait = 0;
+    for (let k = 0; k < T; k++) {
+      if (age) {
+        while (rel < m && r[rel] <= k) rel++;
+        let u = 0; for (let q = f; q < rel; q++) u += w[q] * (k - r[q]);   // âge pondéré des tâches en attente en k
+        sum += u;
+      } else {
+        while (rel < m && r[rel] < k) arr += p[rel++];                    // travail arrivé avant k, moins le travail fait
+        sum += arr - fait;
+      }
+      if (inB[k] && f < m && r[f] <= k) { V++; fait++; if (--rest === 0) { f++; rest = f < m ? p[f] : 0; } }
+    }
+    return { sumU: sum, utiles: V };
+  }
+  /**
+   * Marges de la notion (EF, EF1, EFX, PROP, droits égaux) à la fin de l'ordonnancement R, valuation val :
+   * { m (par agent), pire, agent }. Positive : respectée. Calcul direct (sans la frontière incrémentale de l'onglet
+   * Équité) : un rejeu par panier et par bien retiré.
+   */
+  function marges(inst, R, val, notion) {
+    const n = inst.n, T = R.T, s = R.s, cout = val === "delai" || val === "delai_cumul";
+    const B = Array.from({ length: n }, (_, j) => { const a = new Uint8Array(T); for (let k = 0; k < T; k++) if (s[k] === j) a[k] = 1; return a; });
+    const tous = new Uint8Array(T).fill(1), vide = new Uint8Array(T), m = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const D = prepRejeu(inst, R, i), sc = val === "delai" ? 1 / (D.lb * Math.max(1, T)) : 1 / D.lb;
+      const c0 = cout ? rejeuAgent(D, vide).sumU * sc : 0;
+      const v = X => {
+        if (val === "comptage") { let c = 0; for (let k = 0; k < T; k++) c += X[k]; return c; }
+        const r = rejeuAgent(D, X);
+        return cout ? c0 - r.sumU * sc : r.utiles;
+      };
+      const vi = v(B[i]);
+      if (notion === "prop") { m[i] = vi - v(tous) / n; continue; }
+      let mi = n > 1 ? Infinity : 0;
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const Bj = B[j];
+        let cible;
+        if (notion === "ef") cible = v(Bj);
+        else {
+          let lo = Infinity, hi = -Infinity;
+          for (let k = 0; k < T; k++) if (Bj[k]) { Bj[k] = 0; const x = v(Bj); Bj[k] = 1; if (x < lo) lo = x; if (x > hi) hi = x; }
+          cible = lo === Infinity ? v(vide) : notion === "ef1" ? lo : hi;   // B_j vide : v_i(∅)
+        }
+        mi = Math.min(mi, vi - cible);
+      }
+      m[i] = mi;
+    }
+    let pire = Infinity, agent = -1;
+    for (let i = 0; i < n; i++) if (m[i] < pire) { pire = m[i]; agent = i; }
+    return { m, pire, agent };
+  }
+
+  /* ---------- Politiques testées, points, frontière, prix de l'équité ---------- */
+  /** k valeurs régulières de 0 à max (k ≥ 2) */
+  const grilleDe = (max, k) => Array.from({ length: Math.max(2, k) }, (_, q) => max * q / (Math.max(2, k) - 1));
+  /**
+   * Politiques de la vue Pareto : classiques, max-état (norm), puis les familles hybrides sur leurs grilles.
+   * Chaque entrée : { id, famille (null ou "h_spt", "h_wspt", "h_edf"), param, spec }.
+   */
+  function politiquesTestees({ alpha = grilleDe(2, 9), beta = grilleDe(1, 9), norm = "u", graineAlea = 1 } = {}) {
+    const L = CLASSIQUES.map(pol => ({ id: pol, famille: null, param: null, spec: { pol, graineAlea } }));
+    L.push({ id: "maxetat", famille: null, param: null, spec: { pol: "maxetat", norm } });
+    for (const h of HYBRIDES) for (const v of h === "h_edf" ? beta : alpha)
+      L.push({ id: `${h}:${v}`, famille: h, param: v, spec: { pol: h, [h === "h_edf" ? "beta" : "alpha"]: v } });
+    return L;
+  }
+  /** Tous les critères (efficacité et équité, à plat) de la politique spec sur une instance */
+  function evaluer(inst, spec, mode, opts = {}) {
+    const R = ordonnancer(inst, spec, mode), e = efficacite(inst, R.C), q = equite(inst, R, opts), o = {};
+    for (const k of EFFICACITE) o[k] = e[k];
+    for (const k of EQUITE) if (q[k] !== undefined) o[k] = q[k];
+    return o;
+  }
+  /** Moyenne, critère par critère, d'une liste de résultats d'evaluer */
+  function moyenne(L) {
+    const o = {};
+    for (const k of Object.keys(L[0])) o[k] = L.reduce((s, x) => s + x[k], 0) / L.length;
+    return o;
+  }
+  const egal = (a, b) => a === b || (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)));
+  /** Points non dominés (x et y à minimiser), par x croissant ; deux points égaux (à 10⁻⁹ près) : le premier gardé */
+  function frontiere(pts) {
+    const P = pts.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y)).slice().sort((a, b) => a.x - b.x || a.y - b.y), F = [];
+    let yb = Infinity;
+    for (const q of P) if (q.y < yb && !egal(q.y, yb)) { if (F.length && egal(F[F.length - 1].x, q.x)) continue; F.push(q); yb = q.y; }
+    return F;
+  }
+  /**
+   * Prix de l'équité sur des points { x (efficacité), y (équité) } : marches { U, pof } pour chaque seuil U (les valeurs
+   * d'équité, croissantes), PoF(U) = min { x : y ≤ U } / min x. null si la meilleure efficacité n'est pas > 0.
+   */
+  function prixEquite(pts) {
+    const P = pts.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y)).slice().sort((a, b) => a.y - b.y || a.x - b.x);
+    if (!P.length) return null;
+    const xmin = Math.min(...P.map(q => q.x));
+    if (!(xmin > 0)) return null;
+    const M = [];
+    let best = Infinity;
+    for (const q of P) {
+      best = Math.min(best, q.x);
+      if (M.length && egal(M[M.length - 1].U, q.y)) M[M.length - 1].pof = best / xmin; else M.push({ U: q.y, pof: best / xmin });
+    }
+    return { xmin, marches: M };
+  }
+
+  /* ---------- Énumération exacte ---------- */
+  /** Refus de l'option exacte (clé de texte), ou null */
+  function exactRefus(inst, ky) {
+    const N = inst.taches.length;
+    if (N > LIM.exact) return "trop";
+    if (ky === "notion" && N > LIM.exactNotion) return "notion";
+    return null;
+  }
+  /**
+   * Tous les ordonnancements sans inactivité volontaire (à chaque date où la machine est libre, on essaie chaque tâche
+   * disponible ; si aucune ne l'est, la machine attend la prochaine arrivée) : c'est exactement l'ensemble des
+   * ordonnancements que peut produire une politique conservative. Générateur : rend { nb } de temps en temps (pour ne
+   * pas bloquer la page), puis { nb, xs, ys, front } : les critères kx (efficacité) et ky (équité) de chacun et la
+   * frontière de Pareto exacte. opts : { p, notion } comme equite().
+   */
+  /**
+   * Évaluation rapide d'un ordonnancement complet donné par C (énumération exacte), sans allocation : mêmes calculs,
+   * dans le même ordre, qu'efficacite(), equite() et la Machine (les valeurs sont identiques bit à bit, voir les tests).
+   */
+  function evaluateur(inst, mode, p) {
+    const L = inst.taches, N = L.length, n = inst.n, K = constantes(inst);
+    const A = Int32Array.from(L, x => x.a), R = Int32Array.from(L, x => x.r), P = Int32Array.from(L, x => x.p), Dd = Int32Array.from(L, x => x.d), W = Float64Array.from(L, x => x.w);
+    const parAgent = Array.from({ length: n }, (_, i) => Int32Array.from(L.keys()).filter(j => A[j] === i).sort((x, y) => R[x] - R[y] || x - y));
+    const Tmax = Math.max(...R) + P.reduce((a, b) => a + b, 0) + 1;
+    const acc = new Float64Array(n), col = new Float64Array(Tmax + 1), s = new Int8Array(Tmax);
+    /** Critère calculé sur C seul (efficacité, wfMax, l2F, fMax) */
+    function surC(C, k) {
+      if (k === "cmax") { let m = 0; for (let j = 0; j < N; j++) if (C[j] > m) m = C[j]; return m; }
+      if (k === "lmax") { let m = -Infinity; for (let j = 0; j < N; j++) if (C[j] - Dd[j] > m) m = C[j] - Dd[j]; return m; }
+      if (k === "fMax") { let m = 0; for (let j = 0; j < N; j++) if (C[j] - R[j] > m) m = C[j] - R[j]; return m; }
+      if (k === "l2F") { let v = 0; for (let j = 0; j < N; j++) { const f = C[j] - R[j]; v += W[j] * f * f; } return Math.sqrt(v); }
+      acc.fill(0);
+      for (let j = 0; j < N; j++) {
+        const c = C[j], f = c - R[j], late = c - Dd[j], i = A[j];
+        acc[i] += k === "sumC" ? c : k === "sumWC" ? W[j] * c : k === "sumF" ? f : k === "sumWF" || k === "wfMax" ? W[j] * f
+          : k === "sumT" ? Math.max(0, late) : late > 0 ? 1 : 0;
+      }
+      if (k === "wfMax") return Math.max(...acc);
+      let v = 0; for (let i = 0; i < n; i++) v += acc[i];
+      return v;
+    }
+    /** Critère lu sur la trajectoire u (frustMax, aireMax, lp, ecartAire) */
+    function surEtat(C, k) {
+      let T = 0; for (let j = 0; j < N; j++) if (C[j] > T) T = C[j];
+      if (mode === "constant") { s.fill(-1, 0, T); for (let j = 0; j < N; j++) for (let t = C[j] - P[j]; t < C[j]; t++) s[t] = A[j]; }
+      let fm = 0, amax = -Infinity, amin = Infinity, lp = 0;
+      for (let i = 0; i < n; i++) {
+        const Q = parAgent[i];
+        let aire = 0;
+        if (mode === "constant") {
+          const lam = K[i].lam, sig = K[i].sig;
+          let u = K[i].u0;
+          for (let t = 0; t <= T; t++) {
+            col[t] = u; aire += u; if (u > fm) fm = u;
+            if (t < T) { let v = u + lam - (s[t] === i ? sig : 0); if (s[t] === i && v < 0) v = 0; u = v; }
+          }
+        } else for (let t = 0; t <= T; t++) {
+          let u = 0;
+          if (mode === "age") { for (const q of Q) if (R[q] <= t && t < C[q]) u += W[q] * (t - R[q]); }
+          else for (const q of Q) if (R[q] < t && t < C[q]) u += Math.min(P[q], C[q] - t);   // reste : p avant le début, C − t pendant
+          col[t] = u; aire += u; if (u > fm) fm = u;
+        }
+        if (aire > amax) amax = aire; if (aire < amin) amin = aire;
+        if (k === "lp") lp = Math.max(lp, normeP(col.subarray(0, T + 1), p));
+      }
+      return k === "frustMax" ? fm : k === "aireMax" ? amax : k === "ecartAire" ? amax - amin : lp;
+    }
+    return { surC, surEtat };
+  }
+  /**
+   * Tous les ordonnancements sans inactivité volontaire (à chaque date où la machine est libre, on essaie chaque tâche
+   * disponible ; si aucune ne l'est, la machine attend la prochaine arrivée) : c'est exactement l'ensemble des
+   * ordonnancements que peut produire une politique conservative. Générateur : rend { nb } de temps en temps (pour ne
+   * pas bloquer la page), puis { nb, xs, ys, front } : les critères kx (efficacité) et ky (équité) de chacun et la
+   * frontière de Pareto exacte. opts : { p, notion } comme equite().
+   */
+  function* exact(inst, mode, kx, ky, opts = {}) {
+    if (exactRefus(inst, ky)) throw new Error(exactRefus(inst, ky));
+    const L = inst.taches, N = L.length, R = Int32Array.from(L, x => x.r), P = Int32Array.from(L, x => x.p);
+    const C = new Int32Array(N), fait = new Uint8Array(N), xs = [], ys = [], M = new Machine(inst, mode);
+    const Ev = evaluateur(inst, mode, opts.p > 0 ? opts.p : 2), etat = ETAT.includes(ky);
+    const noeud = (t, de) => {
+      let cand = [];
+      for (let j = 0; j < N; j++) if (!fait[j] && R[j] <= t) cand.push(j);
+      if (!cand.length) { t = Infinity; for (let j = 0; j < N; j++) if (!fait[j] && R[j] < t) t = R[j]; for (let j = 0; j < N; j++) if (!fait[j] && R[j] <= t) cand.push(j); }
+      return { t, cand, k: 0, de };
+    };
+    const pile = [noeud(0, -1)];
+    let reste = N, nb = 0;
+    while (pile.length) {
+      const f = pile[pile.length - 1];
+      if (f.k >= f.cand.length) { pile.pop(); if (f.de >= 0) { fait[f.de] = 0; reste++; } continue; }
+      const j = f.cand[f.k++];
+      fait[j] = 1; reste--; C[j] = f.t + P[j];
+      if (reste > 0) { pile.push(noeud(C[j], j)); continue; }
+      // feuille : un ordonnancement complet
+      xs.push(Ev.surC(C, kx));
+      ys.push(ky === "notion" ? -marges(inst, rejouer(inst, C, mode, M), opts.notion.val, opts.notion.notion).pire : etat ? Ev.surEtat(C, ky) : Ev.surC(C, ky));
+      fait[j] = 0; reste++;
+      if (++nb % 2000 === 0) yield { nb };
+    }
+    const pts = xs.map((x, k) => ({ x, y: ys[k], k }));
+    return { nb, xs: Float64Array.from(xs), ys: Float64Array.from(ys), front: frontiere(pts) };
+  }
+  /** L'énumération exacte jusqu'au bout (tests, Node) */
+  function exactComplet(inst, mode, kx, ky, opts) {
+    const g = exact(inst, mode, kx, ky, opts);
+    for (;;) { const r = g.next(); if (r.done) return r.value; }
+  }
+
+  return { NOMS, FAMILLES, CLASSIQUES, HYBRIDES, POLITIQUES, MODES, EFFICACITE, ADDITIFS, EQUITE, ETAT, VALS, NOTIONS, LIM, GEN_DEF, TOL,
+    valider, versJSON, normGen, profil, generer, agentsDefaut, constantes, Machine, mieux, ordonnancer, rejouer, efficacite,
+    equite, normeP, marges, prepRejeu, rejeuAgent, grilleDe, politiquesTestees, evaluer, moyenne, frontiere, prixEquite,
+    exactRefus, evaluateur, exact, exactComplet };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Taches;   // Node (tests) ; sans effet dans la page

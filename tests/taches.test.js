@@ -211,3 +211,95 @@ test("Max-état et hybrides regardent bien l'état : un exemple à la main (âge
   assert.deepEqual(Tc.ordonnancer(inst, { pol: "h_spt", alpha: 2 }, "age").ordre, [1, 0, 2]);   // (1+3)²/5 = 3,2 > (1+0)²/1
   assert.deepEqual(Tc.ordonnancer(inst, { pol: "maxetat" }, "age").ordre, [0, 1, 2]);   // en 5 : tâche 1 (r 0) avant 2 (r 3)
 });
+
+/* ---------- Étape 3 : équité, rejeu, frontière, exact ---------- */
+const E = require("../simulateur/assets/equite.js");
+
+test("Rejeu des notions, mode constant : mêmes marges que l'onglet Équité (Equite.instant), à 10⁻⁹ près", () => {
+  for (let g = 0; g < 12; g++) {
+    const inst = aleatoire(7000 + g, 9, 2 + (g % 3), { H: 12 }), rnd = Model.mulberry(g + 9);
+    inst.agents = Array.from({ length: inst.n }, () => { const lam = 1 + Math.floor(rnd() * 3); return { lam, sig: lam + 1 + Math.floor(rnd() * 6), u0: Math.floor(rnd() * 4) }; });
+    const R = Tc.ordonnancer(inst, { pol: ["spt", "fifo", "rr", "maxetat"][g % 4] }, "constant");
+    const sim = new Model.Sim({ agents: inst.agents, word: Array.from(R.s) }), tr = E.trajectoire(sim, R.T);
+    const w = E.droits("egaux", inst.agents);
+    for (const val of Tc.VALS) {
+      const I = E.instant(tr, val, w, 0, R.T);
+      for (const k of Tc.NOTIONS) {
+        const M = Tc.marges(inst, R, val, k);
+        for (let i = 0; i < inst.n; i++) proche(M.m[i], I.marges[k][i], `${g} ${val} ${k} agent ${i}`);
+      }
+    }
+  }
+});
+
+test("Rejeu, travail restant : le rejeu de son propre panier redonne la vraie aire sous u (le FIFO préemptif est exact ici)", () => {
+  for (let g = 0; g < 20; g++) {
+    const inst = aleatoire(7500 + g, 12, 3, { H: 20 });
+    for (const pol of ["spt", "lpt", "edf", "rr"]) {
+      const R = Tc.ordonnancer(inst, { pol }, "travail"), n = inst.n;
+      for (let i = 0; i < n; i++) {
+        const B = Uint8Array.from(R.s.subarray(0, R.T), k => (k === i ? 1 : 0)), r = Tc.rejeuAgent(Tc.prepRejeu(inst, R, i), B);
+        let aire = 0; for (let t = 0; t < R.T; t++) aire += R.u[t * n + i];
+        assert.equal(r.sumU, aire, `${g} ${pol} agent ${i}`);
+        assert.equal(r.utiles, inst.taches.filter(x => x.a === i).reduce((s, x) => s + x.p, 0));
+      }
+    }
+  }
+});
+
+test("Évaluateur de l'énumération exacte : identique bit à bit à efficacite() et equite() sur la trajectoire rejouée", () => {
+  for (let g = 0; g < 25; g++) {
+    const inst = aleatoire(8000 + g, 8, 1 + (g % 3), { H: 10, wReel: true });
+    inst.agents = Tc.agentsDefaut(inst.n).map((a, i) => ({ ...a, u0: i }));
+    for (const mode of Tc.MODES) {
+      const Ev = Tc.evaluateur(inst, mode, 3);
+      for (const spec of SPECS) {
+        const R = Tc.ordonnancer(inst, spec, mode), e = Tc.efficacite(inst, R.C), q = Tc.equite(inst, R, { p: 3 });
+        for (const k of Tc.EFFICACITE) assert.ok(Object.is(Ev.surC(R.C, k), e[k]), `${g} ${mode} ${spec.pol} ${k}`);
+        for (const k of ["wfMax", "l2F", "fMax"]) assert.ok(Object.is(Ev.surC(R.C, k), q[k]), `${g} ${mode} ${k}`);
+        for (const k of Tc.ETAT) assert.ok(Object.is(Ev.surEtat(R.C, k), q[k]), `${g} ${mode} ${spec.pol} ${k} : ${Ev.surEtat(R.C, k)} ≠ ${q[k]}`);
+      }
+    }
+  }
+});
+
+test("Frontière de Pareto et prix de l'équité : un exemple à la main", () => {
+  const pts = [{ x: 10, y: 5 }, { x: 12, y: 3 }, { x: 11, y: 6 }, { x: 15, y: 3 }, { x: 20, y: 1 }, { x: 10, y: 5 }];
+  assert.deepEqual(Tc.frontiere(pts).map(q => [q.x, q.y]), [[10, 5], [12, 3], [20, 1]]);
+  const P = Tc.prixEquite(pts);
+  assert.equal(P.xmin, 10);
+  assert.deepEqual(P.marches.map(m => [m.U, m.pof]), [[1, 2], [3, 1.2], [5, 1], [6, 1]]);
+  assert.equal(Tc.prixEquite([{ x: 0, y: 1 }, { x: 3, y: 0 }]), null);       // meilleure efficacité nulle : PoF non défini
+});
+
+test("7. Option « exact » : sur 20 petites instances, aucun point de politique ne passe strictement sous la frontière exacte", () => {
+  const paires = [["sumWF", "aireMax"], ["sumC", "frustMax"], ["lmax", "lp"], ["sumT", "wfMax"], ["sumWC", "ecartAire"], ["cmax", "fMax"]];
+  let nbExact = 0;
+  for (let g = 0; g < 20; g++) {
+    const inst = aleatoire(9000 + g, 5 + (g % 5), 2 + (g % 3), { H: 6 + g % 7, wReel: g % 3 === 0 });
+    const mode = Tc.MODES[g % 3], [kx, ky] = paires[g % paires.length], opts = { p: 3 };
+    const X = Tc.exactComplet(inst, mode, kx, ky, opts);
+    nbExact += X.nb;
+    for (const P of Tc.politiquesTestees({ alpha: Tc.grilleDe(3, 7), beta: Tc.grilleDe(2, 5) })) {
+      const v = Tc.evaluer(inst, P.spec, mode, opts), x = v[kx], y = v[ky];
+      const tol = a => 1e-9 * Math.max(1, Math.abs(a));
+      // la frontière exacte domine (au sens large) le point de la politique
+      assert.ok(X.front.some(F => F.x <= x + tol(x) && F.y <= y + tol(y)), `${g} ${mode} ${P.id} (${x}, ${y}) sous la frontière`);
+      // et l'ordonnancement de la politique figure dans l'énumération
+      let vu = false; for (let k = 0; k < X.nb && !vu; k++) vu = Object.is(X.xs[k], x) && Object.is(X.ys[k], y);
+      assert.ok(vu, `${g} ${mode} ${P.id} absent de l'énumération`);
+    }
+  }
+  assert.ok(nbExact > 100);
+});
+
+test("Option « exact » : nombre d'ordonnancements (r = 0 : N!), refus au-delà de 9 tâches, notion de l'Équité jusqu'à 7", () => {
+  const inst = aleatoire(1, 6, 2, { zero: true });
+  assert.equal(Tc.exactComplet(inst, "age", "sumC", "aireMax").nb, 720);
+  const X = Tc.exactComplet(inst, "age", "sumC", "notion", { notion: { val: "delai", notion: "ef1" } });
+  assert.equal(X.nb, 720);
+  assert.equal(Tc.exactRefus(aleatoire(2, 10, 2), "aireMax"), "trop");
+  assert.equal(Tc.exactRefus(aleatoire(2, 8, 2), "notion"), "notion");
+  assert.equal(Tc.exactRefus(aleatoire(2, 9, 2), "aireMax"), null);
+  assert.throws(() => Tc.exactComplet(aleatoire(2, 10, 2), "age", "sumC", "aireMax"));
+});
