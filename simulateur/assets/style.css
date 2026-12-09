@@ -656,3 +656,81 @@ table.res.eqindtab td.num, table.res.eqidtab td.num, table.res.eqsyn td.num { fo
 @media (max-width: 980px), (max-height: 600px) {
   .equite { grid-template-columns: minmax(0, 1fr); overflow: visible; }
 }
+
+/* =============================================================================
+   Onglet « Tâches » : même grille que l'Équité (deux colonnes, une seule sous 900 px de large)
+   ============================================================================= */
+.taches { container: tkv / inline-size; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-content: start; }
+.taches > .card { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.taches > .wide { grid-column: 1 / -1; }
+@container tkv (max-width: 899px) { .taches > .card { grid-column: 1 / -1; } }
+.taches .chead > .label { margin-right: 0; }
+.taches .chead .spacer { flex: 1; }
+.taches .muted { color: var(--muted); font-weight: 400; }
+.knob.tkknob { grid-template-columns: minmax(0, 1fr) 96px; }
+.knob.tkknob input, .knob.tkknob select { padding: 3px 6px; font-size: 0.86rem; }
+.taches .dim { opacity: 0.5; }
+/* instance : tableau | générateur | constantes */
+.tkgrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 22px; align-items: start; }
+@container tkv (max-width: 899px) { .tkgrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tkgrid > .tkcol:first-child { grid-column: 1 / -1; } }
+@container tkv (max-width: 559px) { .tkgrid { grid-template-columns: minmax(0, 1fr); } }
+.tkcol { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.tkgen .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tktabwrap { max-height: 252px; overflow: auto; scrollbar-width: thin; }
+table.edit.tktab thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+table.edit.tktab td.x { width: 2.2rem; font-variant-numeric: tabular-nums; }
+table.edit.tktab input { width: 100%; min-width: 3.2rem; }
+table.edit.tktab select { padding: 3px 4px 3px 8px; font-size: 0.84rem; font-weight: 650; color: var(--c); min-width: 3.2rem; }
+table.edit.tktab .tkdel { font: inherit; font-size: 1rem; line-height: 1; color: var(--muted); background: none; border: 0; padding: 2px 6px; cursor: pointer; border-radius: 6px; }
+table.edit.tktab .tkdel:hover { color: var(--minus); background: var(--accent-soft); }
+table.edit.tkconst input { width: 100%; min-width: 3rem; }
+table.edit.tkconst td.x { text-align: center; }
+#tkinfo { flex: 1 1 18rem; }
+/* réglages : trois colonnes */
+.tkset { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 18px; }
+@container tkv (max-width: 899px) { .tkset { grid-template-columns: minmax(0, 1fr); } }
+.tkset .eqopt .seg button { white-space: nowrap; }
+.tknorm { display: grid; gap: 6px; }
+.taches .policy .tex { overflow-x: auto; overflow-y: hidden; }
+/* courbes */
+.chartbox.tkchart { height: clamp(220px, 32vh, 360px); }
+.chartbox.tkchart.small { height: clamp(150px, 20vh, 230px); }
+/* critères */
+
+table.res.tkres td.tot { font-weight: 650; }
+table.res.tkres td.worst { color: var(--minus); font-weight: 600; }
+table.res.tkres th .chip { width: 20px; height: 20px; font-size: 0.74rem; }
+.tkequhead { align-items: center; }
+.tkequhead .knob.tkknob { grid-template-columns: auto 72px; }
+.tknotion { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.tknotion .knob.tkknob { grid-template-columns: auto 150px; }
+/* vue Pareto */
+.tkparset { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.tkparset .knob.tkknob { grid-template-columns: auto 82px; }
+.tkparset .knob.tkknob select { width: 230px; }
+.tkparset .knob.tkknob:has(select) { grid-template-columns: auto 230px; }
+.tkopts { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.tkopts .knob.tkknob { grid-template-columns: auto 64px; }
+.tkpargrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px 18px; align-items: start; }
+@container tkv (max-width: 899px) { .tkpargrid { grid-template-columns: minmax(0, 1fr); } }
+.tkparcol { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.chartbox.tkparchart { height: clamp(320px, 52vh, 560px); }
+.chartbox.tkpofchart { height: clamp(170px, 24vh, 260px); }
+.tkptswrap { max-height: 240px; overflow: auto; scrollbar-width: thin; }
+table.res.tkpts tbody tr { cursor: pointer; }
+table.res.tkpts tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+table.res.tkpts td.c, table.res.tkpts th:last-child { text-align: center; }
+.legend.static > span { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 0; color: var(--muted); }
+.legend i.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg); }
+.legend i.sq { width: 8px; height: 8px; border-radius: 1px; background: var(--fg); }
+.legend i.cloud { width: 14px; height: 8px; background: radial-gradient(circle, var(--muted) 1px, transparent 1.5px) 0 0 / 4px 4px; }
+.legend.static i.dash { background: repeating-linear-gradient(90deg, var(--fg) 0 4px, transparent 4px 7px); }
+.taches .warn { color: var(--warn); }
+#tkparstatus { flex: 1 1 14rem; }
+@media (max-width: 980px), (max-height: 600px) {
+  .taches { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+}
+table.res.tkres td .fx { color: var(--muted); font-size: 0.76rem; line-height: 1.25; }
+table.res.tkres td:first-child { white-space: normal; }
+.taches .chead .legend.static { font-size: 0.8rem; }
+#tknorm .katex { font-size: 1em; }

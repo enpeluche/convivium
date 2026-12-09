@@ -514,13 +514,6 @@ const Taches = (() => {
     return null;
   }
   /**
-   * Tous les ordonnancements sans inactivité volontaire (à chaque date où la machine est libre, on essaie chaque tâche
-   * disponible ; si aucune ne l'est, la machine attend la prochaine arrivée) : c'est exactement l'ensemble des
-   * ordonnancements que peut produire une politique conservative. Générateur : rend { nb } de temps en temps (pour ne
-   * pas bloquer la page), puis { nb, xs, ys, front } : les critères kx (efficacité) et ky (équité) de chacun et la
-   * frontière de Pareto exacte. opts : { p, notion } comme equite().
-   */
-  /**
    * Évaluation rapide d'un ordonnancement complet donné par C (énumération exacte), sans allocation : mêmes calculs,
    * dans le même ordre, qu'efficacite(), equite() et la Machine (les valeurs sont identiques bit à bit, voir les tests).
    */

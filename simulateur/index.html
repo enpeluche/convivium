@@ -24,6 +24,7 @@
       <button type="button" role="tab" data-tab="sim" id="tab-sim" aria-controls="v-sim" data-i18n="tab_sim">Simulation</button>
       <button type="button" role="tab" data-tab="ana" id="tab-ana" aria-controls="v-ana" data-i18n="tab_ana">Analyse</button>
       <button type="button" role="tab" data-tab="eq" id="tab-eq" aria-controls="v-eq" data-i18n="tab_eq">Équité</button>
+      <button type="button" role="tab" data-tab="tasks" id="tab-tasks" aria-controls="v-tasks" data-i18n="tab_tasks">Tâches</button>
       <button type="button" role="tab" data-tab="play" id="tab-play" aria-controls="v-play" data-i18n="tab_play">À vous de jouer</button>
       <button type="button" role="tab" data-tab="model" id="tab-model" aria-controls="v-model" data-i18n="tab_model">Modèle</button>
       <button type="button" role="tab" data-tab="about" id="tab-about" aria-controls="v-about" data-i18n="tab_about">À propos</button>
@@ -376,6 +377,136 @@
 
     </section>
 
+    <!-- ============ Tâches : une instance d'ordonnancement (une machine, non préemptive), λ_i(t) et σ_i(t) déduits des tâches,
+         politiques classiques et fondées sur l'état, efficacité contre équité (taches.js, taches-ui.js). Indépendant des autres onglets. ============ -->
+    <section class="view taches" id="v-tasks" role="tabpanel" aria-labelledby="tab-tasks" hidden>
+      <!-- 1. Instance : tableau des tâches | générateur | constantes du mode constant -->
+      <div class="card wide tkinst">
+        <div class="chead">
+          <span class="label" data-i18n="tk_inst">Instance de tâches</span>
+          <span class="hint" id="tkinfo"></span>
+          <span class="spacer"></span>
+          <button class="btn ghost small" type="button" id="tkimp" data-i18n="tk_json_imp"></button>
+          <button class="btn ghost small" type="button" id="tkexp" data-i18n="tk_json_exp"></button>
+        </div>
+        <div class="tkgrid">
+          <div class="tkcol">
+            <div class="tablewrap tktabwrap"><table class="edit tktab">
+              <thead><tr><th>j</th><th data-i18n="tk_col_agent">agent</th><th data-i18n-title="tk_col_r_t">r</th><th data-i18n-title="tk_col_p_t">p</th><th data-i18n-title="tk_col_d_t">d</th><th data-i18n-title="tk_col_w_t">w</th><th></th></tr></thead>
+              <tbody id="tktasks"></tbody>
+            </table></div>
+            <div class="label-row"><button class="link" id="tkadd" type="button" data-i18n="tk_add_task"></button><span class="hint" data-i18n="tk_tab_hint"></span></div>
+            <p class="msg" id="tkmsg" role="status" hidden></p>
+          </div>
+          <div class="tkcol tkgen">
+            <span class="sublabel" data-i18n="tk_gen">Générateur</span>
+            <label class="knob tkknob"><span data-i18n="tk_gen_n">Agents</span><input type="number" id="tkgn" min="1" max="8" step="1"></label>
+            <label class="knob tkknob"><span data-i18n="tk_gen_h">Horizon d'arrivée</span><input type="number" id="tkgh" min="1" step="1"></label>
+            <label class="knob tkknob"><span data-i18n="tk_gen_rho">Charge visée</span><input type="number" id="tkgrho" min="0.05" max="5" step="0.05"></label>
+            <label class="knob tkknob"><span data-i18n="tk_gen_fam">Famille</span><select id="tkgfam"></select></label>
+            <label class="knob tkknob"><span data-i18n="tk_gen_seed">Graine</span><input type="number" id="tkgseed" step="1"></label>
+            <div class="row"><button class="btn primary small" type="button" id="tkgo" data-i18n="tk_gen_go"></button><button class="btn small" type="button" id="tknext" data-i18n="tk_gen_next"></button></div>
+            <p class="hint" id="tkfamhint"></p>
+          </div>
+          <div class="tkcol" id="tkconstcol">
+            <span class="sublabel" data-i18n="tk_const">Constantes du mode constant</span>
+            <div class="tablewrap"><table class="edit tkconst">
+              <thead><tr><th></th><th>λ</th><th>σ</th><th>u(0)</th><th data-i18n="col_x">x = λ/σ</th></tr></thead>
+              <tbody id="tkconst"></tbody>
+            </table></div>
+            <p class="hint" id="tkconsthint"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Réglages : mode, politique, paramètres -->
+      <div class="card wide tkset">
+        <div class="eqopt">
+          <span class="label" data-i18n="tk_mode">Mode</span>
+          <div class="seg" id="tkmode" role="group">
+            <button type="button" data-v="constant" data-i18n="tk_mode_constant"></button>
+            <button type="button" data-v="age" data-i18n="tk_mode_age"></button>
+            <button type="button" data-v="travail" data-i18n="tk_mode_travail"></button>
+          </div>
+          <div class="policy formula"><span class="tex" id="tkmodetex"></span></div>
+          <p class="hint eqnote" id="tkmodenote"></p>
+        </div>
+        <div class="eqopt">
+          <label class="label" for="tkpol" data-i18n="tk_pol">Politique</label>
+          <select id="tkpol"></select>
+          <div class="policy formula"><span class="tex" id="tkpoltex"></span></div>
+          <p class="hint eqnote" id="tkpolnote"></p>
+          <p class="hint eqnote" data-i18n="tk_ties"></p>
+        </div>
+        <div class="eqopt">
+          <span class="label" data-i18n="tk_params">Paramètres</span>
+          <label class="knob tkknob" id="tkalphabox"><span>α</span><input type="number" id="tkalpha" min="0" step="0.25"></label>
+          <label class="knob tkknob" id="tkbetabox"><span>β</span><input type="number" id="tkbeta" min="0" step="0.1"></label>
+          <div class="tknorm" id="tknormbox"><span class="sublabel" data-i18n="tk_norm"></span>
+            <div class="seg" id="tknorm" role="group"><button type="button" data-v="u" id="tknorm-u"></button><button type="button" data-v="ulam" id="tknorm-ulam"></button></div>
+            <p class="hint eqnote" data-i18n="tk_norm_hint"></p></div>
+          <label class="knob tkknob" id="tkseedbox"><span data-i18n="tk_seed_alea">Graine (aléatoire)</span><input type="number" id="tkseed" step="1"></label>
+        </div>
+      </div>
+
+      <!-- 3. Courbes : état u_i(t), puis λ_i(t) et σ_i(t) de l'agent choisi -->
+      <div class="card tkcourbes">
+        <div class="chead"><span class="ctitle" id="tkutitle"></span></div>
+        <div class="chartbox tkchart"><canvas id="c-tku"></canvas></div>
+        <div class="chead"><span class="ctitle" id="tklstitle"></span><span class="legend static" id="tklslegend"></span><span class="eqidagents" id="tkagents"></span></div>
+        <div class="chartbox tkchart small"><canvas id="c-tkls"></canvas></div>
+        <p class="hint" id="tklsnote"></p>
+      </div>
+
+      <!-- 4. Critères de la politique choisie -->
+      <div class="card tkcrit">
+        <span class="label" id="tkefftitle"></span>
+        <div class="tablewrap"><table class="res tkres" id="tkeff"></table></div>
+        <p class="hint" data-i18n="tk_cmax_note"></p>
+        <div class="label-row tkequhead"><span class="label" id="tkequtitle"></span>
+          <label class="knob tkknob tkp"><span>p</span><input type="number" id="tkp" min="1" step="0.5"></label></div>
+        <div class="tablewrap"><table class="res tkres" id="tkequ"></table></div>
+        <div class="tknotion">
+          <label class="knob tkknob"><span data-i18n="tk_nval">Valuation</span><select id="tknval"></select></label>
+          <label class="knob tkknob"><span data-i18n="tk_nnotion">Notion</span><select id="tknnotion"></select></label>
+        </div>
+        <p class="hint" id="tkreplaynote"></p>
+      </div>
+
+      <!-- 5. Frontière de Pareto et prix de l'équité -->
+      <div class="card wide tkpareto">
+        <div class="chead"><span class="label" data-i18n="tk_par_title">Frontière de Pareto</span><span class="hint" id="tkparstatus" role="status"></span>
+          <span class="spacer"></span><button class="btn ghost small" type="button" id="tkpngpar" data-i18n="png" data-i18n-title="png_title"></button></div>
+        <div class="tkparset">
+          <label class="knob tkknob"><span data-i18n="tk_par_x">Efficacité (abscisse)</span><select id="tkpx"></select></label>
+          <label class="knob tkknob"><span data-i18n="tk_par_y">Équité (ordonnée)</span><select id="tkpy"></select></label>
+          <label class="knob tkknob"><span data-i18n="tk_par_amax">α de 0 à</span><input type="number" id="tkamax" min="0" step="0.5"></label>
+          <label class="knob tkknob"><span data-i18n="tk_par_bmax">β de 0 à</span><input type="number" id="tkbmax" min="0" step="0.1"></label>
+          <label class="knob tkknob"><span data-i18n="tk_par_pts">Points par famille</span><input type="number" id="tknpts" min="2" max="41" step="1"></label>
+          <div class="tkopts">
+            <label class="toggle"><input type="checkbox" id="tkmulti"> <span data-i18n="tk_multi">Plusieurs instances</span></label>
+            <label class="knob tkknob tkN" id="tkNbox"><span>N</span><input type="number" id="tkN" min="2" max="200" step="1"></label>
+            <label class="toggle"><input type="checkbox" id="tkexact"> <span data-i18n="tk_exact">Exact</span></label>
+            <label class="toggle"><input type="checkbox" id="tkzoom"> <span data-i18n="tk_zoom">Cadrer sur la frontière</span></label>
+          </div>
+        </div>
+        <p class="msg" id="tkparmsg" role="status" hidden></p>
+        <div class="tkpargrid">
+          <div class="tkparcol">
+            <div class="chartbox tkparchart"><canvas id="c-tkpar"></canvas></div>
+            <div class="legend static" id="tkparlegend"></div>
+          </div>
+          <div class="tkparcol">
+            <span class="label" data-i18n="tk_pof_title">Prix de l'équité</span>
+            <div class="chartbox tkpofchart"><canvas id="c-tkpof"></canvas></div>
+            <p class="hint" id="tkpofnote"></p>
+            <div class="tablewrap tkptswrap"><table class="res tkpts" id="tkpts"></table></div>
+          </div>
+        </div>
+        <p class="hint" id="tkparnote"></p>
+      </div>
+    </section>
+
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
     <section class="view play" id="v-play" role="tabpanel" aria-labelledby="tab-play" hidden>
       <div class="gbar">
@@ -461,6 +592,7 @@
 </div>
 
 <input type="file" id="importfile" accept=".json,application/json" hidden>
+<input type="file" id="tkfile" accept=".json,application/json" hidden>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="assets/vendor/katex/katex.min.js"></script>
@@ -471,6 +603,8 @@
 <script src="assets/charts.js"></script>
 <script src="assets/equite.js"></script>
 <script src="assets/equite-ui.js"></script>
+<script src="assets/taches.js"></script>
+<script src="assets/taches-ui.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>
