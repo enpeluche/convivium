@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "machines": 2,
+  "agents": [
+    {"id":"A","lambda":1,"sigma":2,"u0":0},
+    {"id":"B","lambda":1,"sigma":2,"u0":0}
+  ],
+  "jobs": [
+    {"id":0,"agent":"A","r":0,"p":3,"d":3,"w":1},
+    {"id":1,"agent":"A","r":0,"p":3,"d":3,"w":1},
+    {"id":2,"agent":"B","r":0,"p":2,"d":2,"w":1},
+    {"id":3,"agent":"B","r":0,"p":2,"d":2,"w":1},
+    {"id":4,"agent":"B","r":0,"p":2,"d":2,"w":1}
+  ]
+}
