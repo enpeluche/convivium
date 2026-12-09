@@ -576,12 +576,15 @@ table.edit.eqw input { width: 5rem; }
 /* légende de la frise : barre verticale à droite, de la hauteur des lignes d'agents (cases de 30 px, à 7 px du haut) */
 .frisewrap { display: flex; align-items: flex-start; gap: 12px; }
 .frisewrap .chartbox { flex: 1; min-width: 0; }
-.eqscale { flex: none; display: grid; grid-template-columns: 10px auto auto; grid-template-rows: 1fr 1fr; column-gap: 6px; height: calc(var(--rows, 5) * 30px - 2px); margin-top: 7px; font-size: 0.8rem; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.eqscale { position: relative; flex: none; display: grid; grid-template-columns: 10px auto auto; grid-template-rows: 1fr 1fr; column-gap: 6px; height: calc(var(--rows, 5) * 30px - 2px); margin-top: 7px; font-size: 0.8rem; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; }
 .eqscale i { grid-column: 1; grid-row: 1 / 3; border-radius: 5px; border: 1px solid var(--line); }
 .eqscale b { font-weight: 600; color: var(--fg); grid-column: 2; }
 .eqscale span { grid-column: 3; }
 .eqscale .hi { grid-row: 1; align-self: start; }
 .eqscale .lo { grid-row: 2; align-self: end; }
+.eqscale .zero { position: absolute; left: -2px; display: flex; align-items: center; gap: 4px; transform: translateY(50%); font-style: normal; line-height: 1; color: var(--fg); pointer-events: none; }
+.eqscale .zero s { width: 14px; height: 2px; background: var(--fg); border-radius: 1px; }
+.eqscale .zero[hidden] { display: none; }
 table.res.eqsyn th { text-align: center; }
 table.res.eqsyn tbody tr { cursor: pointer; }
 table.res.eqsyn tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
