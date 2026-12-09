@@ -121,21 +121,35 @@ const EqUI = (() => {
   }
   const mix = (a, b, f) => `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
   function palette() { return { neg: rgb(Charts.css("--eq-neg")), mid: rgb(Charts.css("--eq-mid")), pos: rgb(Charts.css("--eq-pos")) }; }
-  /** Bornes de l'échelle : la pire violation et la plus grande marge respectée */
+  /** Bornes de l'échelle : la pire violation (min ≤ 0) et la plus grande marge respectée (max ≥ 0).
+      Les deux côtés partagent la même intensité S = max(|min|, max) : le côté qui domine se voit plus foncé. */
   function bornes(vals, k) {
     let neg = 0, pos = 0;
     for (const m of vals) { if (!Number.isFinite(m)) continue; if (E.violee(k, m)) neg = Math.max(neg, -m); else pos = Math.max(pos, m); }
-    return { neg: neg || 1, pos: pos || 1 };
+    const S = Math.max(neg, pos) || 1;
+    return { neg: S, pos: S, min: -neg, max: pos };
   }
-  /** Couleur d'une marge : une violation est toujours bien visible (au moins 30 % de rouge), même minuscule */
+  // intensité d'un écart a ≥ 0 à 0 : une violation est toujours bien visible (au moins 30 % de rouge), même minuscule
+  const rouge = (a, sc, P, cap = 1) => mix(P.mid, P.neg, cap * (0.3 + 0.7 * Math.sqrt(Math.min(1, a / sc.neg))));
+  const bleu = (a, sc, P, cap = 1) => mix(P.mid, P.pos, cap * (0.15 + 0.85 * Math.sqrt(Math.min(1, a / sc.pos))));
+  /** Couleur d'une marge */
   function couleur(m, k, sc, P, cap = 1) {
     if (!Number.isFinite(m)) return null;
-    if (E.violee(k, m)) return mix(P.mid, P.neg, cap * (0.3 + 0.7 * Math.sqrt(Math.min(1, -m / sc.neg))));
+    if (E.violee(k, m)) return rouge(-m, sc, P, cap);
     if (m <= E.EPS) return mix(P.mid, P.mid, 0);
-    return mix(P.mid, P.pos, cap * (0.15 + 0.85 * Math.sqrt(Math.min(1, m / sc.pos))));
+    return bleu(m, sc, P, cap);
   }
-  // dégradé de la légende, de bas (violée) en haut (respectée)
-  const gradient = P => `linear-gradient(0deg, ${mix(P.mid, P.neg, 1)}, ${mix(P.mid, P.neg, 0.3)} 49.5%, ${mix(P.mid, P.mid, 0)} 50%, ${mix(P.mid, P.pos, 0.15)} 50.5%, ${mix(P.mid, P.pos, 1)})`;
+  /** Dégradé de la légende, proportionnel : de la pire violation (en bas) à la plus grande marge (en haut), le 0 à sa place.
+      Renvoie le dégradé et la position z du 0 (de 0 en bas à 1 en haut). */
+  function gradient(sc, P) {
+    const span = sc.max - sc.min, mid = mix(P.mid, P.mid, 0);
+    if (!(span > 0)) return { bg: mid, z: null };
+    const z = -sc.min / span, N = 24, pc = p => `${(100 * p).toFixed(2)}%`, stops = [];
+    if (z > 0) for (let s = 0; s <= N; s++) stops.push(`${rouge(-sc.min * (1 - s / N), sc, P)} ${pc(Math.max(0, z - 0.006) * s / N)}`);
+    stops.push(`${mid} ${pc(z)}`);
+    if (z < 1) for (let s = 0; s <= N; s++) stops.push(`${bleu(sc.max * s / N, sc, P)} ${pc(Math.min(1, z + 0.006) + (1 - Math.min(1, z + 0.006)) * s / N)}`);
+    return { bg: `linear-gradient(0deg, ${stops.join(", ")})`, z };
+  }
 
   /* ---------- Canvas ---------- */
   function setup(cv) {
@@ -234,9 +248,14 @@ const EqUI = (() => {
       if (x >= L - 1 && x <= L + pw + 1) { g.strokeStyle = Charts.css("--fg"); g.lineWidth = 2; g.beginPath(); g.moveTo(x, T0 - 2); g.lineTo(x, T0 + n * rh + 2); g.stroke(); }
     }
     F = { L, T0, pw, rh, n, x0, x1, X, times, k, M, fin, t };
-    // légende : bornes de l'échelle
-    $("eqbar").style.background = gradient(P);
-    $("eqbarneg").textContent = fmt(-sc.neg); $("eqbarpos").textContent = fmt(sc.pos);
+    // légende : de la pire violation à la plus grande marge, le 0 à sa place
+    const gr = gradient(sc, P), bar = $("eqbar"), zero = $("eqbarzero"), hb = bar.clientHeight;
+    if (bar._bg !== gr.bg) { bar.style.background = bar._bg = gr.bg; }
+    $("eqbarneg").textContent = fmt(sc.min); $("eqbarpos").textContent = fmt(sc.max);
+    bar.parentElement.querySelector("span.lo").style.visibility = sc.min < 0 ? "" : "hidden";   // aucune violation : pas de « violée »
+    bar.parentElement.querySelector("span.hi").style.visibility = sc.max > 0 ? "" : "hidden";
+    zero.hidden = gr.z === null || gr.z * hb < 16 || (1 - gr.z) * hb < 16;   // sinon il chevaucherait une borne
+    if (!zero.hidden) zero.style.bottom = `${(100 * gr.z).toFixed(2)}%`;
     if (hovF) renderTipF();
   }
   /** Instants évalués couverts par l'abscisse px (une case, ou plusieurs dans une colonne de pixels) */
