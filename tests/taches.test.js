@@ -78,7 +78,7 @@ test("Critères d'efficacité : un exemple à la main, et les valeurs par agent 
   const inst = { n: 2, taches: [{ a: 0, r: 0, p: 3, d: 3, w: 2 }, { a: 1, r: 0, p: 1, d: 1, w: 1 }, { a: 1, r: 1, p: 2, d: 4, w: 1 }] };
   const R = Tc.ordonnancer(inst, { pol: "spt" });
   assert.deepEqual(Array.from(R.C), [6, 1, 3]);
-  assert.deepEqual(R.s, [1, 1, 1, 0, 0, 0]);
+  assert.deepEqual(Array.from(R.s), [1, 1, 1, 0, 0, 0]);
   const e = Tc.efficacite(inst, R.C);
   assert.equal(e.cmax, 6); assert.equal(e.sumC, 10); assert.equal(e.sumWC, 16); assert.equal(e.sumF, 9); assert.equal(e.sumWF, 15);
   assert.equal(e.lmax, 3); assert.equal(e.sumT, 3); assert.equal(e.nRetard, 1);
@@ -105,4 +105,109 @@ test("Générateur : reproductible par la graine, charge visée atteinte par age
   }
   assert.notDeepEqual(Tc.generer({ graine: 1 }).taches, Tc.generer({ graine: 2 }).taches);
   assert.equal(Tc.valider({ taches: [{ agent: "A", r: 0, p: 0, d: 1, w: 1 }] }).erreur, "tache");
+});
+
+/* ---------- Étape 2 : modes ---------- */
+const SPECS = [...Tc.CLASSIQUES.map(pol => ({ pol })), { pol: "maxetat" }, { pol: "maxetat", norm: "ulam" },
+  { pol: "h_spt", alpha: 1.5 }, { pol: "h_wspt", alpha: 0.7 }, { pol: "h_edf", beta: 0.3 }];
+const somme = (L, f) => L.reduce((s, x, k) => s + f(x, k), 0);
+const proche = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)), `${msg} : ${a} ≠ ${b}`);
+/** u(t+1) = max(0, u + λ − σ) si i servi, u + λ sinon, pour tout i et tout t (à 10⁻⁹ près) */
+function verifieDynamique(R, msg) {
+  const n = R.n;
+  for (let t = 0; t < R.T; t++) for (let i = 0; i < n; i++) {
+    const u = R.u[t * n + i], l = R.lam[t * n + i], s = R.sig[t * n + i];
+    proche(R.u[(t + 1) * n + i], R.s[t] === i ? Math.max(0, u + l - s) : u + l, `${msg} t=${t} i=${i}`);
+  }
+}
+
+test("1. Âge pondéré : Σ_t σ_i(t) = Σ_{j de i} w_j F_j et Σ_t u_i(t) = Σ_{j de i} w_j F_j (F_j − 1)/2, pour chaque agent", () => {
+  for (let g = 0; g < 30; g++) for (const wReel of [false, true]) {
+    const inst = aleatoire(2000 + g, 10 + (g % 9), 1 + (g % 4), { wReel, H: 25 });
+    for (const spec of SPECS) {
+      const R = Tc.ordonnancer(inst, spec, "age"), n = inst.n, msg = `${g} ${spec.pol} ${wReel ? "w réels" : ""}`;
+      verifieDynamique(R, msg);
+      for (let i = 0; i < n; i++) {
+        const mine = inst.taches.map((x, j) => ({ ...x, F: R.C[j] - x.r })).filter(x => x.a === i);
+        let releve = 0, aire = 0;
+        for (let t = 0; t < R.T; t++) releve += R.sig[t * n + i];
+        for (let t = 0; t <= R.T; t++) { aire += R.u[t * n + i]; assert.ok(R.u[t * n + i] >= 0); }
+        proche(releve, somme(mine, x => x.w * x.F), `${msg} soulagement ${i}`);
+        proche(aire, somme(mine, x => x.w * x.F * (x.F - 1) / 2), `${msg} aire ${i}`);
+        if (!wReel) { assert.equal(releve, somme(mine, x => x.w * x.F)); assert.equal(aire, somme(mine, x => x.w * x.F * (x.F - 1) / 2)); }
+        // la formule directe, recalculée ici, à chaque instant
+        for (let t = 0; t <= R.T; t++) proche(R.u[t * n + i], somme(mine, (x, k) => (x.r <= t && t < x.F + x.r ? x.w * (t - x.r) : 0)), `${msg} formule t=${t}`);
+      }
+    }
+  }
+});
+
+test("2. Travail restant : u_i ≥ 0, retour à 0 quand l'agent n'a plus de tâche, Σ des services reçus = Σ p_j", () => {
+  for (let g = 0; g < 30; g++) {
+    const inst = aleatoire(3000 + g, 12, 1 + (g % 4), { H: 30 });
+    for (const spec of SPECS) {
+      const R = Tc.ordonnancer(inst, spec, "travail"), n = inst.n, msg = `${g} ${spec.pol}`;
+      verifieDynamique(R, msg);
+      for (let i = 0; i < n; i++) {
+        const mine = inst.taches.map((x, j) => ({ ...x, C: R.C[j] })).filter(x => x.a === i);
+        let serv = 0, servis = 0;
+        for (let t = 0; t < R.T; t++) { serv += R.sig[t * n + i]; if (R.s[t] === i) servis++; }
+        assert.equal(serv, somme(mine, x => x.p), `${msg} Σσ ${i}`);
+        assert.equal(servis, somme(mine, x => x.p), `${msg} instants servis ${i}`);
+        for (let t = 0; t <= R.T; t++) {
+          const u = R.u[t * n + i];
+          assert.ok(u >= 0, `${msg} u ≥ 0`);
+          // aucune tâche de i arrivée avant t et pas finie : u_i(t) = 0 (en particulier après sa dernière tâche)
+          if (!mine.some(x => x.r < t && t < x.C)) assert.equal(u, 0, `${msg} retour à 0 en t=${t}`);
+        }
+        const fin = Math.max(0, ...mine.map(x => x.C));
+        for (let t = fin; t <= R.T; t++) assert.equal(R.u[t * n + i], 0);
+      }
+    }
+  }
+});
+
+test("5. Hybrides : α = 0 donne exactement SPT et WSPT, β = 0 exactement EDF (tous les modes)", () => {
+  for (let g = 0; g < 60; g++) {
+    const inst = aleatoire(4000 + g, 14, 1 + (g % 5), { wReel: g % 2 === 1, H: 15 + g % 20 });
+    for (const mode of Tc.MODES) for (const [h, c, k] of [["h_spt", "spt", "alpha"], ["h_wspt", "wspt", "alpha"], ["h_edf", "edf", "beta"]]) {
+      const A = Tc.ordonnancer(inst, { pol: h, [k]: 0 }, mode), B = Tc.ordonnancer(inst, { pol: c }, mode);
+      assert.deepEqual(A.ordre, B.ordre, `${g} ${mode} ${h}`);
+      assert.deepEqual(A.C, B.C); assert.deepEqual(A.u, B.u);
+    }
+  }
+});
+
+test("6. Mode constant : la trajectoire est celle du simulateur actuel (Model.Sim, suite imposée), bit à bit", () => {
+  for (let g = 0; g < 30; g++) {
+    const inst = aleatoire(5000 + g, 10, 1 + (g % 4), { H: 30 }), rnd = Model.mulberry(g + 1);
+    inst.agents = Array.from({ length: inst.n }, () => { const lam = 1 + Math.floor(rnd() * 4); return { lam, sig: lam + 1 + Math.floor(rnd() * 8), u0: Math.floor(rnd() * 5) }; });
+    for (const spec of SPECS) {
+      const R = Tc.ordonnancer(inst, spec, "constant"), n = inst.n;
+      const S = new Model.Sim({ agents: inst.agents, word: Array.from(R.s) });   // −1 : personne servie
+      S.ensure(R.T);
+      for (let t = 0; t <= R.T; t++) for (let i = 0; i < n; i++) assert.ok(Object.is(S.U(t, i), R.u[t * n + i]), `${g} ${spec.pol} t=${t} i=${i}`);
+      verifieDynamique(R, `${g} ${spec.pol}`);
+    }
+  }
+});
+
+test("Rejouer un ordonnancement par ses dates de fin redonne la même trajectoire (tous les modes)", () => {
+  for (let g = 0; g < 20; g++) {
+    const inst = aleatoire(6000 + g, 11, 3, { wReel: true });
+    for (const mode of Tc.MODES) for (const spec of SPECS) {
+      const A = Tc.ordonnancer(inst, spec, mode), B = Tc.rejouer(inst, A.C, mode);
+      for (const k of ["T", "C", "S", "s", "job", "u", "lam", "sig"]) assert.deepEqual(B[k], A[k], `${g} ${mode} ${spec.pol} ${k}`);
+    }
+  }
+});
+
+test("Max-état et hybrides regardent bien l'état : un exemple à la main (âge pondéré)", () => {
+  // A : une tâche longue arrivée en 0 ; B : une de durée 3 arrivée en 0, puis une courte en 3. Hybride SPT (α = 2) :
+  // en 0, les âges sont nuls, 1/3 > 1/5 → B ; en 3, âge de A = 3 : (1 + 3)²/5 = 3,2 > (1 + 0)²/1 → A, quand SPT prend B.
+  // Max-état : en 0, égalité des états (0) → plus petit r, puis plus petit indice : A ; en 5, âge de B 5 contre … → B.
+  const inst = { n: 2, taches: [{ a: 0, r: 0, p: 5, d: 9, w: 1 }, { a: 1, r: 0, p: 3, d: 9, w: 1 }, { a: 1, r: 3, p: 1, d: 9, w: 1 }] };
+  assert.deepEqual(Tc.ordonnancer(inst, { pol: "spt" }, "age").ordre, [1, 2, 0]);
+  assert.deepEqual(Tc.ordonnancer(inst, { pol: "h_spt", alpha: 2 }, "age").ordre, [1, 0, 2]);   // (1+3)²/5 = 3,2 > (1+0)²/1
+  assert.deepEqual(Tc.ordonnancer(inst, { pol: "maxetat" }, "age").ordre, [0, 1, 2]);   // en 5 : tâche 1 (r 0) avant 2 (r 3)
 });
