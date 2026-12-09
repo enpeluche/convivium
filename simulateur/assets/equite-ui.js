@@ -54,7 +54,7 @@ const EqUI = (() => {
   const plain = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
 
   /* ---------- Calculs ----------
-     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, fen, ifen, win, pas, ms, courbe: [{ win, pas, idx }], tailles }
+     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, fen, ifen, win, pas, courbe: [{ win, pas, idx }], tailles }
      ipre, ifen : index de synthèse (E.indexSynthese), lus à l'instant t par E.syntheseJusqua. */
   function droitsCourants(n) {
     if (st.droits === "contrat" && !E.contratValide(st.contrat, n)) st.contrat = Array(n).fill(1);
@@ -62,7 +62,6 @@ const EqUI = (() => {
   }
   const horizon = t => Math.min(MAX_T, Math.max(MIN_H, 2 * t));
   function calcule(T) {
-    const t0 = performance.now();
     const w = droitsCourants(sim.n), wkey = Array.from(w).join(","), win = Math.max(1, Math.min(st.w, T));
     const same = C && C.sim === sim && C.T === T;
     const traj = same ? C.traj : E.trajectoire(sim, T);
@@ -72,7 +71,7 @@ const EqUI = (() => {
     let fen = preOk && C.win === win ? C.fen : null, pas = fen ? C.pas : 1, ifen = fen ? C.ifen : null;
     if (!fen) { pas = E.pasFenetres(traj, st.val, win, BUDGET); fen = E.fenetres(traj, st.val, w, win, pas); ifen = E.indexSynthese(fen); }
     const courbe = preOk ? C.courbe : null;
-    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, fen, ifen, win, pas, ms: performance.now() - t0,
+    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, fen, ifen, win, pas,
       courbe: courbe || [], tailles: preOk ? C.tailles : E.taillesFenetres(T) };
     if (!courbe) lanceCourbe();
     viewsStale = true;
@@ -460,10 +459,9 @@ const EqUI = (() => {
   }
   function renderStatus() {
     if (!C) return;
-    const L = [tr("eq_status", { T: C.T, ms: fmt(Math.round(C.ms)) })];
+    const L = [];                                         // seulement les avertissements ; rien sinon
     if (C.pas > 1) L.push(tr("eq_status_pas", { w: C.win, p: C.pas }));
     if (Math.floor(tc) > MAX_T) L.push(tr("eq_cap", { max: MAX_T }));
-    if (C.courbe.length < C.tailles.length) L.push(tr("eq_courbe_calc", { k: C.courbe.length, n: C.tailles.length }));
     $("eqstatus").textContent = L.join(" ");
   }
   function flash(html, id) {

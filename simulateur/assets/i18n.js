@@ -239,7 +239,7 @@ const I18N = {
     eq_courbe_calc: "Courbe : {k} tailles sur {n}…",
     eq_courbe_sample: "Fenêtres échantillonnées à partir de w = {w} (une sur {p} au plus).",
     eq_tip_pas: "une fenêtre sur {p}", eq_tip_setw: "Clic : analyser les fenêtres de cette taille",
-    eq_status: "Calculé jusqu'à t = {T} en {ms} ms.", eq_cap: "L'analyse s'arrête à t = {max}.", eq_status_pas: "Fenêtres de taille {w} : une fin de fenêtre sur {p} (échantillonnage, pour rester rapide).",
+    eq_cap: "L'analyse s'arrête à t = {max}.", eq_status_pas: "Fenêtres de taille {w} : une fin de fenêtre sur {p} (échantillonnage, pour rester rapide).",
 
     presets: {
       eq5: "Équilibre",
@@ -492,7 +492,7 @@ const I18N = {
     eq_courbe_calc: "Curve: {k} sizes out of {n}…",
     eq_courbe_sample: "Windows sampled from w = {w} (at most one in {p}).",
     eq_tip_pas: "one window in {p}", eq_tip_setw: "Click: analyse windows of this size",
-    eq_status: "Computed up to t = {T} in {ms} ms.", eq_cap: "The analysis stops at t = {max}.", eq_status_pas: "Windows of size {w}: one window end in {p} (sampling, to stay fast).",
+    eq_cap: "The analysis stops at t = {max}.", eq_status_pas: "Windows of size {w}: one window end in {p} (sampling, to stay fast).",
 
     presets: {
       eq5: "Balance",
