@@ -11,8 +11,10 @@ Il suffit d'ouvrir `index.html` dans un navigateur, sans serveur ni connexion In
 | Fichier | Rôle |
 |---|---|
 | `assets/model.js` | Dynamique, politiques (argmax u/λ avec la fonction de choix χ, tourniquet simple, suite imposée), apports ponctuels et puissance de la ressource (calcul exact), frustration relative (progrès P, R, U), charge X, parts de référence, détection de période. Se charge aussi dans Node (`require`), pour les tests |
+| `assets/equite.js` | Calcul de l'onglet Équité : droits, valuations (comptage, services utiles et délai par rejeu de la dynamique), marges signées des notions, échelles (préfixes, fenêtres, final), synthèse. Ne dépend que de `model.js` ; se charge aussi dans Node, pour les tests |
+| `assets/equite-ui.js` | Interface de l'onglet Équité : réglages, frise de violation, synthèse, matrice d'envie, courbe de la marge minimale selon la taille de fenêtre |
 | `assets/charts.js` | Tracés canvas : courbes (survol, halo, infobulle, bande des agents servis) et histogramme besoins / parts |
-| `assets/app.js` | Interface : éditeur d'agents, lecture, tableaux, exports, sauvegarde, liens de scénario (`readURL`, `simLink`), « À vous de jouer » (`GAME`). **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
+| `assets/app.js` | Interface : onglets, éditeur d'agents, lecture, tableaux, exports, sauvegarde, liens de scénario (`readURL`, `simLink`), « À vous de jouer » (`GAME`). **Le bloc `ABOUT` en tête définit le nom, le rôle et les liens.** |
 | `assets/i18n.js` | Les textes de l'interface, en français et en anglais |
 | `assets/model-text.js` | La page « Modèle », en LaTeX (rendu par KaTeX), en français et en anglais, avec la figure de la dynamique |
 | `assets/vendor/katex/` | KaTeX 0.16.11 (licence MIT), embarqué pour marcher hors ligne |
@@ -31,6 +33,22 @@ Le bloc **Frustration relative** de l'onglet Simulation ajoute une deuxième sou
 Avec tous les μ à 0 (le défaut), rien ne change : la simulation, les sauvegardes, les liens et les exports sont ceux d'avant. Dès qu'un μ est positif, un menu **mesure** (u, R ou U) apparaît dans la barre de lecture : les courbes, les indicateurs et les tableaux de la Simulation et de l'Analyse le suivent, sauf le régime asymptotique, qui reste celui de u. Les CSV gagnent les colonnes P et R, et le réglage passe par le lien complet `#s=…`.
 
 Dans le code : `cfg.rel = { mu: [...], beta, agregat: "moyenne" | "max", comparaison_si_attente, decision: "u" | "U" }`, et `sim.val(t, i, "u" | "R" | "U")`, `sim.meanVal(t, i, mesure)`. Tests : `node --test` à la racine du dépôt.
+
+## Équité
+
+L'onglet **Équité** mesure, sur la trajectoire de l'onglet Simulation, à quel point des notions d'équité de la division équitable sont respectées ou violées. Il lit s(t) et u(t) sans rien changer à la simulation ; la lecture se met en pause quand on l'ouvre, car l'onglet a son propre horizon T.
+
+Chaque instant k est un bien indivisible, donné à s(k) ; le panier de i est B_i(t) = {k < t : s(k) = i}.
+
+- **Valuations** : *comptage* (|B|) ; *services utiles* (|B| − Σ γ_i^B : pour évaluer un panier B, même celui d'un autre agent, on rejoue la dynamique de i en le servant exactement aux instants de B, depuis u_i(0)) ; *délai*, un coût, c_i(B) = (1/L) Σ u_i^B(k)/λ_i (loi de Little), dont les notions regardent le délai évité G = c(∅) − c(B).
+- **Droits** w (de somme 1) : égaux, besoin x/X, rationné, contractuels (saisis puis renormalisés), et, en plus, les parts de référence de l'onglet Analyse.
+- **Notions**, chacune avec une marge signée (positive : respectée) : WPROP, WPROP1, EF, EF1, WEF, et le quota (comptage seulement).
+- **Échelles** : pour tout t (paniers B(t), le « T » de TEF1) ; fenêtres glissantes [t − w, t), rejouées depuis l'état réel u_i(t − w) ; final (t = T).
+- **Graphiques** : frise de violation (agents × temps), synthèse (notion × échelle : part violée et pire marge), matrice d'envie à l'instant choisi, marge minimale selon la taille de fenêtre w.
+
+Le calcul est incrémental (un pas de rejeu par instant ; pour EF1 et WPROP1, le meilleur bien à retirer ou à ajouter est suivi exactement par une petite frontière de Pareto). L'horizon est plafonné à 20 000 instants ; au-delà d'un budget de calcul, les fins de fenêtre sont échantillonnées, et l'onglet le dit. La courbe en w se calcule par morceaux, sans bloquer la page. Les réglages de l'onglet sont gardés à part (`localStorage`, clé `convivium-simulateur-equite-v1`) : la sauvegarde, les liens et les exports du simulateur sont inchangés.
+
+Dans le code : `Equite.trajectoire(sim, T)`, puis `Equite.prefixe(tr, val, w)`, `Equite.fenetres(tr, val, w, taille, pas)`, `Equite.instant(tr, val, w, a, t)` et `Equite.synthese(res)`. Tests : `tests/equite.test.js` (`node --test` à la racine du dépôt).
 
 ## À vous de jouer
 

@@ -23,6 +23,7 @@
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="sim" id="tab-sim" aria-controls="v-sim" data-i18n="tab_sim">Simulation</button>
       <button type="button" role="tab" data-tab="ana" id="tab-ana" aria-controls="v-ana" data-i18n="tab_ana">Analyse</button>
+      <button type="button" role="tab" data-tab="eq" id="tab-eq" aria-controls="v-eq" data-i18n="tab_eq">Équité</button>
       <button type="button" role="tab" data-tab="play" id="tab-play" aria-controls="v-play" data-i18n="tab_play">À vous de jouer</button>
       <button type="button" role="tab" data-tab="model" id="tab-model" aria-controls="v-model" data-i18n="tab_model">Modèle</button>
       <button type="button" role="tab" data-tab="about" id="tab-about" aria-controls="v-about" data-i18n="tab_about">À propos</button>
@@ -257,6 +258,99 @@
       </div>
     </section>
 
+    <!-- ============ Équité : la trajectoire de la simulation, au regard de notions d'équité (equite.js, equite-ui.js) ============ -->
+    <section class="view equite" id="v-eq" role="tabpanel" aria-labelledby="tab-eq" hidden>
+      <aside class="card side">
+        <div class="group">
+          <span class="label" data-i18n="eq_traj">Trajectoire analysée</span>
+          <p class="eqtraj" id="eqtraj"></p>
+          <button class="link" id="eqtosim" type="button" data-i18n="eq_tosim">Changer de scénario ou de politique (onglet Simulation)</button>
+          <label class="knob eqknob" data-i18n-title="eq_T_title"><span data-i18n="eq_T">Horizon T</span>
+            <input type="number" id="eqT" min="1" max="20000" step="1"></label>
+          <p class="msg" id="eqTmsg" role="status" hidden></p>
+        </div>
+
+        <div class="group">
+          <span class="label" data-i18n="eq_val">Valuation</span>
+          <div class="seg" id="eqval" role="group">
+            <button type="button" data-v="comptage" data-i18n="eq_val_comptage">Comptage</button>
+            <button type="button" data-v="utiles" data-i18n="eq_val_utiles">Services utiles</button>
+            <button type="button" data-v="delai" data-i18n="eq_val_delai">Délai</button>
+          </div>
+          <div class="policy"><span class="tex" id="eqvaltex"></span><span class="hint" id="eqvalhint"></span></div>
+        </div>
+
+        <div class="group">
+          <label class="label" for="eqdroits" data-i18n="eq_droits">Droits w</label>
+          <select id="eqdroits"></select>
+          <p class="hint" id="eqdroitshint"></p>
+          <div class="tablewrap"><table class="edit eqw">
+            <thead><tr><th></th><th data-i18n="col_x">x = λ/σ</th><th id="eqwhead" data-i18n="eq_col_saisi">saisi</th><th>w</th></tr></thead>
+            <tbody id="eqwtab"></tbody>
+          </table></div>
+          <p class="msg" id="eqwmsg" role="status" hidden></p>
+        </div>
+
+        <div class="group">
+          <span class="label" data-i18n="eq_echelle">Échelle de temps</span>
+          <div class="seg" id="eqech" role="group">
+            <button type="button" data-v="prefixe" data-i18n="eq_ech_prefixe">Pour tout t</button>
+            <button type="button" data-v="fenetre" data-i18n="eq_ech_fenetre">Fenêtres</button>
+            <button type="button" data-v="final" data-i18n="eq_ech_final">Final</button>
+          </div>
+          <label class="knob eqknob" id="eqwbox"><span data-i18n="eq_w">Taille des fenêtres w</span>
+            <input type="number" id="eqw" min="1" step="1"></label>
+          <p class="hint" id="eqechhint"></p>
+        </div>
+
+        <div class="group">
+          <span class="label" data-i18n="eq_notion">Notion de la frise</span>
+          <div class="eqchoice" id="eqnotion" role="group">
+            <button type="button" data-v="wprop">WPROP</button><button type="button" data-v="wprop1">WPROP1</button><button type="button" data-v="ef">EF</button>
+            <button type="button" data-v="ef1">EF1</button><button type="button" data-v="wef">WEF</button><button type="button" data-v="quota">Quota</button>
+          </div>
+          <div class="policy"><span class="tex" id="eqnotiontex"></span><span class="hint" id="eqnotionhint"></span></div>
+        </div>
+        <p class="hint eqstatus" id="eqstatus" role="status"></p>
+      </aside>
+
+      <div class="eqmain">
+        <div class="card wide">
+          <div class="chead">
+            <span class="ctitle" id="eqfrisetitle"></span>
+            <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
+          </div>
+          <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
+          <div class="eqscale"><span data-i18n="eq_viol">violée</span><b id="eqbarneg"></b><i id="eqbar"></i><b id="eqbarpos"></b><span data-i18n="eq_resp">respectée</span></div>
+          <p class="hint" data-i18n="eq_frise_hint"></p>
+        </div>
+
+        <div class="card wide">
+          <span class="label" id="eqsyntitle"></span>
+          <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
+          <p class="hint"><span data-i18n="eq_syn_hint"></span> <span id="eqsynnote"></span></p>
+        </div>
+
+        <div class="card">
+          <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
+          <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
+          <label class="knob eqtsel"><span><span data-i18n="eq_tsel">Instant</span> t = <b id="eqtselval"></b></span>
+            <input type="range" id="eqtsel" min="1" max="1" step="1"></label>
+          <p class="hint" id="eqmathint"></p>
+        </div>
+
+        <div class="card">
+          <div class="chead">
+            <span class="label" data-i18n="eq_courbe_title">Marge minimale selon la taille de fenêtre w</span>
+            <button class="btn ghost small" type="button" id="eqpngcourbe" data-i18n="png" data-i18n-title="png_title"></button>
+          </div>
+          <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
+          <div class="legend" id="eqlegend"></div>
+          <p class="hint"><span data-i18n="eq_courbe_hint"></span> <span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
     <section class="view play" id="v-play" role="tabpanel" aria-labelledby="tab-play" hidden>
       <div class="gbar">
@@ -350,6 +444,8 @@
 <script src="assets/model-text.js"></script>
 <script src="assets/model.js"></script>
 <script src="assets/charts.js"></script>
+<script src="assets/equite.js"></script>
+<script src="assets/equite-ui.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>
