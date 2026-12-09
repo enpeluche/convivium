@@ -631,7 +631,36 @@ const Equite = (() => {
     return B.length - m;
   }
 
-  return { VALUATIONS, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, notionsPour, pourquoiPas, violee, droits, contratValide,
+  /* ---------- Format des nombres de l'onglet (un seul, partout) ----------
+     |v| < 10 : 2 décimales ; 10 ≤ |v| < 100 : 1 ; 100 ≤ |v| < 1000 : 0 ; au-delà : entier, sans séparateur de milliers.
+     La tranche se choisit après l'arrondi : 9,996 → 10,0 et 99,96 → 100.
+     Arrondi au plus proche, la moitié vers le haut (en valeur absolue), sur l'écriture décimale la plus courte du nombre
+     (celle de String(v)) : 3,245 → 3,25 et 1,005 → 1,01, comme on l'arrondirait à la main ; toFixed arrondirait la
+     valeur binaire (1,005 y vaut 1,00499…, d'où 1,00).
+     Signe moins U+2212 (de la largeur d'un chiffre) ; il reste quand l'arrondi donne 0 (−0,004 → −0,00 : une marge
+     négative, même minuscule, est une violation) ; un 0 exact (|v| < 5·10⁻¹⁰, le bruit de calcul) s'écrit 0,00.
+     Séparateur décimal de la langue : virgule en français, point en anglais. ±∞ : « ∞ », « −∞ » ; non fini : « — ». */
+  function arrondi(a, d) {
+    const s = String(a);
+    if (/e/i.test(s)) return a.toFixed(d);                       // < 10⁻⁶ ou ≥ 10²¹ : l'arrondi binaire suffit
+    const [ip, fp = ""] = s.split(".");
+    if (fp.length <= d) return d ? `${ip}.${fp.padEnd(d, "0")}` : ip;
+    let dg = ip + fp.slice(0, d);
+    if (fp.charCodeAt(d) >= 53) dg = (BigInt(dg) + 1n).toString().padStart(dg.length, "0");   // chiffre suivant ≥ 5
+    return d ? `${dg.slice(0, dg.length - d)}.${dg.slice(dg.length - d)}` : dg;
+  }
+  function format(v, lang = "fr") {
+    if (v === Infinity) return "∞";
+    if (v === -Infinity) return "−∞";
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    const a = Math.abs(v) < 5e-10 ? 0 : Math.abs(v);
+    let d = a < 10 ? 2 : a < 100 ? 1 : 0, s = arrondi(a, d);
+    if (d === 2 && Number(s) >= 10) s = arrondi(a, d = 1);
+    if (d === 1 && Number(s) >= 100) s = arrondi(a, d = 0);
+    return (a > 0 && v < 0 ? "−" : "") + (lang === "en" ? s : s.replace(".", ","));
+  }
+
+  return { VALUATIONS, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, format, notionsPour, pourquoiPas, violee, droits, contratValide,
     trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
     coutFenetre, taillesFenetres, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
 })();

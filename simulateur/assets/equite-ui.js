@@ -33,6 +33,11 @@ const EqUI = (() => {
   const NOMS = { wprop: "WPROP", wprop1: "WPROP1", prop: "PROP", mms: "MMS", quota: "Quota", couverture: "Couverture", ef: "EF", ef1: "EF1",
     efx: "EFX", wef: "WEF", wef1: "WEF1", eq: "EQ", eq1: "EQ1" };
   const nom = k => (k === "couverture" ? tr("eq_nom_couverture") : NOMS[k]);
+  /** Le seul format des nombres de l'onglet (voir Equite.format) : il remplace ici celui du reste du simulateur */
+  const fmt = v => E.format(v, state.lang);
+  const pctTxt = f => (Number.isFinite(f) ? fmt(100 * f) + "\u00a0%" : "—");
+  /** Largeur réservée aux nombres, selon la valuation (les grandes valeurs de l'aire sous N et du délai cumulé) */
+  const LARGES = ["aire_n", "delai_cumul"];
   /** Famille de la notion k (graphique de la marge minimale selon w : la famille de la notion choisie) */
   const famille = k => Object.keys(E.FAMILLES).find(f => E.FAMILLES[f].includes(k));
 
@@ -300,7 +305,7 @@ const EqUI = (() => {
      2. Tableau de synthèse à l'instant t : notion × échelle
      ============================================================================= */
   function renderSynthese() {
-    const n = C.traj.n, t = tCur, K = E.notionsPour(st.val), pct = f => (Number.isFinite(f) ? fmt(100 * f) + " %" : "—");
+    const n = C.traj.n, t = tCur, K = E.notionsPour(st.val), pct = pctTxt;
     const Sp = E.syntheseJusqua(C.ipre, t), Sf = E.syntheseJusqua(C.ifen, t);
     // où est la pire marge : dans l'infobulle de la case (la case garde une largeur fixe)
     const ou = (s, fen) => (s.agent < 0 ? "" : `${aname(s.agent)}, ${fen ? `[${s.t - C.win}, ${s.t})` : `t = ${s.t}`}`);
@@ -309,7 +314,9 @@ const EqUI = (() => {
     /** Pire marge des agents à l'instant t dans les marges M, et son agent */
     const pireA = M => { let fm = Infinity, fi = -1; if (t >= 1) for (let i = 0; i < n; i++) { const m = M[t * n + i]; if (m < fm) { fm = m; fi = i; } } return [fi < 0 ? NaN : fm, fi]; };
     const H = tr("eq_syn_cols").map(c => c.replace("{w}", C.win).replace("{T}", t));
-    let h = `<thead><tr><th rowspan="2">${H[0]}</th><th colspan="2">${H[1]}</th><th colspan="2">${H[2]}</th><th>${H[3]}</th><th>${H[4]}</th></tr>` +
+    // largeurs de colonnes fixes (table-layout: fixed) : rien ne bouge quand t ou les valeurs changent
+    let h = `<colgroup><col class="cn">${'<col class="cv">'.repeat(6)}</colgroup>` +
+      `<thead><tr><th rowspan="2">${H[0]}</th><th colspan="2">${H[1]}</th><th colspan="2">${H[2]}</th><th>${H[3]}</th><th>${H[4]}</th></tr>` +
       `<tr><th>${H[5]}</th><th>${H[6]}</th><th>${H[5]}</th><th>${H[6]}</th><th>${H[7]}</th><th>${H[8]}</th></tr></thead><tbody>`;
     for (const k of K) {
       const [mm, mi] = pireA(C.moy.m[k]), [fm, fi] = pireA(C.pre.m[k]);
@@ -343,7 +350,8 @@ const EqUI = (() => {
     const P = palette();
     let mx = 0; for (const row of env) for (const v of row) mx = Math.max(mx, Math.abs(v));
     const sc = { neg: mx || 1, pos: mx || 1 };
-    let h = `<thead><tr><th class="corner">${tr("eq_mat_corner")}</th>${Array.from({ length: n }, (_, j) => `<th>${chipName(j)}</th>`).join("")}</tr></thead><tbody>`;
+    let h = `<colgroup><col class="ch">${'<col class="cv">'.repeat(n)}</colgroup>` +
+      `<thead><tr><th class="corner">${tr("eq_mat_corner")}</th>${Array.from({ length: n }, (_, j) => `<th>${chipName(j)}</th>`).join("")}</tr></thead><tbody>`;
     for (let i = 0; i < n; i++) {
       h += `<tr data-agent="${i}"><th>${chipName(i)}</th>`;
       for (let j = 0; j < n; j++) {
@@ -355,7 +363,8 @@ const EqUI = (() => {
       h += "</tr>";
     }
     $("eqmat").innerHTML = h + "</tbody>";
-    $("eqmat").title = plain(tr(st.val === "delai" ? "eq_mat_hint_c" : "eq_mat_hint_v"));
+    $("eqmat").style.setProperty("--n", n);
+    $("eqmat").title = plain(tr(E.COUTS.includes(st.val) ? "eq_mat_hint_c" : "eq_mat_hint_v"));
     $("eqmattitle").textContent = tr("eq_mat_title", { t });
     $("eqmatwhere").textContent = fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t });
   }
@@ -372,7 +381,10 @@ const EqUI = (() => {
     .filter(d => d.syn.wprop.nb > 0);
   function drawCourbe() {
     const cv = $("c-eqcourbe"), [g, W, H] = setup(cv), K = notionsCourbe(), T = tCur, D = pointsCourbe(T);
-    const L = 52, R = 70, T0 = 12, B = 34, pw = W - L - R, ph = H - T0 - B;
+    // marge de droite : la place des noms écrits au bout des courbes (le plus long, en gras)
+    g.font = `600 11px ${Charts.css("--font")}`;
+    const R = 20 + Math.ceil(Math.max(0, ...K.map(k => g.measureText(nom(k)).width)));
+    const L = 52, T0 = 12, B = 34, pw = W - L - R, ph = H - T0 - B;
     G = null;
     if (pw < 40 || ph < 40 || T < 2 || !D.length) return;
     let lo = 0, hi = 0;
@@ -442,7 +454,7 @@ const EqUI = (() => {
     const rows = G.K.map(k => ({ k, s: best.syn[k] })).filter(r => Number.isFinite(r.s.pire)).sort((a, b) => a.s.pire - b.s.pire);
     el.innerHTML = `<b>w = ${best.win}</b>` + (best.pas > 1 ? ` <span class="muted">· ${tr("eq_tip_pas", { p: best.pas })}</span>` : "") +
       rows.map(({ k, s }) => `<div class="${k === st.notion ? "on" : ""}"><i class="key" style="background:${serieCol(k)}"></i>${nom(k)}` +
-        `<span class="v ${E.violee(k, s.pire) ? "minus" : ""}">${fmt(s.pire)}</span><span class="muted pct">${fmt(100 * s.frac)} %</span></div>`).join("") +
+        `<span class="v ${E.violee(k, s.pire) ? "minus" : ""}">${fmt(s.pire)}</span><span class="muted pct">${pctTxt(s.frac)}</span></div>`).join("") +
       `<div class="muted">${tr("eq_tip_setw")}</div>`;
     placeTip(el, cv, G.X(best.win), hovC.y);
   }
@@ -470,7 +482,7 @@ const EqUI = (() => {
       const zero = Math.abs(y) < ys * 1e-6;
       g.strokeStyle = zero ? Charts.css("--line-strong") : Charts.css("--grid"); g.lineWidth = zero ? 1.5 : 1;
       g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(L + pw, Y(y)); g.stroke();
-      g.fillStyle = Charts.css("--muted"); g.fillText(fmtAxe(Math.round(y / ys) * ys), L - 7, Y(y));
+      g.fillStyle = Charts.css("--muted"); g.fillText(fmt(Math.round(y / ys) * ys), L - 7, Y(y));
     }
     g.textAlign = "center"; g.textBaseline = "top";
     const xs = Math.max(1, Math.round(niceStep(T, Math.max(2, Math.floor(pw / 80)))));
@@ -502,10 +514,10 @@ const EqUI = (() => {
     if (t < 1) { $("eqind").innerHTML = ""; $("eqindwhere").textContent = ""; return; }
     const { a, P } = valeursA(t), I = E.indicateurs(P, n, C.w), rtv = E.rtvAgents(C.traj, a, t);
     $("eqindwhere").textContent = st.echelle === "fenetre" ? tr("eq_ind_where_fen", { a, t }) : tr("eq_ind_where_pre", { t });
-    let h = `<thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
+    let h = `<colgroup><col class="ca">${'<col class="cv">'.repeat(3)}</colgroup><thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>`;
     for (let i = 0; i < n; i++) h += `<tr data-agent="${i}" class="${i === st.agent ? "sel" : ""}" tabindex="0"><th>${chipName(i)}</th>` +
       `<td class="num">${fmt(I.v[i])}</td><td class="num">${fmt(I.v[i] / C.w[i])}</td><td class="num">${fmt(rtv[i])}</td></tr>`;
-    const tot = (lab, v) => `<tr class="tot"><th colspan="3">${lab}</th><td class="num">${v === -Infinity ? "−∞" : fmt(v)}</td></tr>`;
+    const tot = (lab, v) => `<tr class="tot"><th colspan="3">${lab}</th><td class="num">${fmt(v)}</td></tr>`;
     h += "</tbody><tfoot>" + tot(tr("eq_ind_util"), I.util) + tot(tr("eq_ind_egal"), I.egal) + tot(tr("eq_ind_nash"), I.nash) + "</tfoot>";
     $("eqind").innerHTML = h;
     $("eqind").querySelectorAll("tr[data-agent]").forEach(r => {
@@ -526,14 +538,17 @@ const EqUI = (() => {
     $("eqidagents").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { st.agent = +b.dataset.agent; save(); renderIndicateurs(); }));
     if (!$("eqidtex").dataset.ok) { tex($("eqidtex"), ID_TEX); $("eqidtex").dataset.ok = "1"; }
     const vals = [A.aireU, A.constante, A.aireN, A.aireG, A.ecart], sg = ["", "", "−", "+", ""];
-    $("eqidtab").innerHTML = "<tbody>" + rows.map((r, k) => `<tr class="${k === 4 ? "gap" : ""}"><th>${r}</th><td class="op">${sg[k]}</td>` +
-      `<td class="num">${k === 4 ? fmtEcart(vals[k]) : fmt(vals[k])}</td></tr>`).join("") + "</tbody>";
+    // l'écart s'écrit au même format que le reste (0,00 quand l'identité tient) ; sa valeur exacte est dans l'infobulle
+    $("eqidtab").innerHTML = `<colgroup><col><col class="co"><col class="cv"></colgroup><tbody>` + rows.map((r, k) => `<tr class="${k === 4 ? "gap" : ""}"><th>${r}</th><td class="op">${sg[k]}</td>` +
+      `<td class="num"${k === 4 ? ` title="${esc(ecartExact(vals[k]))}"` : ""}>${fmt(vals[k])}</td></tr>`).join("") + "</tbody>";
     $("eqidnote").innerHTML = A.applicable ? tr("eq_id_note") : `<span class="minus">${tr("eq_id_na")}</span>`;
   }
-  /** Écart de l'identité : une valeur minuscule s'écrit en notation scientifique, pour qu'on voie qu'elle n'est pas 0 */
-  const fmtEcart = v => (v === 0 ? "0" : Math.abs(v) < 1e-3 ? v.toExponential(1).replace("e", "·10^").replace(/\^(-?)\+?(\d+)/, (_, s, d) => `${s ? "⁻" : ""}${[...d].map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("")}`) : fmt(v));
-  /** Graduations d'axe : des nombres ronds, écrits sans zéros inutiles */
-  const fmtAxe = v => fmt(v);
+  /** Valeur exacte de l'écart de l'identité, pour l'infobulle : 0, ou la notation scientifique (erreur d'arrondi) */
+  const ecartExact = v => {
+    if (v === 0) return tr("eq_id_exact") + " 0";
+    const [m, e] = Math.abs(v).toExponential(1).split("e"), sup = d => [...d].map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]).join("");
+    return `${tr("eq_id_exact")} ${v < 0 ? "−" : ""}${state.lang === "en" ? m : m.replace(".", ",")}·10${e[0] === "-" ? "⁻" : ""}${sup(e.replace(/^[+-]/, ""))}`;
+  };
 
   /* =============================================================================
      Réglages (carte du haut)
@@ -568,10 +583,18 @@ const EqUI = (() => {
     wef: "\\forall j,\\; \\frac{v_i(B_i)}{w_i} \\ge \\frac{v_i(B_j)}{w_j}",
     quota: "\\bigl|\\,N_i - w_i\\,|M|\\,\\bigr| < 1",
   };
+  const DROITS_TEX = {
+    egaux: "w_i = 1/n",
+    besoin: "w_i = x_i / X",
+    rationne: "w_i \\propto x_i \\cdot \\min(1, 1/X)",
+    contrat: "w_i = c_i \\,/ \\textstyle\\sum_j c_j",
+    reference: "w_i = \\max(x_i, \\theta^*) \\text{ ou } x_i / X",
+  };
   function renderDroits() {
     const n = sim.n, w = C && C.sim === sim ? C.w : droitsCourants(n), contrat = st.droits === "contrat";
     $("eqdroits").value = st.droits;
     $("eqdroits").title = plain(tr("eq_droits_hint_" + st.droits));
+    tex($("eqdroitstex"), DROITS_TEX[st.droits]); $("eqdroitsbox").title = $("eqdroits").title;
     $("eqwhead").hidden = !contrat;
     $("eqwtab").innerHTML = Array.from({ length: n }, (_, i) => `<tr data-agent="${i}"><td>${chipName(i)}</td>` +
       `<td class="x">${fracStr(sim.lam[i], sim.sig[i])}</td>` +
@@ -595,6 +618,7 @@ const EqUI = (() => {
     notionOk();
     const cout = E.COUTS.includes(st.val);
     $("eqval").value = cout ? "delai" : st.val;
+    $("v-eq").classList.toggle("eqlarge", LARGES.includes(st.val));
     $("eqdelai").hidden = !cout;
     $("eqdelai").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.val));
     const vn = "eq_valnote_" + st.val, vt = tr(vn);

@@ -308,6 +308,7 @@
         <div class="eqopt">
           <label class="label" for="eqdroits" data-i18n="eq_droits">Droits w</label>
           <select id="eqdroits"></select>
+          <div class="policy formula" id="eqdroitsbox"><span class="tex" id="eqdroitstex"></span></div>
           <!-- quatre agents visibles, défilement au-delà -->
           <div class="tablewrap eqwwrap"><table class="edit eqw">
             <thead><tr><th></th><th data-i18n="col_x">x = λ/σ</th><th id="eqwhead" data-i18n="eq_col_saisi">saisi</th><th>w</th></tr></thead>
@@ -318,7 +319,8 @@
         <p class="hint eqstatus" id="eqstatus" role="status"></p>
       </div>
 
-      <div class="card wide">
+      <!-- deux colonnes : frise | matrice, synthèse | courbe en w, moyenne cumulée | indicateurs ; une seule colonne quand l'onglet a moins de 900 px de large -->
+      <div class="card eqfrise">
         <div class="chead">
           <span class="ctitle" id="eqfrisetitle"></span>
           <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
@@ -329,16 +331,16 @@
         </div>
       </div>
 
-      <div class="card wide">
+      <div class="card">
+        <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
+        <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
+      </div>
+
+      <div class="card eqsyncard">
         <span class="label" id="eqsyntitle"></span>
         <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
         <p class="hint" id="eqsynnote"></p>
         <p class="hint" id="eqsynabs"></p>
-      </div>
-
-      <div class="card">
-        <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
-        <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
       </div>
 
       <div class="card">
@@ -371,6 +373,7 @@
           <p class="hint" id="eqidnote"></p>
         </div>
       </div>
+
     </section>
 
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
