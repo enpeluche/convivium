@@ -23,6 +23,7 @@ const ICONS = {
   download: "M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z",
   play: "M8 5v14l11-7z",
   pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
+  plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
   link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
 };
 
@@ -147,7 +148,6 @@ function rebuild() {
   for (const c of Object.values(charts)) c.resetScale && c.resetScale();
   lastT = -1; dirty = true;
   renderRegMark();
-  renderRrWarn();
   renderPowerX();
   if (mes() !== selMes) renderSelects();                   // libellés des menus : u, R ou U
   save();
@@ -450,7 +450,7 @@ function renderAgents() {
   }));
   tb.querySelectorAll("tr").forEach(r => { r.onmouseenter = () => onHover("a" + r.dataset.agent); r.onmouseleave = () => onHover(null); });
   $("addagent").disabled = A.length >= Model.MAX_AGENTS;
-  $("addagent").title = A.length >= Model.MAX_AGENTS ? tr("agent_full") : "";
+  $("addagent").title = tr(A.length >= Model.MAX_AGENTS ? "agent_full" : "add_agent");
   renderRel();                                             // un μ par agent
 }
 function commitAgent(inp) {
@@ -581,6 +581,10 @@ function renderRel() {
   $("reldec").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === R.decision));
   const rr = c.policy === "rr" && !c.word;               // le tourniquet ne regarde aucun état
   $("reldec").hidden = rr; $("reldeclab").hidden = rr;
+  const w = POL_W[c.policy] && POL_W[c.policy][0];       // u/λ, u/σ, ou u seul
+  $("reldec-u").textContent = w ? `u / ${w}` : "u";
+  $("reldec-U").textContent = w ? `U / ${w} = (u + R) / ${w}` : "U = u + R";
+  renderPolTex();
   $("relzero").hidden = !R.on;
   renderMes();
 }
@@ -949,16 +953,21 @@ function matchPreset(c) {
 /**
  * Lien vers le réglage de la simulation : ?scenario=… s'il correspond à un scénario du menu, sinon les paramètres
  * qui le décrivent. Si le réglage a des options que les paramètres ne décrivent pas (apports, puissance, ex æquo
- * autres que A, B, C…), c'est le lien complet #s=… (full = true).
+ * autres que A, B, C…, politique u/σ ou u), c'est le lien complet #s=… (full = true).
  */
+const URL_POL = { argmax: "regle", rr: "tourniquet" };   // valeurs de ?politique= ; les autres politiques passent par #s=…
 function simLink() {
   const c = state.cfg, n = c.agents.length, id = gIds(n), q = [];
   const key = matchPreset(c);
   if (key) {
     q.push(["scenario", key]);
-    if (c.policy !== presetCfg(key).policy) q.push(["politique", c.policy === "rr" ? "tourniquet" : "regle"]);
+    if (c.policy !== presetCfg(key).policy) {
+      if (!URL_POL[c.policy]) return { url: shareLink(), full: true };
+      q.push(["politique", URL_POL[c.policy]]);
+    }
   } else {
-    const simple = !c.boosts.length && !c.powers.length && !relOn(c) && (c.policy === "rr" ? sameJSON(c.order, id) : c.chi === "prio" && sameJSON(c.prio, id));
+    const simple = !c.boosts.length && !c.powers.length && !relOn(c) && URL_POL[c.policy] &&
+      (c.policy === "rr" ? sameJSON(c.order, id) : c.chi === "prio" && sameJSON(c.prio, id));
     if (!simple) return { url: shareLink(), full: true };
     if (c.policy === "rr") q.push(["politique", "tourniquet"]);
     q.push(["lambda", c.agents.map(a => a.lam).join(",")], ["sigma", c.agents.map(a => a.sig).join(",")]);
@@ -1044,18 +1053,40 @@ function renderPresets() {
     `<option value="custom">${tr("scenario_custom")}</option>`;
   $("preset").value = state.preset;
 }
+/* Formules sous les menus Politique et χ (KaTeX ; sans KaTeX, le LaTeX brut) */
+function texInto(el, s) {
+  if (window.katex) katex.render(s, el, { throwOnError: false, macros: { ...TEX_MACROS } }); else el.textContent = s;
+}
+/* Poids w_i de la règle argmax u_i/w_i : [écrit, LaTeX], ou null pour u seul */
+const POL_W = { argmax: ["λ", "\\lambda_i"], argmax_sigma: ["σ", "\\sigma_i"], argmax_u: null };
+function renderPolTex() {
+  const c = state.cfg;
+  if (c.policy === "rr") { texInto($("poltex"), "s(t) = o_{\\,t \\bmod n}"); return; }
+  const v = relOn(c) && Model.relOptions(c.rel, c.agents.length).decision === "U" ? "U_i(t)" : "u_i(t)", w = POL_W[c.policy];
+  texInto($("poltex"), `s(t) = \\chi\\Bigl(\\,\\argmax\\limits_{i \\in \\A} ${w ? `\\frac{${v}}{${w[1]}}` : v}\\Bigr)`);
+}
+/* χ(S), S l'ensemble des ex æquo ; π l'ordre de priorité */
+function chiTex(chi) {
+  if (chi === "rot") return tr("chi_tex_rot");
+  if (chi === "random") return "\\chi(S) \\sim \\mathcal{U}(S)";
+  if (chi === "xmin" || chi === "xmax")
+    return `\\chi(S) = \\argmin\\limits_{i \\in S'} \\pi(i), \\quad S' = \\${chi === "xmin" ? "argmin" : "argmax"}\\limits_{i \\in S} x_i`;
+  return "\\chi(S) = \\argmin\\limits_{i \\in S} \\pi(i)";
+}
+const byNeed = chi => chi === "xmin" || chi === "xmax";
+let chiDir = "xmin";                                     // dernier sens choisi pour χ par le besoin
 function renderPolicy() {
-  const rr = state.cfg.policy === "rr";
-  $("pol").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.cfg.policy));
-  $("polbox-argmax").hidden = rr; $("argbox").hidden = rr;
-  $("polbox-rr").hidden = !rr; $("rrbox").hidden = !rr;
-  $("chi").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.cfg.chi));
-  $("priobox").hidden = state.cfg.chi !== "prio";
+  const c = state.cfg, rr = c.policy === "rr", bx = byNeed(c.chi);
+  if (bx) chiDir = c.chi;
+  $("pol").value = c.policy;
+  $("rrbox").hidden = !rr; $("chigroup").hidden = rr;
+  $("chi").value = bx ? "x" : c.chi;
+  $("chixbox").hidden = !bx; $("chixmax").checked = c.chi === "xmax";
+  texInto($("chitex"), chiTex(c.chi));
+  $("priobox").hidden = !(c.chi === "prio" || bx);         // χ par le besoin : la priorité départage les besoins égaux
   renderOrder("prio"); renderOrder("order");
-  $("chihint").textContent = tr("chi_hint_" + state.cfg.chi);
-  $("reroll").hidden = state.cfg.chi !== "random";
-  renderRrWarn();
-  renderRel();
+  $("reroll").hidden = c.chi !== "random";
+  renderRel();                                             // appelle renderPolTex
 }
 /* « A », « A et B », « A, B et C » */
 function joinNames(L) {
@@ -1066,11 +1097,6 @@ function joinNames(L) {
 function overMsg(key, over) {
   const n = state.cfg.agents.length, a = state.cfg.agents[over[0]], F = Model.finalPower(state.cfg.powers);
   return tr(key + (over.length > 1 ? "_many" : "_one"), { a: joinNames(over), n, x: fracStr(a.lam * F.q, a.sig * F.p) });
-}
-function renderRrWarn() {
-  const W = $("rrwarn"), over = state.cfg.policy === "rr" ? Model.rrOver(state.cfg.agents, Model.finalPower(state.cfg.powers)) : [];
-  W.hidden = !over.length;
-  W.innerHTML = over.length ? overMsg("rr_warn", over) : "";
 }
 /* Ordres (priorité de χ, ordre du tourniquet) : glisser-déposer, ou ← → sur un agent sélectionné */
 const ORDER_LISTS = { prio: ["priolist", "prio_move"], order: ["rrlist", "rr_move"] };
@@ -1242,7 +1268,7 @@ function relMeta() {
 /* Politique, pour l'en-tête des CSV */
 function policyMeta() {
   const c = state.cfg, word = L => L.map(i => NAMES[i]).join("");
-  return c.policy === "rr" ? `policy=rr ; order=${word(c.order)}` : `policy=argmax ; chi=${c.chi} ; priority=${word(c.prio)}`;
+  return c.policy === "rr" ? `policy=rr ; order=${word(c.order)}` : `policy=${c.policy} ; chi=${c.chi} ; priority=${word(c.prio)}`;
 }
 
 function exportTraj() {
@@ -1341,8 +1367,9 @@ function wire() {
   $("whole").addEventListener("change", e => { state.whole = e.target.checked; dirty = true; lastT = -1; save(); });
 
   $("preset").addEventListener("change", e => { if (e.target.value !== "custom") loadPreset(e.target.value); });
-  $("pol").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.cfg.policy = b.dataset.v; renderPolicy(); rebuild(); });
-  $("chi").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; state.cfg.chi = b.dataset.v; renderPolicy(); rebuild(); });
+  $("pol").addEventListener("change", e => { state.cfg.policy = e.target.value; renderPolicy(); rebuild(); });
+  $("chi").addEventListener("change", e => { state.cfg.chi = e.target.value === "x" ? chiDir : e.target.value; renderPolicy(); rebuild(); });
+  $("chixmax").addEventListener("change", e => { state.cfg.chi = e.target.checked ? "xmax" : "xmin"; renderPolicy(); rebuild(); });
   wireOrder("prio", "prioreset", "priorev");
   wireOrder("order", "rrreset", "rrrev");
   $("reroll").addEventListener("click", () => { state.cfg.seed++; rebuild(); });

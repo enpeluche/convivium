@@ -94,55 +94,53 @@
 
         <div class="group">
           <div class="label-row"><span class="label" data-i18n="agents">Agents</span><button class="link small" id="zerou0" type="button" data-i18n="zero_u0"></button></div>
-          <div class="tablewrap"><table class="edit">
+          <!-- hauteur fixe : cinq lignes d'agents visibles, défilement au-delà ; la ligne + et la charge restent en bas -->
+          <div class="tablewrap agentwrap"><table class="edit agents">
             <thead><tr><th></th><th data-i18n="col_u0">u(0)</th><th>λ</th><th>σ</th><th data-i18n="col_x">x = λ/σ</th><th></th></tr></thead>
             <tbody id="agents"></tbody>
-            <tfoot><tr><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr></tfoot>
+            <tfoot>
+              <tr class="addrow"><td colspan="6"><button class="addbtn" id="addagent" type="button" data-i18n-title="add_agent" data-i18n-aria="add_agent"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-icon="plus"/></svg></button></td></tr>
+              <tr class="sumrow"><td colspan="4" data-i18n="total_load"></td><td id="xtotal"></td><td></td></tr>
+            </tfoot>
           </table></div>
           <p class="msg" id="agentmsg" role="status" hidden></p>
-          <button class="link" id="addagent" type="button" data-i18n="add_agent"></button>
         </div>
 
         <div class="group">
-          <span class="label" data-i18n="policy">Politique</span>
-          <div class="seg" id="pol" role="group">
-            <button type="button" data-v="argmax" data-i18n="pol_argmax"></button>
-            <button type="button" data-v="rr" data-i18n="pol_rr"></button>
+          <label class="label" for="pol" data-i18n="policy">Politique</label>
+          <select id="pol">
+            <option value="argmax" data-i18n="pol_argmax"></option>
+            <option value="argmax_sigma" data-i18n="pol_argmax_sigma"></option>
+            <option value="argmax_u" data-i18n="pol_argmax_u"></option>
+            <option value="rr" data-i18n="pol_rr"></option>
+          </select>
+          <div class="policy formula"><span class="tex" id="poltex"></span></div>
+          <div class="prio" id="rrbox" hidden>
+            <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
+              <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
+            <ol class="priolist" id="rrlist"></ol>
           </div>
-          <div class="policy" id="polbox-argmax">
-            <b data-i18n="policy_name"></b>
-            <span class="tex" data-tex="s(t) = \chi\Bigl(\,\argmax\limits_{i \in \A} \frac{u_i(t)}{\lambda_i}\Bigr)"></span>
-          </div>
-          <div class="policy" id="polbox-rr" hidden>
-            <b data-i18n="policy_name_rr"></b>
-            <span class="tex" data-tex="s(t) = o_{\,t \bmod n}"></span>
-          </div>
+        </div>
 
-          <div class="group" id="argbox">
-            <span class="sublabel" data-i18n="chi"></span>
-            <div class="seg" id="chi" role="group">
-              <button type="button" data-v="prio" data-i18n="chi_prio"></button>
-              <button type="button" data-v="rot" data-i18n="chi_rot"></button>
-              <button type="button" data-v="random" data-i18n="chi_random"></button>
-            </div>
-            <div class="prio" id="priobox">
-              <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
-                <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
-              <ol class="priolist" id="priolist"></ol>
-            </div>
-            <p class="hint" id="chihint"></p>
-            <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
+        <div class="group" id="chigroup">
+          <label class="label" for="chi" data-i18n="chi">Fonction de choix <span class="m">χ</span></label>
+          <div class="chirow">
+            <select id="chi">
+              <option value="prio" data-i18n="chi_prio"></option>
+              <option value="rot" data-i18n="chi_rot"></option>
+              <option value="random" data-i18n="chi_random"></option>
+              <option value="x" data-i18n="chi_x"></option>
+            </select>
+            <label class="switch" id="chixbox" hidden><span data-i18n="chi_xmin_short">plus petit</span>
+              <input type="checkbox" role="switch" id="chixmax" data-i18n-aria="chi_xmax"><i aria-hidden="true"></i><span data-i18n="chi_xmax_short">plus grand</span></label>
           </div>
-
-          <div class="group" id="rrbox" hidden>
-            <div class="prio">
-              <div class="label-row"><span class="sublabel" data-i18n="rr_label"></span>
-                <span><button class="link small" id="rrreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="rrrev" type="button" data-i18n="prio_reverse"></button></span></div>
-              <ol class="priolist cycle" id="rrlist"></ol>
-            </div>
-            <p class="hint" data-i18n="rr_hint"></p>
-            <p class="msg" id="rrwarn" role="status" hidden></p>
+          <div class="policy formula"><span class="tex" id="chitex"></span></div>
+          <div class="prio" id="priobox">
+            <div class="label-row"><span class="sublabel" data-i18n="prio_label"></span>
+              <span><button class="link small" id="prioreset" type="button" data-i18n="prio_reset"></button> · <button class="link small" id="priorev" type="button" data-i18n="prio_reverse"></button></span></div>
+            <ol class="priolist" id="priolist"></ol>
           </div>
+          <button class="link" id="reroll" type="button" data-i18n="reroll" hidden></button>
         </div>
 
         <div class="group">
@@ -179,8 +177,8 @@
           <label class="toggle"><input type="checkbox" id="relwait"> <span data-i18n="rel_wait"></span></label>
           <span class="sublabel" id="reldeclab" data-i18n="rel_dec"></span>
           <div class="seg" id="reldec" role="group">
-            <button type="button" data-v="u" data-i18n="rel_dec_u"></button>
-            <button type="button" data-v="U" data-i18n="rel_dec_U"></button>
+            <button type="button" data-v="u" id="reldec-u"></button>
+            <button type="button" data-v="U" id="reldec-U"></button>
           </div>
         </div>
 
