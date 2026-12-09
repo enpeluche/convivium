@@ -497,3 +497,59 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .knob.relbeta input { padding: 3px 6px; font-size: 0.84rem; }
 .pill.mes { color: var(--muted); }
 .pill.mes select { width: auto; padding: 1px 4px; font-size: 0.82rem; border: 0; background: transparent; }
+
+/* ---------- Équité : échelle divergente (violée rouge, 0 gris, respectée bleu), courbes par notion ----------
+   Diverging et catégoriel : palette de référence validée (bleu ↔ rouge, milieu gris ; six premiers emplacements). */
+:root {
+  --eq-neg: var(--minus); --eq-mid: #efefef; --eq-pos: #257de0;
+  --eqs1: #257de0; --eqs2: #f47230; --eqs3: #00b894; --eqs4: #f2a600; --eqs5: #ee7fac; --eqs6: #008a17;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --eq-mid: #383838; --eq-pos: #338ced; --eqs1: #338ced; --eqs2: #e76624; --eqs3: #00a888; --eqs4: #d28e05; --eqs5: #e24d8b; --eqs6: #0aac23; }
+}
+.equite { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+.eqmain { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-content: start; }
+.eqmain > .card { display: grid; gap: 10px; align-content: start; }
+.eqmain > .wide { grid-column: 1 / -1; }
+.eqtraj { margin: 0; font-size: 0.86rem; line-height: 1.55; }
+.knob.eqknob { grid-template-columns: auto 96px; }
+.knob.eqknob input { padding: 3px 6px; font-size: 0.86rem; }
+.knob.eqknob.dim { opacity: 0.55; }
+.equite .policy .hint { font-size: 0.8rem; }
+.equite .policy .tex { overflow-x: auto; overflow-y: hidden; }
+.eqchoice { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.eqchoice button { font: inherit; font-size: 0.84rem; font-weight: 550; padding: 5px 6px; border: 0; background: var(--bg); color: var(--fg); cursor: pointer;
+  border-left: 1px solid var(--line); border-top: 1px solid var(--line); margin: 0 0 -1px -1px; }
+.eqchoice button:hover { background: var(--accent-soft); }
+.eqchoice button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.eqchoice button:disabled { color: var(--muted); background: var(--bg); cursor: default; text-decoration: line-through; opacity: 0.6; }
+table.edit.eqw td.w { font-weight: 600; text-align: right; padding-right: 6px; }
+table.edit.eqw th:last-child { text-align: right; padding-right: 6px; }
+table.edit.eqw input { width: 5rem; }
+.eqstatus { padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.chartbox.frise { height: calc(var(--rows, 5) * 30px + 34px); }
+.eqscale { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.eqscale b { font-weight: 600; color: var(--fg); }
+.eqscale i { flex: 0 1 260px; height: 10px; border-radius: 5px; border: 1px solid var(--line); }
+table.res.eqsyn th { text-align: center; }
+table.res.eqsyn tbody tr { cursor: pointer; }
+table.res.eqsyn tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+table.res.eqsyn td.viol { color: var(--minus); font-weight: 600; }
+table.res.eqsyn td.okc { color: var(--muted); }
+table.res.eqsyn .muted { font-weight: 400; }
+table.res.eqmat { width: auto; }
+table.res.eqmat th, table.res.eqmat td { text-align: center; padding: 6px 10px; min-width: 3.6rem; }
+table.res.eqmat thead th:first-child, table.res.eqmat tbody th { text-align: left; }
+table.res.eqmat th.corner { color: var(--muted); font-weight: 450; }
+table.res.eqmat td { color: var(--fg); border: 2px solid var(--panel); border-radius: 4px; }
+table.res.eqmat td.diag { color: var(--muted); }
+table.res.eqmat .nm { font-weight: 450; }
+.knob.eqtsel { grid-template-columns: auto minmax(120px, 1fr); }
+.tip i.key { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.tip .pct { padding-left: 10px; min-width: 4.5em; text-align: right; }
+.tip .v.minus { color: var(--minus); }
+@media (max-width: 980px), (max-height: 600px) {
+  .equite { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .eqmain { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+}
+.equite .side .link { text-align: left; }

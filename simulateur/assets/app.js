@@ -294,6 +294,7 @@ function render() {
   if (state.tab === "sim") anim = drawMain() || anim;
   if (state.tab === "ana") { anim = drawGlob() || anim; anim = drawPer() || anim; drawHist(); }
   if (state.tab === "play") anim = drawPlay() || anim;
+  if (state.tab === "eq") EqUI.draw();
   if (anim) dirty = true;
   const T = Math.floor(tc);
   if (T !== lastT) { lastT = T; renderReadout(); tablesStale = true; }
@@ -1130,13 +1131,15 @@ function applyLang() {
 }
 function renderAll() {
   applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderGSettings(); renderAbout();
+  EqUI.renderStatic();
 }
 function setTab(t) {
   state.tab = t;
-  for (const k of ["sim", "ana", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
-  $("toolbar").hidden = t === "model" || t === "about" || t === "play";
+  for (const k of ["sim", "ana", "eq", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
+  $("toolbar").hidden = t === "model" || t === "about" || t === "play" || t === "eq";
   if (t === "play") { if (playing) setPlaying(false); renderWords(false); }   // la simulation principale s'arrête pendant le jeu
   else { setGplay(false); $("gsettings").hidden = true; $("gsetbtn").setAttribute("aria-expanded", "false"); }
+  if (t === "eq") { if (playing) setPlaying(false); EqUI.show(); }       // l'onglet Équité a son propre horizon : la lecture s'arrête
   lastT = -1; dirty = true; save(); syncURL();
 }
 
@@ -1180,7 +1183,7 @@ function restore(obj) {
   state.cfg = cfg;
   state.preset = obj.preset in PRESETS ? obj.preset : "custom";
   if (["fr", "en"].includes(obj.lang)) state.lang = obj.lang;
-  if (["sim", "ana", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
+  if (["sim", "ana", "eq", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
   const G = validGame(obj.game);
   if (G) state.game = G;
   for (const k of ["norm", "mean", "whole"]) if (typeof obj[k] === "boolean") state[k] = obj[k];
@@ -1495,6 +1498,7 @@ function wire() {
   if (!state.game) state.game = sceneGame();
 
   wire();
+  EqUI.init();
   renderAll();
   rebuild();
   gameBuild("jump");
@@ -1502,6 +1506,6 @@ function wire() {
   if (scene) showUrlWarn(scene.warnings);
   $("stopat").value = stopAt ?? "";
   setTab(state.tab);
-  setPlaying(!m && state.tab !== "play" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  setPlaying(!m && state.tab !== "play" && state.tab !== "eq" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   requestAnimationFrame(frame);
 })();
