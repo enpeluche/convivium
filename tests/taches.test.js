@@ -90,21 +90,18 @@ test("Critères d'efficacité : un exemple à la main, et les valeurs par agent 
   assert.deepEqual(Tc.ordonnancer(inst, { pol: "rr" }).ordre, [0, 1, 2]);
 });
 
-test("Générateur : reproductible par la graine, charge visée atteinte par agent, instance valide", () => {
-  for (const famille of Tc.FAMILLES) for (const graine of [1, 2, 99]) {
-    const g = { n: 3, horizon: 50, charge: 0.9, famille, graine }, A = Tc.generer(g), B = Tc.generer(g);
+test("Générateur : reproductible par la graine, instance valide, rangée par date d'arrivée", () => {
+  for (const famille of Tc.NOMS_FAMILLES) for (const graine of [1, 2, 99]) {
+    const g = Tc.appliqueFamille({ ...Tc.GEN_DEF, n: 3, N: 80, graine }, famille), A = Tc.generer(g), B = Tc.generer(g);
     assert.deepEqual(A, B);
-    const v = Tc.valider(Tc.versJSON(A));
-    assert.ok(!v.erreur, JSON.stringify(v));
-    assert.deepEqual(v.taches, A.taches);
-    for (let i = 0; i < 3; i++) {
-      const s = A.taches.filter(t => t.a === i).reduce((x, t) => x + t.p, 0);
-      assert.ok(s >= 0.9 * 50 / 3, `${famille} ${graine} agent ${i} : ${s}`);
-    }
+    const v = Tc.lireJSON(JSON.parse(JSON.stringify(Tc.versJSON(A))));
+    assert.ok(v.inst, JSON.stringify(v.erreurs));
+    assert.deepEqual(v.inst.taches, A.taches);
     for (let k = 1; k < A.taches.length; k++) assert.ok(A.taches[k - 1].r <= A.taches[k].r);
+    for (const x of A.taches) assert.ok(x.r < A.horizon && x.p >= 1 && x.d >= x.r + x.p && x.w > 0);
   }
   assert.notDeepEqual(Tc.generer({ graine: 1 }).taches, Tc.generer({ graine: 2 }).taches);
-  assert.equal(Tc.valider({ taches: [{ agent: "A", r: 0, p: 0, d: 1, w: 1 }] }).erreur, "tache");
+  assert.equal(Tc.valider({ version: 1, machines: 1, agents: [{ id: "A" }], jobs: [{ agent: "A", r: 0, p: 0, d: 1 }] }).erreur, "p_nul");
 });
 
 /* ---------- Étape 2 : modes ---------- */

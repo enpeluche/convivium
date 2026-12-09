@@ -38,7 +38,8 @@ const Charts = (() => {
   /* ---------------------------------------------------------------------------
      Courbes.
      spec = {
-       series: [{ id, color, label, width, dash, value: t => nombre | null, hidden }],
+       series: [{ id, color, label, width, dash, value: t => nombre | null, hidden,
+                  envelope (facultatif) : (ta, tb) => [valeur en ta, min, max, valeur en tb] sur les instants ta … tb, ou null }],
        x0, x1, tEnd,               // fenêtre en abscisse, instant courant (réel)
        ribbon: { served: t => k, color: k => couleur, textColor: k => couleur de la lettre (blanc par défaut), name: k => lettre,
                  boostTimes: [t…], boost: t => [{ i, q }] | null,             // apports ponctuels : colonne jaune
@@ -137,6 +138,11 @@ const Charts = (() => {
           const cols = [];
           for (let c = 0, ta = tA; ta <= tLast; c++) {
             const tb = Math.min(tLast, Math.max(ta, Math.floor(x0 + (c + 1) * per)));
+            if (s.envelope) {                                  // enveloppe exacte fournie par la série : [premier, min, max, dernier]
+              const e = s.envelope(ta, tb);
+              cols.push(e ? [(ta + tb) / 2, e[0], e[1], e[2], e[3]] : null);
+              ta = tb + 1; continue;
+            }
             const step = Math.max(1, Math.floor((tb - ta + 1) / 48));
             let mn = Infinity, mx = -Infinity, first = null, last = null;
             for (let t = ta; t <= tb; t = t + step > tb && t < tb ? tb : t + step) {
