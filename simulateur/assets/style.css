@@ -820,10 +820,11 @@ table.res.tkres th .chip { width: 20px; height: 20px; font-size: 0.74rem; }
 }
 .tkinfo:hover .tkinfobulle, .tkinfo:focus .tkinfobulle { visibility: visible; opacity: 1; }
 .tkinfobulle p { margin: 0; } .tkinfobulle p + p { margin-top: 5px; }
-.tkpofhead { display: flex; align-items: center; gap: 8px; }
+.tkpofhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tkpofhead .spacer { flex: 1; }
 .tkpofsub { margin: -6px 0 0; }
-.tkpoftuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tkpoftuiles .tkstat dd small { flex-basis: 100%; overflow-wrap: anywhere; }
+.tkpofaide { margin: -4px 0 0; text-align: right; }
+.tkzoom button:disabled { color: var(--muted); opacity: 0.55; cursor: default; background: var(--bg); }
 .tkptswrap { max-height: 240px; overflow: auto; scrollbar-width: thin; }
 table.res.tkpts tbody tr { cursor: pointer; }
 table.res.tkpts tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }

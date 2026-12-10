@@ -330,18 +330,18 @@ test("UI 6. Grande instance (10 000 tâches, 20 agents, 3 machines) : calcul dan
   } finally { await b.close(); }
 });
 
-/** Étiquettes dessinées : jamais deux qui se recouvrent, toutes dans le cadre, aucune sur la marque d'une politique */
+/** Étiquettes dessinées (vue Pareto ; le prix de l'équité n'en a pas) : jamais deux qui se recouvrent, toutes dans le cadre, aucune sur la marque d'une politique */
 async function verifieEtiquettes(p, quoi) {
   const r = await p.evaluate(() => {
     const G = TachesUI.graphes, TG = TachesGraphes, out = {};
-    for (const k of ["pareto", "pof"]) {
+    for (const k of ["pareto"]) {
       const E = G.etiquettes[k], geo = G[k] ? G[k].geo : [], c = G[k] && G[k].L !== undefined ? { x: G[k].L, y: G[k].T0, w: G[k].pw, h: G[k].ph } : null;
       const marques = geo.filter(o => (o.membres && !o.hyb) || o.p).map(o => ({ x: o.px - 3, y: o.py - 3, w: 6, h: 6 }));
       out[k] = { n: E.length, chev: TG.chevauchements(E).length, hors: c ? E.filter(b => !TG.dedans(b, c)).length : 0, surMarque: E.filter(b => marques.some(m => TG.coupe(b, m))).map(b => b.s) };
     }
     return out;
   });
-  for (const k of ["pareto", "pof"]) {
+  for (const k of ["pareto"]) {
     assert.equal(r[k].chev, 0, `${quoi} : étiquettes superposées (${k})`);
     assert.equal(r[k].hors, 0, `${quoi} : étiquette hors du cadre (${k})`);
     assert.deepEqual(r[k].surMarque, [], `${quoi} : étiquette sur une marque (${k})`);
@@ -356,7 +356,61 @@ async function cliqueMarque(p, filtre) {
   await p.mouse.click(o.x, o.y); await attendCalcul(p); await p.waitForTimeout(80);
 }
 
-test("UI 8. Efficacité vs équité et prix de l'équité : cadrage, marqueurs de bord, regroupement, étiquettes, tuiles, infobulles", { skip }, async () => {
+/**
+ * Prix de l'équité : la molette zoome autour du pointeur, glisser déplace (la vue reste dans le cadre complet), la carte
+ * apparaît au survol d'un point, double-clic et « Tout voir » rendent le cadre complet.
+ */
+async function verifieZoomPof(p) {
+  await p.locator("#c-tkpof").scrollIntoViewIfNeeded();
+  const lit = () => p.evaluate(() => {
+    const G = TachesUI.graphes.pof, r = document.getElementById("c-tkpof").getBoundingClientRect();
+    return { L: G.L, T0: G.T0, pw: G.pw, ph: G.ph, c: G.c, v: G.v, rx: r.left, ry: r.top, geo: G.geo.filter(o => !o.exact).map(o => ({ px: o.px, py: o.py, id: o.p.q.id })) };
+  });
+  const g0 = await lit();
+  assert.deepEqual(g0.v, g0.c, "au départ : le cadre complet");
+  assert.equal(await p.isDisabled("#tkpz0"), true); assert.equal(await p.isDisabled("#tkpzmoins"), true); assert.equal(await p.isDisabled("#tkpzplus"), false);
+  // molette vers le haut sur un point du milieu de la courbe : la vue rétrécit sur les deux axes, autour du pointeur
+  const cible = g0.geo[Math.floor(g0.geo.length / 2)], mx = Math.round(g0.rx + cible.px), my = Math.round(g0.ry + cible.py);
+  await p.mouse.move(mx, my);
+  for (let k = 0; k < 3; k++) { await p.mouse.wheel(0, -300); await p.waitForTimeout(60); }
+  await p.waitForTimeout(120);
+  const g1 = await lit(), w0 = g0.v.x1 - g0.v.x0, h0 = g0.v.y1 - g0.v.y0, w1 = g1.v.x1 - g1.v.x0, h1 = g1.v.y1 - g1.v.y0;
+  assert.ok(w1 < 0.5 * w0 && h1 < 0.5 * h0, `zoom : ${w1} / ${w0}, ${h1} / ${h0}`);
+  assert.equal(await p.isDisabled("#tkpz0"), false); assert.equal(await p.isDisabled("#tkpzmoins"), false);
+  // ce qui était sous le pointeur y reste (la souris est posée sur un pixel entier, ses coordonnées le sont aussi)
+  const ux = mx - g0.rx, uy = my - g0.ry, ax = g0.v.x0 + ((ux - g0.L) / g0.pw) * w0, ay = g0.v.y0 + (1 - (uy - g0.T0) / g0.ph) * h0;
+  assert.equal(g1.L, g0.L, "le tracé ne bouge pas");
+  assert.ok(Math.abs(g1.L + ((ax - g1.v.x0) / w1) * g1.pw - ux) < 1e-6 && Math.abs(g1.T0 + (1 - (ay - g1.v.y0) / h1) * g1.ph - uy) < 1e-6, "le point visé reste sous le pointeur");
+  // la carte au survol du point
+  const q = g1.geo.find(o => o.id === cible.id);
+  assert.ok(q, "le point visé est toujours visible");
+  await p.mouse.move(g1.rx + q.px + 1, g1.ry + q.py); await p.waitForTimeout(100);
+  assert.equal(await p.isVisible(".tkpofchart .tip"), true);
+  const tip = await p.textContent(".tkpofchart .tip");
+  assert.match(tip, /gain d'équité/); assert.match(tip, /surcoût/); assert.match(tip, /Σ wjFj/);
+  // glisser : la vue se déplace d'autant (dans le cadre complet), sans changer d'étendue
+  const x0 = g1.rx + g1.L + g1.pw / 2, y0 = g1.ry + g1.T0 + g1.ph / 2;
+  await p.mouse.move(x0, y0); await p.mouse.down();
+  for (let k = 1; k <= 6; k++) await p.mouse.move(x0 - 80 * k / 6, y0 + 30 * k / 6);
+  await p.mouse.up(); await p.waitForTimeout(120);
+  const g2 = await lit(), borne = (v, a, b) => Math.min(b, Math.max(a, v));
+  assert.ok(Math.abs(g2.v.x1 - g2.v.x0 - w1) < 1e-9 * w0 && Math.abs(g2.v.y1 - g2.v.y0 - h1) < 1e-9 * h0, "même étendue");
+  assert.ok(Math.abs(g2.v.x0 - borne(g1.v.x0 + (80 / g1.pw) * w1, g1.c.x0, g1.c.x1 - w1)) < 1e-9 * w0, "déplacement en x");
+  assert.ok(Math.abs(g2.v.y0 - borne(g1.v.y0 + (30 / g1.ph) * h1, g1.c.y0, g1.c.y1 - h1)) < 1e-9 * h0, "déplacement en y");
+  // double-clic : le cadre complet
+  await p.mouse.dblclick(x0, y0); await p.waitForTimeout(120);
+  assert.deepEqual((await lit()).v, g0.c);
+  assert.equal(await p.isDisabled("#tkpz0"), true);
+  // boutons : « + » zoome au centre, « Tout voir » revient au cadre complet
+  await p.click("#tkpzplus"); await p.waitForTimeout(120);
+  const g3 = await lit();
+  assert.ok(g3.v.x1 - g3.v.x0 < w0 && g3.v.y1 - g3.v.y0 < h0);
+  await p.click("#tkpz0"); await p.waitForTimeout(120);
+  assert.deepEqual((await lit()).v, g0.c);
+  await p.mouse.move(0, 0);
+}
+
+test("UI 8. Efficacité vs équité et prix de l'équité : cadrage, marqueurs de bord, regroupement, étiquettes, zoom, infobulles", { skip }, async () => {
   const b = await pw.chromium.launch();
   try {
     const { ctx, p, errs } = await ouvre(b);
@@ -364,25 +418,18 @@ test("UI 8. Efficacité vs équité et prix de l'équité : cadrage, marqueurs d
     // titre court, aide dans l'icône (i), aucun paragraphe ni légende sous les graphiques
     assert.equal((await p.textContent(".tkpareto .chead .label")).trim(), "Efficacité vs équité");
     assert.match(await p.innerHTML("#tkparaide"), /frontière de Pareto/);
-    assert.match(await p.innerHTML("#tkpofaide"), /PoF\(U\)/);
-    assert.match(await p.innerHTML("#tkpofaide"), /Kneedle/);
     assert.equal(await p.$("#tkparlegend"), null); assert.equal(await p.$("#tkparnote"), null); assert.equal(await p.$("#tkpofnote"), null);
     assert.equal(await p.isVisible("#tkparaide"), false, "l'aide n'apparaît qu'au survol");
     await p.hover(".tkpareto .chead .tkinfo"); await p.waitForTimeout(250);
     assert.equal(await p.isVisible("#tkparaide"), true);
     await p.mouse.move(0, 0);
-    // prix de l'équité : titre, sous-titre, trois tuiles qui nomment leur politique, mention de l'exact absente
+    // prix de l'équité : titre, sous-titre ; ni icône (i), ni tuiles, ni étiquettes de points ; zoom, déplacement, carte au survol
     assert.equal((await p.textContent(".tkpofhead .label")).trim(), "Prix de l'équité");
-    const tuiles = await p.$$eval("#tkpoftuiles .tkstat", L => L.map(t => [t.querySelector("dt").textContent, t.querySelector("dd").textContent]));
-    assert.deepEqual(tuiles.map(t => t[0]), ["Gain gratuit", "Coût au coude", "Prix maximal"]);
-    for (const [, v] of tuiles) assert.match(v, /(%|—)\S*\s*\S/, "valeur et politique");
-    // les tuiles sont celles du module, sur la frontière du moteur
-    const attendu = await p.evaluate(() => {
-      const F = TachesUI.graphes.pareto.F, v = TachesGraphes.vuePrix(F, F);
-      return { max: v.tuiles.max.s, gratuit: v.tuiles.gratuit.g, n: v.pts.length };
-    });
-    assert.ok(tuiles[2][1].startsWith(await p.evaluate(s => Equite.format(100 * s, "fr"), attendu.max)), `${tuiles[2][1]} / ${attendu.max}`);
-    assert.equal(await p.evaluate(() => TachesUI.graphes.pof.geo.filter(o => !o.exact).length), attendu.n, "un point par politique de la frontière");
+    assert.equal(await p.$(".tkpofhead .tkinfo"), null); assert.equal(await p.$("#tkpofaide"), null); assert.equal(await p.$("#tkpoftuiles"), null);
+    assert.equal(await p.evaluate(() => "pof" in TachesUI.graphes.etiquettes), false, "aucune étiquette de point");
+    const nF = await p.evaluate(() => { const F = TachesUI.graphes.pareto.F; return TachesGraphes.vuePrix(F, F).pts.length; });
+    assert.equal(await p.evaluate(() => TachesUI.graphes.pof.geo.filter(o => !o.exact).length), nF, "un point par politique de la frontière");
+    await verifieZoomPof(p);
     assert.equal(await p.isVisible("#tkpofexact"), false);
     // vue zoomée par défaut ; la bascule
     assert.equal(await p.evaluate(() => TachesUI.state.vue), "zoom");
@@ -430,11 +477,17 @@ test("UI 8. Efficacité vs équité et prix de l'équité : cadrage, marqueurs d
     assert.ok(I && I.x > 0 && I.y > 0);
     await verifieEtiquettes(p, "écart relatif");
     await regle(p, "tkrel", false);
-    // exact (petite instance) : la mention « trait plein : exact » apparaît
+    // exact (petite instance) : la mention « trait plein : exact » apparaît ; le zoom d'avant est oublié (autres points)
+    await p.click("#tkpzplus"); await p.waitForTimeout(100);
+    assert.equal(await p.isDisabled("#tkpz0"), false);
     await regle(p, "tkg-famille", "base");
     await genere(p, { n: 3, m: 1, N: 8, graine: 1 }); await regle(p, "tkexact", true); await attendPareto(p); await p.waitForTimeout(150);
     assert.equal(await p.isVisible("#tkpofexact"), true);
     assert.match(await p.textContent("#tkpofexact"), /Trait plein : exact/);
+    assert.equal(await p.isDisabled("#tkpz0"), true, "zoom oublié");
+    assert.deepEqual(await p.evaluate(() => TachesUI.graphes.pof.v), await p.evaluate(() => TachesUI.graphes.pof.c));
+    assert.ok(await p.evaluate(() => TachesUI.graphes.pof.geo.some(o => o.exact)), "points exacts au survol");
+    await verifieZoomPof(p);
     await verifieEtiquettes(p, "exact");
     assert.deepEqual(errs, []);
     await ctx.close();

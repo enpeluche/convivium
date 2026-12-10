@@ -1,8 +1,8 @@
 /* =============================================================================
    Graphiques de l'onglet Tâches (simulateur/assets/taches-graphes.js) : présentation seulement.
-   Prix de l'équité (gain, surcoût, escalier, tuiles) sur un exemple écrit à la main, non-régression des calculs de la
-   frontière et du PoF contre l'ancien moteur figé, cadrage de la vue Pareto, marqueurs de bord, regroupement des
-   points quasi confondus, étiquettes sans chevauchement.   Lancer :  node --test tests/*.test.js
+   Prix de l'équité (gain, surcoût, escalier) sur un exemple écrit à la main, non-régression des calculs de la
+   frontière et du PoF contre l'ancien moteur figé, zoom et déplacement dans le prix de l'équité, cadrage de la vue
+   Pareto, marqueurs de bord, regroupement des points quasi confondus, étiquettes sans chevauchement.   Lancer :  node --test tests/*.test.js
    ============================================================================= */
 "use strict";
 
@@ -47,33 +47,14 @@ test("Prix de l'équité : coordonnées des points et escalier, exemple à 4 pol
   for (const p of V.pts) proche(p.s, P.marches.find(m => m.U === p.q.y).pof - 1, `PoF ${p.q.id}`);
 });
 
-test("Prix de l'équité : les trois tuiles, exemple à 4 politiques", () => {
-  const pts = [A, B, C, D], V = G.vuePrix(T.frontiere(pts), pts), { gratuit, coude, max } = V.tuiles;
-  // gain gratuit : surcoût < 1 % → A (0 %) et B (0,5 %) ; le plus grand gain est celui de B, 20 %
-  assert.equal(gratuit.q.id, "B"); proche(gratuit.g, 0.2, "gain gratuit"); proche(gratuit.s, 0.005, "surcoût du gain gratuit");
-  // coude : axes ramenés à [0, 1] entre A (0, 0) et D (0,6 ; 0,3) ; distance à la diagonale |g/0,6 − s/0,3| / √2
-  //   B : |1/3 − 1/60| / √2 = 0,2239 ; C : |5/6 − 2/15| / √2 = 0,7 / √2 = 0,4950 → C, surcoût 4 %
-  assert.equal(coude.q.id, "C"); proche(coude.s, 0.04, "coût au coude"); proche(coude.d, 0.7 / Math.SQRT2, "distance au coude", 1e-12);
-  // prix maximal : la politique la plus équitable, D, surcoût 30 % (gain 60 %)
-  assert.equal(max.q.id, "D"); proche(max.s, 0.3, "prix maximal"); proche(max.g, 0.6, "gain maximal");
-});
-
 test("Prix de l'équité : points confondus, points dominés, cas limites", () => {
-  // une politique dominée n'a pas de point ; une politique confondue avec B partage son point (et sa tuile)
+  // une politique dominée n'a pas de point ; une politique confondue avec B partage son point
   const E = { id: "E", x: 102, y: 45 }, B2 = { id: "B2", x: 100.5, y: 40 }, pts = [A, B, B2, C, D, E];
   const V = G.vuePrix(T.frontiere(pts), pts);
   assert.deepEqual(V.pts.map(p => p.memes.map(q => q.id).join("·")), ["A", "B·B2", "C", "D"]);
-  assert.deepEqual(V.tuiles.gratuit.memes.map(q => q.id), ["B", "B2"]);
-  // seuil strict : un surcoût de 1 % exactement n'est pas « gratuit »
-  const Q = [{ id: "a", x: 100, y: 10 }, { id: "b", x: 101, y: 5 }];
-  assert.equal(G.vuePrix(T.frontiere(Q), Q).tuiles.gratuit.q.id, "a");
-  // deux points : pas de coude (aucun point intérieur) ; trois points alignés : pas de coude non plus
-  assert.equal(G.vuePrix(T.frontiere(Q), Q).tuiles.coude, null);
-  const Al = [{ id: "a", x: 100, y: 30 }, { id: "b", x: 110, y: 20 }, { id: "c", x: 120, y: 10 }];
-  assert.equal(G.vuePrix(T.frontiere(Al), Al).tuiles.coude, null);
-  // une seule politique : gain et surcoût nuls, toutes les tuiles sur elle (sauf le coude)
+  // une seule politique : gain et surcoût nuls, un escalier réduit à son point
   const U1 = G.vuePrix([A]);
-  assert.equal(U1.tuiles.max.q.id, "A"); assert.equal(U1.tuiles.max.s, 0); assert.equal(U1.tuiles.coude, null);
+  assert.equal(U1.pts.length, 1); assert.equal(U1.pts[0].g, 0); assert.equal(U1.pts[0].s, 0); assert.deepEqual(U1.escalier, [{ g: 0, s: 0 }]);
   // équité de référence ≤ 0 (critère « notion ») : gain absolu U_ref − U
   const N = [{ id: "a", x: 100, y: -5 }, { id: "b", x: 110, y: -8 }], VN = G.vuePrix(T.frontiere(N), N);
   assert.equal(VN.relatif, false); proche(VN.pts[1].g, 3, "gain absolu");
@@ -97,6 +78,44 @@ test("Non-régression : frontière et prix de l'équité identiques à l'ancien 
     const V = G.vuePrix(F, pts);
     if (!P) { assert.equal(V, null); continue; }
     for (const p of V.pts) proche(p.s, P.marches.find(m => G.egal(m.U, p.q.y)).pof - 1, `vue ${k}`);
+  }
+});
+
+/* ---------- Zoom et déplacement (prix de l'équité) ---------- */
+test("Zoom et déplacement : le point visé reste en place, la vue reste dans le cadre", () => {
+  const c = { x0: -2, x1: 62, y0: -4, y1: 32 };
+  // zoom ×2 autour de (30, 10) : x ∈ [30 − 32/2, 30 + 32/2], y ∈ [10 − 14/2, 10 + 22/2]
+  const z = G.zoomVue(c, c, 0.5, 30, 10);
+  assert.deepEqual(z, { x0: 14, x1: 46, y0: 3, y1: 21 });
+  assert.equal(G.vueComplete(z, c), false);
+  // le point visé garde sa place relative dans la vue (ici 1/2 en x, 7/18 en y)
+  proche((30 - z.x0) / (z.x1 - z.x0), 32 / 64, "position relative x"); proche((10 - z.y0) / (z.y1 - z.y0), 14 / 36, "position relative y");
+  // dézoomer au-delà du cadre : le cadre exact (et vueComplete le reconnaît)
+  const t = G.zoomVue(z, c, 10, 30, 10);
+  assert.deepEqual(t, c); assert.equal(G.vueComplete(t, c), true);
+  // zoom au bord : la vue est ramenée dans le cadre, sans changer d'étendue
+  const b = G.zoomVue(c, c, 0.25, 62, 32);
+  assert.deepEqual(b, { x0: 46, x1: 62, y0: 23, y1: 32 });
+  // étendue minimale : on ne s'approche pas plus que min, toujours autour du point visé
+  const m = G.zoomVue(c, c, 1e-6, 30, 10, { x: 4, y: 2 });
+  proche(m.x1 - m.x0, 4, "étendue min x"); proche(m.y1 - m.y0, 2, "étendue min y");
+  proche((30 - m.x0) / 4, 0.5, "point visé x"); proche((10 - m.y0) / 2, 14 / 36, "point visé y");
+  // déplacement : borneVue garde l'étendue et arrête la vue au bord du cadre
+  assert.deepEqual(G.borneVue({ x0: 50, x1: 70, y0: -10, y1: 0 }, c), { x0: 42, x1: 62, y0: -4, y1: 6 });
+  assert.deepEqual(G.borneVue({ x0: 10, x1: 20, y0: 5, y1: 8 }, c), { x0: 10, x1: 20, y0: 5, y1: 8 });
+  // une étendue plus grande que le cadre, ou plus petite que min, est ramenée dans [min, cadre]
+  assert.deepEqual(G.borneVue({ x0: -50, x1: 100, y0: 0, y1: 1 }, c, { x: 1, y: 3 }), { x0: -2, x1: 62, y0: 0, y1: 3 });
+  // min plus grand que le cadre : le cadre
+  assert.deepEqual(G.borneVue({ x0: 0, x1: 1, y0: 0, y1: 1 }, c, { x: 100, y: 100 }), c);
+  // invariants sur 500 suites aléatoires de zooms et de déplacements
+  const rnd = Model.mulberry(77), min = { x: 0.5, y: 0.25 };
+  let v = c;
+  for (let k = 0; k < 500; k++) {
+    if (rnd() < 0.6) v = G.zoomVue(v, c, Math.exp((rnd() - 0.6) * 2), c.x0 + rnd() * 64, c.y0 + rnd() * 36, min);
+    else { const dx = (rnd() - 0.5) * 40, dy = (rnd() - 0.5) * 20; v = G.borneVue({ x0: v.x0 + dx, x1: v.x1 + dx, y0: v.y0 + dy, y1: v.y1 + dy }, c, min); }
+    const eps = 1e-9;
+    assert.ok(v.x0 >= c.x0 - eps && v.x1 <= c.x1 + eps && v.y0 >= c.y0 - eps && v.y1 <= c.y1 + eps, `dans le cadre ${k}`);
+    assert.ok(v.x1 - v.x0 >= min.x - eps && v.y1 - v.y0 >= min.y - eps, `étendue ≥ min ${k}`);
   }
 });
 

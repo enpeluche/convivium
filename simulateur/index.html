@@ -595,10 +595,12 @@
             <div class="chartbox tkparchart"><canvas id="c-tkpar"></canvas></div>
           </div>
           <div class="tkparcol">
-            <div class="tkpofhead"><span class="label" data-i18n="tk_pof_title">Prix de l'équité</span><span class="tkinfo" tabindex="0" role="button" aria-describedby="tkpofaide" data-i18n-aria="tk_aide">i<span class="tkinfobulle" role="tooltip" id="tkpofaide"></span></span></div>
+            <div class="tkpofhead"><span class="label" data-i18n="tk_pof_title">Prix de l'équité</span><span class="spacer"></span>
+              <span class="seg small tkzoom" role="group">
+                <button type="button" id="tkpzmoins" data-i18n-title="tk_gantt_moins" data-i18n-aria="tk_gantt_moins">−</button><button type="button" id="tkpzplus" data-i18n-title="tk_gantt_plus" data-i18n-aria="tk_gantt_plus">+</button><button type="button" id="tkpz0" data-i18n="tk_gantt_tout"></button></span></div>
             <p class="hint tkpofsub" data-i18n="tk_pof_sub">surcoût d'efficacité pour atteindre un niveau d'équité donné</p>
-            <dl class="tkstats tkpoftuiles" id="tkpoftuiles"></dl>
             <div class="chartbox tkpofchart"><canvas id="c-tkpof"></canvas></div>
+            <p class="hint tkpofaide" data-i18n="tk_gantt_aide"></p>
             <p class="hint" id="tkpofexact" hidden></p>
             <p class="msg" id="tkpofmsg" role="status" hidden></p>
             <div class="tablewrap tkptswrap"><table class="res tkpts" id="tkpts"></table></div>
