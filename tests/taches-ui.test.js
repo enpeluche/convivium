@@ -330,6 +330,117 @@ test("UI 6. Grande instance (10 000 tâches, 20 agents, 3 machines) : calcul dan
   } finally { await b.close(); }
 });
 
+/** Étiquettes dessinées : jamais deux qui se recouvrent, toutes dans le cadre, aucune sur la marque d'une politique */
+async function verifieEtiquettes(p, quoi) {
+  const r = await p.evaluate(() => {
+    const G = TachesUI.graphes, TG = TachesGraphes, out = {};
+    for (const k of ["pareto", "pof"]) {
+      const E = G.etiquettes[k], geo = G[k] ? G[k].geo : [], c = G[k] && G[k].L !== undefined ? { x: G[k].L, y: G[k].T0, w: G[k].pw, h: G[k].ph } : null;
+      const marques = geo.filter(o => (o.membres && !o.hyb) || o.p).map(o => ({ x: o.px - 3, y: o.py - 3, w: 6, h: 6 }));
+      out[k] = { n: E.length, chev: TG.chevauchements(E).length, hors: c ? E.filter(b => !TG.dedans(b, c)).length : 0, surMarque: E.filter(b => marques.some(m => TG.coupe(b, m))).map(b => b.s) };
+    }
+    return out;
+  });
+  for (const k of ["pareto", "pof"]) {
+    assert.equal(r[k].chev, 0, `${quoi} : étiquettes superposées (${k})`);
+    assert.equal(r[k].hors, 0, `${quoi} : étiquette hors du cadre (${k})`);
+    assert.deepEqual(r[k].surMarque, [], `${quoi} : étiquette sur une marque (${k})`);
+  }
+  return r;
+}
+/** Clic sur la marque d'un graphique (coordonnées de geo) */
+async function cliqueMarque(p, filtre) {
+  await p.locator("#c-tkpar").scrollIntoViewIfNeeded();
+  const o = await p.evaluate(f => { const o = TachesUI.graphes.pareto.geo.find(new Function("o", "return " + f)); const r = document.getElementById("c-tkpar").getBoundingClientRect(); return o && { x: r.left + o.px, y: r.top + o.py }; }, filtre);
+  assert.ok(o, `marque introuvable : ${filtre}`);
+  await p.mouse.click(o.x, o.y); await attendCalcul(p); await p.waitForTimeout(80);
+}
+
+test("UI 8. Efficacité vs équité et prix de l'équité : cadrage, marqueurs de bord, regroupement, étiquettes, tuiles, infobulles", { skip }, async () => {
+  const b = await pw.chromium.launch();
+  try {
+    const { ctx, p, errs } = await ouvre(b);
+    await attendPareto(p); await p.waitForTimeout(150);
+    // titre court, aide dans l'icône (i), aucun paragraphe ni légende sous les graphiques
+    assert.equal((await p.textContent(".tkpareto .chead .label")).trim(), "Efficacité vs équité");
+    assert.match(await p.innerHTML("#tkparaide"), /frontière de Pareto/);
+    assert.match(await p.innerHTML("#tkpofaide"), /PoF\(U\)/);
+    assert.match(await p.innerHTML("#tkpofaide"), /Kneedle/);
+    assert.equal(await p.$("#tkparlegend"), null); assert.equal(await p.$("#tkparnote"), null); assert.equal(await p.$("#tkpofnote"), null);
+    assert.equal(await p.isVisible("#tkparaide"), false, "l'aide n'apparaît qu'au survol");
+    await p.hover(".tkpareto .chead .tkinfo"); await p.waitForTimeout(250);
+    assert.equal(await p.isVisible("#tkparaide"), true);
+    await p.mouse.move(0, 0);
+    // prix de l'équité : titre, sous-titre, trois tuiles qui nomment leur politique, mention de l'exact absente
+    assert.equal((await p.textContent(".tkpofhead .label")).trim(), "Prix de l'équité");
+    const tuiles = await p.$$eval("#tkpoftuiles .tkstat", L => L.map(t => [t.querySelector("dt").textContent, t.querySelector("dd").textContent]));
+    assert.deepEqual(tuiles.map(t => t[0]), ["Gain gratuit", "Coût au coude", "Prix maximal"]);
+    for (const [, v] of tuiles) assert.match(v, /(%|—)\S*\s*\S/, "valeur et politique");
+    // les tuiles sont celles du module, sur la frontière du moteur
+    const attendu = await p.evaluate(() => {
+      const F = TachesUI.graphes.pareto.F, v = TachesGraphes.vuePrix(F, F);
+      return { max: v.tuiles.max.s, gratuit: v.tuiles.gratuit.g, n: v.pts.length };
+    });
+    assert.ok(tuiles[2][1].startsWith(await p.evaluate(s => Equite.format(100 * s, "fr"), attendu.max)), `${tuiles[2][1]} / ${attendu.max}`);
+    assert.equal(await p.evaluate(() => TachesUI.graphes.pof.geo.filter(o => !o.exact).length), attendu.n, "un point par politique de la frontière");
+    assert.equal(await p.isVisible("#tkpofexact"), false);
+    // vue zoomée par défaut ; la bascule
+    assert.equal(await p.evaluate(() => TachesUI.state.vue), "zoom");
+    assert.equal((await p.textContent("#tkvue")).trim(), "vue complète");
+    await verifieEtiquettes(p, "instance par défaut, zoomée");
+    // regroupement : EDF et HRRN, à quelques pixels, partagent une marque et une étiquette ; le clic les fait défiler
+    const etq = await p.evaluate(() => TachesUI.graphes.etiquettes.pareto.map(b => b.s));
+    assert.ok(etq.includes("EDF · HRRN"), etq.join(" | "));
+    await cliqueMarque(p, "o.membres && o.membres.length === 2 && o.membres[0].id === 'edf'");
+    assert.equal((await etat(p)).pol, "edf");
+    await cliqueMarque(p, "o.membres && o.membres.length === 2 && o.membres[0].id === 'edf'");
+    assert.equal((await etat(p)).pol, "hrrn");
+    // infobulle : nom, les deux critères, sur la frontière ou non
+    await p.locator("#c-tkpar").scrollIntoViewIfNeeded();
+    const o = await p.evaluate(() => { const o = TachesUI.graphes.pareto.geo.find(o => o.membres && o.membres[0].id === "lpt"); const r = document.getElementById("c-tkpar").getBoundingClientRect(); return { x: r.left + o.px, y: r.top + o.py }; });
+    await p.mouse.move(o.x, o.y); await p.waitForTimeout(100);
+    const tip = await p.textContent(".tkparchart .tip");
+    assert.match(tip, /LPT/); assert.match(tip, /Σ wjFj/); assert.match(tip, /frustration max/); assert.match(tip, /sur la frontière de Pareto|dominée/);
+    await p.mouse.move(0, 0);
+    await p.click("#tkvue"); await p.waitForTimeout(100);
+    assert.equal(await p.evaluate(() => TachesUI.state.vue), "complete");
+    assert.equal(await p.evaluate(() => TachesUI.graphes.pareto.geo.some(o => o.bord)), false, "vue complète : aucun marqueur de bord");
+    await verifieEtiquettes(p, "instance par défaut, complète");
+    await p.click("#tkvue"); await p.waitForTimeout(100);
+    // trois machines : des politiques hors cadre, posées au bord avec une flèche ; un clic sur le marqueur les choisit
+    await regle(p, "tkg-famille", "queue_lourde");
+    await genere(p, { n: 5, m: 3, N: 200, charge: "1,2", graine: 3 }); await attendPareto(p, 60000); await p.waitForTimeout(150);
+    const bords = await p.evaluate(() => TachesUI.graphes.pareto.geo.filter(o => o.bord).map(o => ({ ids: o.membres.map(q => q.id), ...o.bord })));
+    assert.ok(bords.length >= 1, "au moins une politique hors cadre");
+    assert.ok(bords.every(o => o.dx >= 0 && o.dy >= 0), "hors cadre : à droite ou au-dessus seulement");
+    const lb = await p.evaluate(() => TachesUI.graphes.etiquettes.pareto.map(b => b.s).filter(s => /[→↑↗]/.test(s)));
+    assert.ok(lb.length >= 1, "étiquettes des marqueurs de bord, avec une flèche");
+    await verifieEtiquettes(p, "trois machines, zoomée");
+    const cible = bords.find(o => o.ids.length === 1) || bords[0];
+    await cliqueMarque(p, `o.bord && o.membres[0].id === '${cible.ids[0]}'`);
+    assert.equal((await etat(p)).pol, cible.ids[0]);
+    assert.equal(await p.evaluate(() => TachesUI.graphes.pareto.geo.some(o => o.bord && o.membres.some(q => q.id === TachesUI.state.pol))), true, "le marqueur reste au bord, choisi");
+    await p.click("#tkvue"); await p.waitForTimeout(100);
+    await verifieEtiquettes(p, "trois machines, complète");
+    await p.click("#tkvue"); await p.waitForTimeout(100);
+    // axes en écart relatif au meilleur (case, non cochée par défaut) : origine au point idéal
+    assert.equal(await p.isChecked("#tkrel"), false);
+    await regle(p, "tkrel", true); await p.waitForTimeout(100);
+    const I = await p.evaluate(() => TachesUI.graphes.pareto.I);
+    assert.ok(I && I.x > 0 && I.y > 0);
+    await verifieEtiquettes(p, "écart relatif");
+    await regle(p, "tkrel", false);
+    // exact (petite instance) : la mention « trait plein : exact » apparaît
+    await regle(p, "tkg-famille", "base");
+    await genere(p, { n: 3, m: 1, N: 8, graine: 1 }); await regle(p, "tkexact", true); await attendPareto(p); await p.waitForTimeout(150);
+    assert.equal(await p.isVisible("#tkpofexact"), true);
+    assert.match(await p.textContent("#tkpofexact"), /Trait plein : exact/);
+    await verifieEtiquettes(p, "exact");
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  } finally { await b.close(); }
+});
+
 test("UI 7. Anglais et petite largeur : textes traduits, pas d'erreur", { skip }, async () => {
   const b = await pw.chromium.launch();
   try {

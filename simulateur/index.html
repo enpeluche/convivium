@@ -572,9 +572,10 @@
 
       <!-- 6. Frontière de Pareto et prix de l'équité -->
       <div class="card wide tkpareto">
-        <div class="chead"><span class="label" data-i18n="tk_par_title">Frontière de Pareto</span><span class="hint" id="tkparstatus" role="status"></span>
+        <div class="chead"><span class="label" data-i18n="tk_par_title">Efficacité vs équité</span><span class="tkinfo" tabindex="0" role="button" aria-describedby="tkparaide" data-i18n-aria="tk_aide">i<span class="tkinfobulle" role="tooltip" id="tkparaide"></span></span>
+          <span class="hint" id="tkparstatus" role="status"></span>
           <div class="tkprog" id="tkparprog" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><i></i><span></span></div>
-          <span class="spacer"></span><button class="btn ghost small" type="button" id="tkpngpar" data-i18n="png" data-i18n-title="png_title"></button></div>
+          <span class="spacer"></span><button class="btn ghost small" type="button" id="tkvue"></button><button class="btn ghost small" type="button" id="tkpngpar" data-i18n="png" data-i18n-title="png_title"></button></div>
         <div class="tkparset">
           <label class="knob tkknob"><span data-i18n="tk_par_x">Efficacité (abscisse)</span><select id="tkpx"></select></label>
           <label class="knob tkknob"><span data-i18n="tk_par_y">Équité (ordonnée)</span><select id="tkpy"></select></label>
@@ -585,23 +586,24 @@
             <label class="toggle"><input type="checkbox" id="tkmulti"> <span data-i18n="tk_multi">Plusieurs instances</span></label>
             <label class="knob tkknob tkN" id="tkNbox"><span>N</span><input type="number" id="tkN" min="2" max="200" step="1"></label>
             <label class="toggle"><input type="checkbox" id="tkexact"> <span data-i18n="tk_exact">Exact</span></label>
-            <label class="toggle"><input type="checkbox" id="tkzoom"> <span data-i18n="tk_zoom">Cadrer sur la frontière</span></label>
+            <label class="toggle" id="tkrelbox"><input type="checkbox" id="tkrel"> <span data-i18n="tk_rel">Écart au meilleur (%)</span></label>
           </div>
         </div>
         <p class="msg" id="tkparmsg" role="status" hidden></p>
         <div class="tkpargrid">
           <div class="tkparcol">
             <div class="chartbox tkparchart"><canvas id="c-tkpar"></canvas></div>
-            <div class="legend static" id="tkparlegend"></div>
           </div>
           <div class="tkparcol">
-            <span class="label" data-i18n="tk_pof_title">Prix de l'équité</span>
+            <div class="tkpofhead"><span class="label" data-i18n="tk_pof_title">Prix de l'équité</span><span class="tkinfo" tabindex="0" role="button" aria-describedby="tkpofaide" data-i18n-aria="tk_aide">i<span class="tkinfobulle" role="tooltip" id="tkpofaide"></span></span></div>
+            <p class="hint tkpofsub" data-i18n="tk_pof_sub">surcoût d'efficacité pour atteindre un niveau d'équité donné</p>
+            <dl class="tkstats tkpoftuiles" id="tkpoftuiles"></dl>
             <div class="chartbox tkpofchart"><canvas id="c-tkpof"></canvas></div>
-            <p class="hint" id="tkpofnote"></p>
+            <p class="hint" id="tkpofexact" hidden></p>
+            <p class="msg" id="tkpofmsg" role="status" hidden></p>
             <div class="tablewrap tkptswrap"><table class="res tkpts" id="tkpts"></table></div>
           </div>
         </div>
-        <p class="hint" id="tkparnote"></p>
       </div>
     </section>
 
@@ -703,6 +705,7 @@
 <script src="assets/equite-ui.js"></script>
 <script src="assets/taches.js"></script>
 <script src="assets/taches-vues.js"></script>
+<script src="assets/taches-graphes.js"></script>
 <script src="assets/taches-ui.js"></script>
 <script src="assets/app.js"></script>
 </body>

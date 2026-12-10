@@ -803,8 +803,27 @@ table.res.tkres th .chip { width: 20px; height: 20px; font-size: 0.74rem; }
 .tkpargrid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px 18px; align-items: start; }
 @container tkv (max-width: 899px) { .tkpargrid { grid-template-columns: minmax(0, 1fr); } }
 .tkparcol { display: grid; gap: 8px; align-content: start; min-width: 0; }
-.chartbox.tkparchart { height: clamp(320px, 52vh, 560px); }
-.chartbox.tkpofchart { height: clamp(170px, 24vh, 260px); }
+.chartbox.tkparchart { height: clamp(360px, 58vh, 600px); }
+.chartbox.tkpofchart { height: clamp(190px, 26vh, 280px); }
+.tkpareto .chead > .label { margin-right: 0; }
+/* icône (i) : l'aide, en infobulle au survol ou au focus */
+.tkinfo {
+  position: relative; display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid var(--line-strong); color: var(--muted); font: italic 650 10.5px/1 Georgia, "Times New Roman", serif; cursor: help;
+}
+.tkinfo:hover, .tkinfo:focus-visible { color: var(--fg); border-color: var(--muted); outline: none; }
+.tkinfobulle {
+  position: absolute; z-index: 6; top: calc(100% + 7px); left: -10px; width: max-content; max-width: min(430px, 82vw);
+  padding: 8px 10px; font: 400 0.8rem/1.5 var(--font); color: var(--fg); text-align: left; white-space: normal;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(39, 26, 56, 0.16);
+  visibility: hidden; opacity: 0; transition: opacity 0.12s; pointer-events: none;
+}
+.tkinfo:hover .tkinfobulle, .tkinfo:focus .tkinfobulle { visibility: visible; opacity: 1; }
+.tkinfobulle p { margin: 0; } .tkinfobulle p + p { margin-top: 5px; }
+.tkpofhead { display: flex; align-items: center; gap: 8px; }
+.tkpofsub { margin: -6px 0 0; }
+.tkpoftuiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tkpoftuiles .tkstat dd small { flex-basis: 100%; overflow-wrap: anywhere; }
 .tkptswrap { max-height: 240px; overflow: auto; scrollbar-width: thin; }
 table.res.tkpts tbody tr { cursor: pointer; }
 table.res.tkpts tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
