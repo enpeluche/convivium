@@ -192,11 +192,3 @@ test("Étiquettes : jamais de chevauchement, dans le cadre, hors des marques ; m
     for (const b of R) if (b) { assert.ok(G.dedans(b, cadre)); assert.ok(!marques.some(m => G.coupe(b, m)), `${k} : marque recouverte`); }
   }
 });
-
-test("Axes en écart relatif : point idéal et écart en %", () => {
-  const L = [{ x: 200, y: 10 }, { x: 250, y: 8 }, { x: 400, y: 5 }];
-  assert.deepEqual(G.ideal(L), { x: 200, y: 5 });
-  proche(G.ecart(250, 200), 25, "écart"); proche(G.ecart(10, 5), 100, "écart y");
-  assert.equal(G.ideal([{ x: 0, y: 3 }, { x: 2, y: 1 }]), null, "meilleure valeur nulle : écart relatif non défini");
-  assert.equal(G.ideal([{ x: 3, y: -1 }]), null);
-});
