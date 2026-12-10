@@ -32,22 +32,30 @@
      h_edf    −d_j + β · u_{a(j)}(t)           β = 0 : EDF
    Deux scores flottants sont égaux s'ils diffèrent d'au plus 10⁻¹² en valeur relative (w_j / p_j, HRRN, hybrides).
 
-   Modes : d'où viennent λ_i(t) et σ_i(t). La dynamique générale, avec k_i(t) machines au service de i, est
-     u_i(t+1) = max(0, u_i(t) + λ_i(t) − k_i(t) · σ_i(t))      (k_i(t) = 0 : u_i(t) + λ_i(t), le plancher ne joue pas)
-     "constant"  λ_i(t) = λ_i, σ_i(t) = σ_i (saisis par agent, avec u_i(0)) : la dynamique du simulateur, l'agent
-                 servi étant celui de la machine ; avec m machines, i perd k_i(t) σ_i ;
-     "age"       âge pondéré, calculé DIRECTEMENT par la formule u_i(t) = Σ_{j de i, en attente en t} w_j (t − r_j).
-                 Il correspond à λ_i(t) = Σ_{j de i, en attente en t} w_j et à un soulagement total
-                 k_i(t) σ_i(t) = Σ w_j F_j des tâches j de i qui se terminent à la fin de l'instant t (C_j = t + 1),
-                 soit σ_i(t) = (ce total) / k_i(t) ; u_i ne descend jamais sous 0 : le plancher ne joue aucun rôle ;
-     "travail"   travail restant : u_i(t) = Σ des durées restantes des tâches de i en attente en t, ARRIVÉES AVANT t
-                 (r_j < t). λ_i(t) = Σ_{j de i, r_j = t} p_j, σ_i(t) = 1 quand i est servi : u_i baisse de k_i(t).
+   Modes : d'où viennent λ_i(t) et σ_i(t). Cadre commun, avec k_i(t) machines au service de i et la mémoire δ_i :
+     u_i(t+1) = max(0, δ_i u_i(t) + λ_i(t) − k_i(t) · σ_i(t))   (constant : plancher seulement si k_i(t) > 0)
+   Mémoire : rancunière δ_i = 1 ; demi-vie h : δ_i = 2^(−1/h) (h_i par agent, facultatif). Elle ne change que δ_i.
+   J_i(t) = { j de i : r_j ≤ t < C_j } (tâche en cours comprise). Modes « par tâche » : u_i(t) = Σ_{J_i(t)} c_j(t),
+   c_j(r_j) = c_j⁰, c_j(t+1) = δ_i c_j(t) + Δ_j(t) ; λ_i(t) = Σ_{J_i(t)} Δ_j(t) ; à la fin de j (C_j = t + 1), on
+   retire exactement c_j(t+1) : k_i(t) σ_i(t) = Σ de ces c_j (le plancher ne joue jamais). δ_i = 1 : formule directe.
+     "constant"   λ_i(t) = λ_i, σ_i(t) = σ_i (saisis par agent, avec u_i(0)) ;
+     "age"        c_j(t) = w_j (t − r_j)              Δ_j = w_j ;
+     "puissance"  c_j(t) = w_j a^γ, a = t − r_j       Δ_j = w_j ((a+1)^γ − a^γ)   (0^γ = 0 ; γ = 1 : "age") ;
+     "etirement"  c_j(t) = (t − r_j) / p_j            Δ_j = 1 / p_j ;
+     "echeance"   c_j(t) = w_j (t − d_j)^+            Δ_j = w_j [t ≥ d_j]   (c_j⁰ = w_j (r_j − d_j)^+, compté dans λ_i(r_j − 1)) ;
+     "travail"    δ = 1 : u_i(t) = Σ des restes des tâches de J_i(t) ARRIVÉES AVANT t (r_j < t) ; sinon la récurrence,
+                  λ_i(t) = Σ_{r_j = t} p_j, σ_i(t) = 1 : δ < 1 est le retard RESSENTI qui s'estompe, pas le travail dû ;
+     "partdue"    λ_i(t) = o(t) φ_i / Σ_{k actif} φ_k si J_i(t) ≠ ∅, sinon 0 ; σ_i(t) = 1 (o(t) : machines occupées,
+                  1 avec une machine) ;
+     "bouchons"   λ_i(t) = 1 si i a une tâche disponible pas commencée ET une machine sert un autre agent ; σ_i(t) = 1.
+   Part due et bouchons : λ_i(t) dépend des décisions de l'instant t ; λ̄_i(t) (max-état u/λ̄) y est la moyenne sur 0 … t − 1.
 
    Deux moteurs, qui donnent les mêmes résultats (tests) :
      ordonnancer()  instant par instant (la référence : trajectoires denses u[t·n + i], λ, σ, k_i(t)) ;
      simuler()      par événements (arrivées, débuts et fins de tâches ; pour le travail restant, aussi r_j + 1) :
                     entre deux événements d'un agent, u_i est affine (avec le plancher à 0 en mode constant) ; on
                     garde, par agent, les débuts de morceaux et leurs paramètres (trajectoire compacte, voir valeurU).
+                    Modes constant, age, travail sans mémoire seulement ; sinon simuler() passe la main à ordonnancer().
 
    Critères d'efficacité (plus bas = mieux) : C_max, Σ C_j, Σ w_j C_j, Σ F_j, Σ w_j F_j, L_max = max (C_j − d_j),
    Σ T_j (T_j = max(0, C_j − d_j)), nombre de tâches en retard (C_j > d_j). Les critères additifs sont aussi donnés
@@ -72,11 +80,17 @@ function tachesModule() {
   const CLASSIQUES = ["fifo", "spt", "lpt", "wspt", "edf", "hrrn", "rr", "alea"];
   const HYBRIDES = ["h_spt", "h_wspt", "h_edf"];
   const POLITIQUES = [...CLASSIQUES, "maxetat", ...HYBRIDES];
-  const MODES = ["constant", "age", "travail"];
+  /** Modes, par groupe d'interprétation (impatience, retard, relatif) */
+  const GROUPES_MODES = { impatience: ["constant", "age", "puissance", "etirement", "echeance"], retard: ["travail", "partdue"], relatif: ["bouchons"] };
+  const MODES = Object.values(GROUPES_MODES).flat();
+  const MODES_EVT = ["constant", "age", "travail"];                     // ceux du moteur par événements (sans mémoire)
+  const PAR_TACHE = ["age", "puissance", "etirement", "echeance"];      // u_i = Σ c_j sur J_i(t)
   const EFFICACITE = ["cmax", "sumC", "sumWC", "sumF", "sumWF", "lmax", "sumT", "nRetard"];
   const ADDITIFS = ["sumC", "sumWC", "sumF", "sumWF", "sumT", "nRetard"];
   /** Bornes d'une instance (import, édition, générateur) */
-  const LIM = { agents: 64, machines: 64, taches: 100000, r: 1e8, p: 1e6, d: 2e9, w: 1e6, lam: 1e6, u0: 1e9, id: 24, exact: 9, exactNotion: 7 };
+  const LIM = { agents: 64, machines: 64, taches: 100000, r: 1e8, p: 1e6, d: 2e9, w: 1e6, lam: 1e6, u0: 1e9, id: 24, exact: 9, exactNotion: 7,
+    h: 1e9, phi: 1e6, gamma: 10, kappa: 1000 };
+  const KAPPA = 2;                     // échéance par défaut d'un JSON sans d : d_j = r_j + ⌈κ p_j⌉
   const EQUITE = ["frustMax", "aireMax", "lp", "ecartAire", "wfMax", "l2F", "fMax", "notion"];
   const ETAT = ["frustMax", "aireMax", "lp", "ecartAire"];           // lus sur la trajectoire u
   const VALS = ["comptage", "utiles", "delai", "delai_cumul"];
@@ -98,6 +112,27 @@ function tachesModule() {
   const constantes = inst => (Array.isArray(inst.agents) && inst.agents.length === inst.n ? inst.agents : agentsDefaut(inst.n));
   const idsDe = inst => (Array.isArray(inst.ids) && inst.ids.length === inst.n ? inst.ids : Array.from({ length: inst.n }, (_, i) => idDefaut(i)));
   const machinesDe = inst => (Number.isInteger(inst.m) && inst.m >= 1 ? inst.m : 1);
+  /**
+   * Réglage du mode, normalisé : { norme, mode, delta (δ_i par agent), mem (un δ_i ≠ 1), gamma }. cfg : le nom du mode,
+   * ou { mode, demiVie (h > 0 ; absent ou null : rancunière), parAgent (h_i de l'agent s'il en a un), gamma,
+   * delta (nombre ou liste par agent, prioritaire sur demiVie) }.
+   */
+  function regle(cfg, inst) {
+    const n = inst.n;
+    if (cfg && cfg.norme && cfg.delta && cfg.delta.length === n) return cfg;
+    const c = cfg && typeof cfg === "object" ? cfg : { mode: cfg }, K = constantes(inst), delta = new Float64Array(n).fill(1);
+    if (c.delta !== undefined && c.delta !== null) {
+      for (let i = 0; i < n; i++) delta[i] = typeof c.delta === "number" ? c.delta : c.delta[i];
+      if (!delta.every(d => d >= 0 && d <= 1)) throw new Error("mémoire : δ hors de [0, 1]");
+    } else if (c.demiVie !== undefined && c.demiVie !== null) {
+      if (!(c.demiVie > 0)) throw new Error("mémoire : demi-vie ≤ 0");
+      for (let i = 0; i < n; i++) delta[i] = Math.pow(2, -1 / (c.parAgent && K[i].h > 0 ? K[i].h : c.demiVie));
+    }
+    const gamma = typeof c.gamma === "number" && c.gamma >= 0 && c.gamma <= LIM.gamma ? c.gamma : 1;
+    return { norme: true, mode: MODES.includes(c.mode) ? c.mode : "constant", delta, mem: delta.some(d => d !== 1), gamma };
+  }
+  /** Le moteur par événements sait-il faire ce réglage ? (modes constant, age, travail, sans mémoire) */
+  const parEvenements = G => MODES_EVT.includes(G.mode) && !G.mem;
   /** Horizon d'arrivée : celui de l'instance, sinon max r_j + 1 */
   const horizonDe = inst => (typeof inst.horizon === "number" && inst.horizon > 0 ? inst.horizon : maxDe(inst.taches, x => x.r) + 1);
   /** Charge Σ p_j / (m · H) */
@@ -123,15 +158,18 @@ function tachesModule() {
      2. JSON : format versionné (version 1), lecture stricte avec des erreurs précises, écriture
      {
        "version": 1, "machines": 2, "horizon": 55.5 (facultatif),
-       "agents": [ { "id": "A", "lambda": 1, "sigma": 9, "u0": 0 } ],        lambda, sigma, u0 facultatifs (1, n + 1, 0)
-       "jobs":   [ { "id": 0, "agent": "A", "r": 0, "p": 3, "d": 7, "w": 1 } ],  id facultatif (le rang), w facultatif (1)
+       "agents": [ { "id": "A", "lambda": 1, "sigma": 9, "u0": 0 } ],        lambda, sigma, u0 facultatifs (1, n + 1, 0) ;
+                                                                          h (demi-vie de l'agent) et phi (φ_i, 1) facultatifs
+       "jobs":   [ { "id": 0, "agent": "A", "r": 0, "p": 3, "d": 7, "w": 1 } ],  id facultatif (le rang), w facultatif (1),
+                                                                          d facultatif (r + ⌈κ p⌉)
+       "kappa":  2                                                        facultatif (κ ≥ 1, défaut 2)
        "meta":   { "generateur": { … }, "graine": 10 }                         facultatif
      }
      Un champ inconnu est une erreur (une faute de frappe ne doit pas passer pour une valeur par défaut). L'ancien
      format de l'onglet ({ app: "convivium-taches", taches: […] }) est encore lu (une machine, ids A, B, C…).
      ============================================================================= */
-  const CH_RACINE = ["version", "machines", "horizon", "agents", "jobs", "meta"];
-  const CH_AGENT = ["id", "lambda", "sigma", "u0"];
+  const CH_RACINE = ["version", "machines", "horizon", "kappa", "agents", "jobs", "meta"];
+  const CH_AGENT = ["id", "lambda", "sigma", "u0", "h", "phi"];
   const CH_JOB = ["id", "agent", "r", "p", "d", "w"];
   const MAX_ERREURS = 25;
   const court = v => { let s; try { s = JSON.stringify(v); } catch (e) { s = String(v); } if (s === undefined) s = String(v); return s.length > 40 ? s.slice(0, 39) + "…" : s; };
@@ -150,6 +188,8 @@ function tachesModule() {
     if (o.machines === undefined) err("manquant", "machines");
     else if (!entier(o.machines, 1, LIM.machines)) err("machines", "machines", { valeur: court(o.machines), max: LIM.machines });
     else m = o.machines;
+    const kappa = o.kappa ?? KAPPA;
+    if (!reel(kappa, 1, LIM.kappa)) err("kappa", "kappa", { valeur: court(o.kappa), max: LIM.kappa });
     // agents
     const ids = [], agents = [], index = new Map();
     let agentsOk = false;
@@ -174,7 +214,12 @@ function tachesModule() {
         if (!entier(sig, 1, LIM.lam)) err("sigma", `${c}.sigma`, { valeur: court(x.sigma) });
         else if (entier(lam, 1, LIM.lam) && sig <= lam) err("sigma_lambda", `${c}.sigma`, { valeur: sig, lam });
         if (!entier(u0, 0, LIM.u0)) err("u0", `${c}.u0`, { valeur: court(x.u0) });
-        ids.push(typeof id === "string" ? id : idDefaut(i)); agents.push({ lam, sig, u0 });
+        if (x.h !== undefined && !reel(x.h, Number.MIN_VALUE, LIM.h)) err("h", `${c}.h`, { valeur: court(x.h), max: LIM.h });
+        if (x.phi !== undefined && !reel(x.phi, Number.MIN_VALUE, LIM.phi)) err("phi", `${c}.phi`, { valeur: court(x.phi), max: LIM.phi });
+        const K = { lam, sig, u0 };
+        if (x.h !== undefined) K.h = x.h;
+        if (x.phi !== undefined) K.phi = x.phi;
+        ids.push(typeof id === "string" ? id : idDefaut(i)); agents.push(K);
       });
     }
     // tâches
@@ -199,14 +244,15 @@ function tachesModule() {
         else if (typeof x.agent !== "string") err("type", `${c}.agent`, { attendu: "texte" });
         else if (!index.has(x.agent)) { if (agentsOk) err("agent_inconnu", `${c}.agent`, { valeur: court(x.agent), liste: ids.slice(0, 10).join(", ") + (ids.length > 10 ? ", …" : "") }); }
         else a = index.get(x.agent);
-        for (const k of ["r", "p", "d"]) if (x[k] === undefined) err("manquant", `${c}.${k}`);
+        for (const k of ["r", "p"]) if (x[k] === undefined) err("manquant", `${c}.${k}`);
         if (x.r !== undefined && !entier(x.r, 0, LIM.r)) err("r", `${c}.r`, { valeur: court(x.r), max: LIM.r });
         if (x.p !== undefined) { if (x.p === 0) err("p_nul", `${c}.p`); else if (!entier(x.p, 1, LIM.p)) err("p", `${c}.p`, { valeur: court(x.p), max: LIM.p }); }
         if (x.d !== undefined && !entier(x.d, 0, LIM.d)) err("d", `${c}.d`, { valeur: court(x.d), max: LIM.d });
         const w = x.w ?? 1;
         if (!reel(w, Number.MIN_VALUE, LIM.w)) err("w", `${c}.w`, { valeur: court(x.w), max: LIM.w });
         if (entier(x.r, 0, LIM.r) && x.r > rmax) { rmax = x.r; jr = j; }
-        taches.push({ id, a, r: x.r, p: x.p, d: x.d, w });
+        const d = x.d ?? (entier(x.r, 0, LIM.r) && entier(x.p, 1, LIM.p) && reel(kappa, 1, LIM.kappa) ? x.r + Math.ceil(kappa * x.p) : undefined);
+        taches.push({ id, a, r: x.r, p: x.p, d, w });
       }
     }
     let horizon = null;
@@ -258,7 +304,12 @@ function tachesModule() {
   function versJSON(inst) {
     const ids = idsDe(inst), o = { version: 1, machines: machinesDe(inst) };
     if (typeof inst.horizon === "number") o.horizon = inst.horizon;
-    o.agents = constantes(inst).map((x, i) => ({ id: ids[i], lambda: x.lam, sigma: x.sig, u0: x.u0 }));
+    o.agents = constantes(inst).map((x, i) => {
+      const a = { id: ids[i], lambda: x.lam, sigma: x.sig, u0: x.u0 };
+      if (x.h !== undefined) a.h = x.h;
+      if (x.phi !== undefined) a.phi = x.phi;
+      return a;
+    });
     o.jobs = inst.taches.map((x, j) => ({ id: x.id ?? j, agent: ids[x.a], r: x.r, p: x.p, d: x.d, w: x.w }));
     if (inst.gen || Number.isInteger(inst.graine)) {
       o.meta = {};
@@ -454,7 +505,7 @@ function tachesModule() {
     const L = inst.taches, K = constantes(inst);
     Q = { taches: L, Kref: inst.agents, N: L.length, n: inst.n, m: machinesDe(inst),
       A: Int32Array.from(L, t => t.a), R: Int32Array.from(L, t => t.r), P: Int32Array.from(L, t => t.p), Dd: Int32Array.from(L, t => t.d), W: Float64Array.from(L, t => t.w),
-      lamC: Float64Array.from(K, x => x.lam), sigC: Float64Array.from(K, x => x.sig), u0: Float64Array.from(K, x => x.u0) };
+      lamC: Float64Array.from(K, x => x.lam), sigC: Float64Array.from(K, x => x.sig), u0: Float64Array.from(K, x => x.u0), phi: Float64Array.from(K, x => x.phi ?? 1) };
     Q.ordreR = Int32Array.from(L.keys()).sort((x, y) => Q.R[x] - Q.R[y] || x - y);   // ordre d'arrivée
     CACHE.set(inst, Q);
     return Q;
@@ -475,41 +526,86 @@ function tachesModule() {
    * LAM, SIG et KT = k_i(t) (t = 0 … T − 1) ; occT : tâche de chaque machine (m valeurs par instant, −1 : libre).
    */
   class Machine {
-    constructor(inst, mode = "constant") {
-      const Q = preparer(inst);
-      this.inst = inst; this.n = inst.n; this.m = Q.m; this.N = Q.N; this.mode = MODES.includes(mode) ? mode : "constant";
-      this.lamC = Q.lamC; this.sigC = Q.sigC; this.u0 = Q.u0;
+    /**
+     * mode : nom ou réglage (regle()). opts.garde = false : pas de trajectoires (grandes instances) ; on tient seulement,
+     * par agent, Σ_t u_i(t), max_t u_i(t), ‖u_i‖_p (opts.p > 0) et Σ_t λ_i(t), dans le même ordre (mêmes aires).
+     */
+    constructor(inst, mode = "constant", opts = {}) {
+      const Q = preparer(inst), G = regle(mode, inst);
+      this.inst = inst; this.n = inst.n; this.m = Q.m; this.N = Q.N;
+      this.regle = G; this.mode = G.mode; this.delta = G.delta; this.gamma = G.gamma;
+      this.tache = PAR_TACHE.includes(G.mode); this.tard = G.mode === "partdue" || G.mode === "bouchons";
+      this.garde = opts.garde !== false; this.p = opts.p > 0 ? opts.p : 0;
+      this.lamC = Q.lamC; this.sigC = Q.sigC; this.u0 = Q.u0; this.phi = Q.phi;
       this.A = Q.A; this.R = Q.R; this.P = Q.P; this.Dd = Q.Dd; this.W = Q.W; this.ordreR = Q.ordreR;
       this.reset();
     }
     reset() {
       const n = this.n, N = this.N;
-      this.t = 0; this.ptr = 0; this.nFini = 0;
+      this.t = 0; this.ptr = 0; this.nFini = 0; this.clos = false;
       this.rem = Int32Array.from(this.P); this.C = new Int32Array(N).fill(-1); this.S = new Int32Array(N).fill(-1); this.Mj = new Int32Array(N).fill(-1);
       this.occ = new Int32Array(this.m).fill(-1);
       this.dispo = [];                                   // tâches arrivées, pas encore commencées (ordre d'arrivée)
       this.s = []; this.job = []; this.occT = []; this.KT = [];
-      this.actif = Array.from({ length: n }, () => []);  // tâches de i arrivées et pas finies (en attente)
+      this.actif = Array.from({ length: n }, () => []);  // J_i(t) : tâches de i arrivées et pas finies
+      this.c = this.tache ? new Float64Array(N) : null;  // contributions c_j (modes par tâche, mémoire δ_i < 1)
       this.u = this.mode === "constant" ? Float64Array.from(this.u0) : new Float64Array(n);
       this.lam = new Float64Array(n); this.sig = new Float64Array(n); this.lamCum = new Float64Array(n);
-      this.kc = new Int32Array(n); this.rel = new Float64Array(n);
-      this.U = Array.from(this.u); this.LAM = []; this.SIG = [];
+      this.kc = new Int32Array(n); this.rel = new Float64Array(n); this.att = new Uint8Array(n);
+      this.U = this.garde ? Array.from(this.u) : null; this.LAM = []; this.SIG = [];
+      if (!this.garde) { this.aire = new Float64Array(n); this.umax = new Float64Array(n); this.lpM = new Float64Array(n); this.lpS = new Float64Array(n); this.lamSum = new Float64Array(n); }
       return this;
+    }
+    /** c_j(t), contribution de la tâche j en t (âge a = t − r_j ≥ 0) : la formule du mode */
+    contrib(j, t) {
+      const a = t - this.R[j];
+      switch (this.mode) {
+        case "age": return this.W[j] * a;
+        case "puissance": return this.W[j] * (a > 0 ? Math.pow(a, this.gamma) : 0);
+        case "etirement": return a / this.P[j];
+        default: { const x = t - this.Dd[j]; return x > 0 ? this.W[j] * x : 0; }     // échéance
+      }
+    }
+    /** Δ_j(t) = c_j(t+1) − c_j(t) de la formule : la part de j dans λ_i(t) */
+    hausse(j, t) {
+      switch (this.mode) {
+        case "age": return this.W[j];
+        case "puissance": { const a = t - this.R[j], g = this.gamma; return this.W[j] * (Math.pow(a + 1, g) - (a > 0 ? Math.pow(a, g) : 0)); }
+        case "etirement": return 1 / this.P[j];
+        default: return t >= this.Dd[j] ? this.W[j] : 0;
+      }
+    }
+    /** Sans trajectoire : u_i(t) compté dans l'aire, le max et ‖u_i‖_p (échelle du max courant, sans dépassement) */
+    note(i, v) {
+      this.aire[i] += v; if (v > this.umax[i]) this.umax[i] = v;
+      if (this.p > 0 && v > 0) {
+        const M = this.lpM[i];
+        if (v > M) { this.lpS[i] = this.lpS[i] * Math.pow(M / v, this.p) + 1; this.lpM[i] = v; } else this.lpS[i] += Math.pow(v / M, this.p);
+      }
     }
     debut() {
       const t = this.t, R = this.R, O = this.ordreR, n = this.n, lam = this.lam, mode = this.mode;
       if (mode === "travail") lam.fill(0);
       while (this.ptr < this.N && R[O[this.ptr]] <= t) {
-        const j = O[this.ptr++];
-        this.dispo.push(j); this.actif[this.A[j]].push(j);
-        if (mode === "travail") lam[this.A[j]] += this.P[j];          // λ_i(t) = Σ_{r_j = t} p_j
+        const j = O[this.ptr++], a = this.A[j];
+        this.dispo.push(j); this.actif[a].push(j);
+        if (mode === "travail") lam[a] += this.P[j];                    // λ_i(t) = Σ_{r_j = t} p_j
+        else if (this.tache) { const c0 = this.c[j] = this.contrib(j, t); if (c0 > 0) this.saut(a, c0); }   // échéance dépassée à l'arrivée
       }
       if (mode === "constant") lam.set(this.lamC);
-      else if (mode === "age") for (let i = 0; i < n; i++) { let s = 0; for (const j of this.actif[i]) s += this.W[j]; lam[i] = s; }   // Σ w_j en attente
-      for (let i = 0; i < n; i++) this.lamCum[i] += lam[i];
+      else if (this.tache) for (let i = 0; i < n; i++) { let s = 0; for (const j of this.actif[i]) s += this.hausse(j, t); lam[i] = s; }   // Σ Δ_j sur J_i(t)
+      if (!this.tard) for (let i = 0; i < n; i++) this.lamCum[i] += lam[i];
     }
-    /** λ̄_i(t) : moyenne de λ_i sur les instants 0 … t (après debut()) */
-    lamMoy(i) { return this.lamCum[i] / (this.t + 1); }
+    /** Arrivée en t d'une tâche déjà en retard (échéance, d_j < r_j) : u_i(t) monte de c_j⁰, compté dans λ_i(t − 1) */
+    saut(i, c0) {
+      const t = this.t, n = this.n;
+      this.u[i] += c0;
+      if (this.garde) { this.U[t * n + i] = this.u[i]; if (t > 0) this.LAM[(t - 1) * n + i] += c0; }
+      else if (t > 0) this.lamSum[i] += c0;
+      if (t > 0) this.lamCum[i] += c0;
+    }
+    /** λ̄_i(t) : moyenne de λ_i sur les instants 0 … t (après debut()) ; part due, bouchons : sur 0 … t − 1 */
+    lamMoy(i) { return this.tard ? this.lamCum[i] / Math.max(1, this.t) : this.lamCum[i] / (this.t + 1); }
     /** La tâche j commence en t sur la machine k (j disponible, k libre) */
     demarre(j, k = 0) {
       const q = this.dispo.indexOf(j);
@@ -517,34 +613,63 @@ function tachesModule() {
       if (this.occ[k] >= 0) throw new Error("machine occupée");
       this.dispo.splice(q, 1); this.S[j] = this.t; this.Mj[j] = k; this.occ[k] = j;
     }
+    /** λ_i(t) des modes part due et bouchons, après les décisions de t (o : machines occupées) */
+    lamRelatif() {
+      const n = this.n, kc = this.kc, lam = this.lam;
+      let o = 0; for (let i = 0; i < n; i++) o += kc[i];
+      if (this.mode === "bouchons") {
+        const att = this.att.fill(0);
+        for (const j of this.dispo) att[this.A[j]] = 1;                 // une tâche disponible, pas commencée
+        for (let i = 0; i < n; i++) lam[i] = att[i] && o - kc[i] > 0 ? 1 : 0;
+      } else {
+        let F = 0; for (let i = 0; i < n; i++) if (this.actif[i].length) F += this.phi[i];
+        for (let i = 0; i < n; i++) lam[i] = this.actif[i].length ? (o * this.phi[i]) / F : 0;
+      }
+      for (let i = 0; i < n; i++) this.lamCum[i] += lam[i];
+    }
     fin() {
-      const t = this.t, n = this.n, m = this.m, mode = this.mode, u = this.u, sig = this.sig, kc = this.kc, occ = this.occ, A = this.A;
+      const t = this.t, n = this.n, m = this.m, mode = this.mode, u = this.u, lam = this.lam, sig = this.sig, kc = this.kc, occ = this.occ, A = this.A, del = this.delta;
+      if (!this.garde) for (let i = 0; i < n; i++) this.note(i, u[i]);   // u_i(t), arrivées de t comprises
       kc.fill(0);
       for (let k = 0; k < m; k++) if (occ[k] >= 0) kc[A[occ[k]]]++;
-      if (m === 1) { const j = occ[0]; this.s.push(j >= 0 ? A[j] : -1); this.job.push(j); }
-      for (let k = 0; k < m; k++) this.occT.push(occ[k]);
-      for (let i = 0; i < n; i++) this.KT.push(kc[i]);
+      if (this.garde) {
+        if (m === 1) { const j = occ[0]; this.s.push(j >= 0 ? A[j] : -1); this.job.push(j); }
+        for (let k = 0; k < m; k++) this.occT.push(occ[k]);
+        for (let i = 0; i < n; i++) this.KT.push(kc[i]);
+      }
+      if (this.tard) this.lamRelatif();
       if (mode === "constant") sig.set(this.sigC); else sig.fill(0);
-      if (mode === "travail") for (let i = 0; i < n; i++) if (kc[i] > 0) sig[i] = 1;
+      if (!this.tache && mode !== "constant") for (let i = 0; i < n; i++) if (kc[i] > 0) sig[i] = 1;
+      // modes par tâche avec mémoire : c_j(t+1) = δ_i c_j(t) + Δ_j(t), sur J_i(t)
+      if (this.tache) for (let i = 0; i < n; i++) { const d = del[i]; if (d !== 1) for (const q of this.actif[i]) this.c[q] = d * this.c[q] + this.hausse(q, t); }
       const rel = this.rel;
-      if (mode === "age") rel.fill(0);
+      if (this.tache) rel.fill(0);
       for (let k = 0; k < m; k++) {
         const j = occ[k];
         if (j < 0 || --this.rem[j] !== 0) continue;
         const a = A[j], L = this.actif[a];
         this.C[j] = t + 1; this.nFini++; occ[k] = -1;
         L.splice(L.indexOf(j), 1);
-        if (mode === "age") rel[a] += this.W[j] * (t + 1 - this.R[j]);  // soulagement w_j F_j
+        if (this.tache) rel[a] += del[a] !== 1 ? this.c[j] : this.contrib(j, t + 1);   // on retire exactement c_j(t+1)
       }
-      if (mode === "age") for (let i = 0; i < n; i++) if (kc[i] > 0) sig[i] = rel[i] / kc[i];
+      if (this.tache) for (let i = 0; i < n; i++) if (kc[i] > 0) sig[i] = rel[i] / kc[i];
       for (let i = 0; i < n; i++) {
-        if (mode === "constant") { let v = u[i] + this.lam[i] - kc[i] * sig[i]; if (kc[i] > 0 && v < 0) v = 0; u[i] = v; }
-        else if (mode === "age") { let v = 0; for (const q of this.actif[i]) v += this.W[q] * (t + 1 - this.R[q]); u[i] = v; }   // formule directe
-        else { let v = 0; for (const q of this.actif[i]) v += this.rem[q]; u[i] = v; }   // arrivées avant t + 1, pas finies
+        let v;
+        if (mode === "constant") { v = del[i] * u[i] + lam[i] - kc[i] * sig[i]; if (kc[i] > 0 && v < 0) v = 0; }
+        else if (this.tache) {
+          v = 0;
+          if (del[i] !== 1) for (const q of this.actif[i]) v += this.c[q];
+          else for (const q of this.actif[i]) v += this.contrib(q, t + 1);                 // formule directe
+        } else if (mode === "travail" && del[i] === 1) { v = 0; for (const q of this.actif[i]) v += this.rem[q]; }   // arrivées avant t + 1, pas finies
+        else { v = del[i] * u[i] + lam[i] - kc[i]; if (v < 0) v = 0; }                      // travail (δ < 1), part due, bouchons
+        u[i] = v;
       }
-      for (let i = 0; i < n; i++) { this.LAM.push(this.lam[i]); this.SIG.push(sig[i]); this.U.push(u[i]); }
+      if (this.garde) for (let i = 0; i < n; i++) { this.LAM.push(lam[i]); this.SIG.push(sig[i]); this.U.push(u[i]); }
+      else for (let i = 0; i < n; i++) this.lamSum[i] += lam[i];
       this.t = t + 1;
     }
+    /** Fin de la machine : sans trajectoire, u_i(T) compté */
+    clore() { if (!this.clos && !this.garde) for (let i = 0; i < this.n; i++) this.note(i, this.u[i]); this.clos = true; }
   }
 
   /** Tâche choisie parmi M.dispo (non vide) à l'instant t */
@@ -575,7 +700,7 @@ function tachesModule() {
       case "wspt": return j => W[j] / P[j];
       case "edf": return j => -Dd[j];
       case "hrrn": return (j, t) => (t - R[j] + P[j]) / P[j];
-      case "maxetat": return spec.norm === "ulam" ? j => { const i = A[j]; return u(i) / lamMoy(i); } : j => u(A[j]);
+      case "maxetat": return spec.norm === "ulam" ? j => { const i = A[j], l = lamMoy(i); return l > 0 ? u(i) / l : u(i) > 0 ? Infinity : 0; } : j => u(A[j]);
       case "h_spt": { const a = spec.alpha || 0; return j => Math.pow(1 + u(A[j]), a) / P[j]; }
       case "h_wspt": { const a = spec.alpha || 0; return j => Math.pow(1 + u(A[j]), a) * W[j] / P[j]; }
       case "h_edf": { const b = spec.beta || 0; return j => -Dd[j] + b * u(A[j]); }
@@ -583,21 +708,31 @@ function tachesModule() {
     }
   }
 
-  /** Résultat d'une machine arrivée au bout : T = C_max, et les trajectoires en tableaux typés */
+  /**
+   * Résultat d'une machine arrivée au bout : T = C_max, et les trajectoires en tableaux typés ; sans trajectoire
+   * (garde = false) : etat = { aires, umax, lp, p } (lu par critEtat) et lamSum (Σ_t λ_i(t), pour les notions).
+   */
   function resultat(M, ordre) {
-    return { T: M.t, n: M.n, m: M.m, mode: M.mode, C: M.C, S: M.S, Mj: M.Mj, ordre,
-      s: M.m === 1 ? Int16Array.from(M.s) : null, job: M.m === 1 ? Int32Array.from(M.job) : null,
+    const R = { T: M.t, n: M.n, m: M.m, mode: M.mode, regle: M.regle, C: M.C, S: M.S, Mj: M.Mj, ordre };
+    if (!M.garde) {
+      M.clore();
+      R.etat = { aires: Float64Array.from(M.aire), umax: Float64Array.from(M.umax), lp: Float64Array.from(M.lpM, (x, i) => (x > 0 ? x * Math.pow(M.lpS[i], 1 / M.p) : 0)), p: M.p };
+      R.lamSum = Float64Array.from(M.lamSum);
+      return R;
+    }
+    return Object.assign(R, { s: M.m === 1 ? Int16Array.from(M.s) : null, job: M.m === 1 ? Int32Array.from(M.job) : null,
       occ: Int32Array.from(M.occT), K: Uint16Array.from(M.KT),
-      u: Float64Array.from(M.U), lam: Float64Array.from(M.LAM), sig: Float64Array.from(M.SIG) };
+      u: Float64Array.from(M.U), lam: Float64Array.from(M.LAM), sig: Float64Array.from(M.SIG) });
   }
   /**
    * Ordonnancement de l'instance par la politique spec = { pol, alpha, beta, norm: "u" | "ulam", graineAlea }, l'état
    * suivant le mode, instant par instant : { T = C_max, C, S, Mj (machine de chaque tâche), ordre (tâches par date de
    * début, puis machine), s et job (m = 1 : agent servi et tâche traitée par instant, −1 : personne), occ[t·m + k]
    * (tâche de la machine k en t), K[t·n + i] = k_i(t), u[t·n + i] (t ≤ T), lam[t·n + i] et sig[t·n + i] (t < T) }.
+   * mode : nom ou réglage (regle()) ; opts : { garde, p } (voir Machine).
    */
-  function ordonnancer(inst, spec, mode = "constant") {
-    const M = new Machine(inst, mode), ctx = { dernier: -1, rng: Mdl.mulberry(9001 + 7919 * (spec.graineAlea || 1)) }, ordre = [];
+  function ordonnancer(inst, spec, mode = "constant", opts = {}) {
+    const M = new Machine(inst, mode, opts), ctx = { dernier: -1, rng: Mdl.mulberry(9001 + 7919 * (spec.graineAlea || 1)) }, ordre = [];
     while (M.nFini < M.N) {
       M.debut();
       for (let k = 0; k < M.m; k++) if (M.occ[k] < 0 && M.dispo.length) { const j = choisir(M, spec, ctx); M.demarre(j, k); ordre.push(j); }
@@ -610,8 +745,8 @@ function tachesModule() {
    * ses machines Mj (sinon : chaque tâche, par date de début, sur la machine libre de plus petit numéro), dans le mode
    * choisi : même résultat qu'ordonnancer. M : une Machine de la même instance et du même mode, réutilisée (facultatif).
    */
-  function rejouer(inst, C, mode = "constant", M = null, Mj = null) {
-    M = M ? M.reset() : new Machine(inst, mode);
+  function rejouer(inst, C, mode = "constant", M = null, Mj = null, opts = {}) {
+    M = M ? M.reset() : new Machine(inst, mode, opts);
     const N = M.N, m = M.m, T = maxDe(C), S = Int32Array.from(C, (c, j) => c - M.P[j]);
     const ordre = Array.from(C.keys()).sort((x, y) => S[x] - S[y] || (Mj ? Mj[x] - Mj[y] : 0) || x - y);
     let mach = Mj;
@@ -663,6 +798,8 @@ function tachesModule() {
    * Âge pondéré : aux points de rupture et aux décisions, u_i(t) est recalculé par la formule directe
    * Σ w_j (t − r_j), dans le même ordre que le moteur de référence (mêmes valeurs, bit à bit, aux instants de décision :
    * un état nul reste exactement nul, sans résidu d'arrondi qui fausserait les égalités) ; entre deux, forme affine.
+   * Modes sans moteur par événements (part due, bouchons, puissance, étirement, échéance) ou avec mémoire : le résultat
+   * d'ordonnancer() (opts.garde, opts.p : voir Machine).
    * Renvoie { evt: true, T, n, m, mode, C, S, Mj, ordre, traj } ; traj, par agent i, les morceaux
    * off[i] … off[i+1] − 1 : début t, valeur u, pente sl, k (machines au service de i), lam (λ du morceau : constant
    * λ_i ; âge Σ w_j ; travail λ_i(t0), l'apport de l'instant t0 seulement), rel (âge : soulagement total à l'instant qui
@@ -670,8 +807,10 @@ function tachesModule() {
    * opts.progres(fait) : appelé de temps en temps avec le nombre de tâches terminées.
    */
   function simuler(inst, spec, mode = "constant", opts = {}) {
+    const G = regle(mode, inst);
+    if (!parEvenements(G)) { const Rd = ordonnancer(inst, spec, G, opts); if (opts.progres) opts.progres(Rd.C.length); return Rd; }
     const Q = preparer(inst), N = Q.N, n = Q.n, m = Q.m, A = Q.A, R = Q.R, P = Q.P, W = Q.W, O = Q.ordreR;
-    mode = MODES.includes(mode) ? mode : "constant";
+    mode = G.mode;
     const cst = mode === "constant", age = mode === "age", trv = mode === "travail", pol = spec.pol;
     const C = new Int32Array(N).fill(-1), S = new Int32Array(N).fill(-1), Mj = new Int32Array(N).fill(-1), ordre = new Int32Array(N);
     // tâches disponibles
@@ -798,7 +937,7 @@ function tachesModule() {
       traj.t.set(bt[i], o); traj.u.set(bu[i], o); traj.sl.set(bs[i], o); traj.k.set(bk[i], o); traj.lam.set(bl[i], o); traj.rel.set(br[i], o);
     }
     if (opts.progres) opts.progres(N);
-    return { evt: true, T, n, m, mode, C, S, Mj, ordre, traj, sigC: Float64Array.from(Q.sigC), lamC: Float64Array.from(Q.lamC) };
+    return { evt: true, T, n, m, mode, regle: G, C, S, Mj, ordre, traj, sigC: Float64Array.from(Q.sigC), lamC: Float64Array.from(Q.lamC) };
   }
 
   /* ---------- Lecture d'une trajectoire compacte ---------- */
@@ -881,6 +1020,10 @@ function tachesModule() {
    * par morceau, la norme ℓp instant par instant (dans le même ordre).
    */
   function critEtat(R, p) {
+    if (!R.u && !R.traj) {
+      if (!R.etat || (p > 0 && R.etat.p !== p)) throw new Error("trajectoire non gardée");
+      return R.etat;
+    }
     const n = R.n, T = R.T, aires = new Float64Array(n), umax = new Float64Array(n), lp = new Float64Array(n);
     if (!R.traj) {
       const col = Array.from({ length: n }, () => new Float64Array(T + 1));
@@ -930,17 +1073,43 @@ function tachesModule() {
   }
 
   /* ---------- Rejeu d'un agent sur un panier (notions de l'onglet Équité) ---------- */
-  /** Données de rejeu de l'agent i : ses tâches dans l'ordre FIFO (r_j, puis indice), λ̄_i, constantes */
+  /**
+   * Contexte réel d'un ordonnancement, pour les rejeux des modes relatifs : o[t] = machines occupées en t ;
+   * act[i][t] = 1 si J_i(t) ≠ ∅ ; phiAct[t] = Σ φ_i des agents actifs en t.
+   */
+  const CONTEXTE = new WeakMap();
+  function contexte(inst, R) {
+    let X = CONTEXTE.get(R);
+    if (X) return X;
+    const Q = preparer(inst), n = inst.n, T = R.T, o = new Int32Array(T + 1), act = Array.from({ length: n }, () => new Uint8Array(T)), phiAct = new Float64Array(T);
+    const cnt = Array.from({ length: n }, () => new Int32Array(T + 1));
+    for (let j = 0; j < R.C.length; j++) { o[R.S[j]]++; o[R.C[j]]--; cnt[Q.A[j]][Q.R[j]]++; cnt[Q.A[j]][R.C[j]]--; }
+    for (let t = 1; t <= T; t++) o[t] += o[t - 1];
+    for (let i = 0; i < n; i++) { let c = 0; for (let t = 0; t < T; t++) { c += cnt[i][t]; if (c > 0) { act[i][t] = 1; phiAct[t] += Q.phi[i]; } } }
+    X = { o, act, phiAct };
+    CONTEXTE.set(R, X);
+    return X;
+  }
+  /** Données de rejeu de l'agent i : ses tâches dans l'ordre FIFO (r_j, puis indice), λ̄_i, constantes, mémoire */
   function prepRejeu(inst, R, i) {
     const L = inst.taches.map((x, j) => ({ ...x, j })).filter(x => x.a === i).sort((x, y) => x.r - y.r || x.j - y.j), n = inst.n, T = R.T, K = constantes(inst)[i];
+    const G = R.regle || regle(R.mode, inst);
     let lb = K.lam;
     if (R.mode !== "constant") {
       lb = 0;
-      if (R.traj) { const tr = R.traj; for (let k = tr.off[i]; k < tr.off[i + 1] - 1; k++) lb += R.mode === "travail" ? tr.lam[k] : tr.lam[k] * (tr.t[k + 1] - tr.t[k]); }
+      if (R.lamSum) lb = R.lamSum[i];
+      else if (R.traj) { const tr = R.traj; for (let k = tr.off[i]; k < tr.off[i + 1] - 1; k++) lb += R.mode === "travail" ? tr.lam[k] : tr.lam[k] * (tr.t[k + 1] - tr.t[k]); }
       else for (let k = 0; k < T; k++) lb += R.lam[k * n + i];
       lb = T ? lb / T : 0; if (!(lb > 0)) lb = 1;
     }
-    return { mode: R.mode, T, r: L.map(x => x.r), p: L.map(x => x.p), w: L.map(x => x.w), K, lb };
+    const D = { mode: R.mode, T, r: L.map(x => x.r), p: L.map(x => x.p), w: L.map(x => x.w), K, lb };
+    if (parEvenements(G)) return D;
+    Object.assign(D, { general: true, d: L.map(x => x.d), delta: G.delta[i], gamma: G.gamma });
+    if (G.mode === "partdue" || G.mode === "bouchons") {
+      const X = contexte(inst, R), phi = preparer(inst).phi[i];
+      D.o = X.o; D.phi = phi; D.phiAutres = Float64Array.from(X.phiAct, (v, t) => v - (X.act[i][t] ? phi : 0));
+    }
+    return D;
   }
   /**
    * Rejeu de l'agent sur un panier : inB[k] = nombre de biens (machine, instant k) du panier à l'instant k (0 … m ;
@@ -949,9 +1118,10 @@ function tachesModule() {
    *              servi, en unités de σ) ;
    *   tâches   : FIFO préemptif ; avec c machines à l'instant k, les c premières tâches disponibles non finies (ordre
    *              FIFO) avancent chacune d'une unité (une tâche n'est jamais sur deux machines à la fois).
-   * Avec une machine (c ≤ 1), mêmes calculs, dans le même ordre, qu'avant.
+   * Avec une machine (c ≤ 1), mêmes calculs, dans le même ordre, qu'avant. Autres modes, ou mémoire : rejeuGeneral.
    */
   function rejeuAgent(D, inB) {
+    if (D.general) return rejeuGeneral(D, inB);
     const T = D.T;
     let sum = 0, V = 0;
     if (D.mode === "constant") {
@@ -978,6 +1148,53 @@ function tachesModule() {
       let c = inB[k];
       for (let q = f; c > 0 && q < m && r[q] <= k; q++) if (rest[q]) { rest[q]--; V++; fait++; c--; }
       while (f < m && !rest[f]) f++;
+    }
+    return { sumU: sum, utiles: V };
+  }
+  /**
+   * Rejeu, tous modes et mémoire δ (même service FIFO préemptif). Par tâche : c_j comme dans la Machine (δ = 1 : la
+   * formule directe). Travail (δ < 1), part due, bouchons : u ← max(0, δ u + λ − (machines utiles)). Les autres agents
+   * restent ceux de l'ordonnancement réel : part due, Σ φ des autres agents actifs (D.phiAutres) ; bouchons, une machine
+   * sert un autre agent en k si D.o[k] (machines occupées) > inB[k].
+   */
+  function rejeuGeneral(D, inB) {
+    const T = D.T, mode = D.mode, dl = D.delta;
+    let sum = 0, V = 0;
+    if (mode === "constant") {
+      const lam = D.K.lam, sig = D.K.sig;
+      let u = D.K.u0;
+      for (let k = 0; k < T; k++) {
+        sum += u;
+        const b = dl * u + lam, c = inB[k];
+        if (c) { const cap = c * sig, use = b < cap ? b : cap; V += use / sig; u = b - use; } else u = b;
+      }
+      return { sumU: sum, utiles: V };
+    }
+    const r = D.r, p = D.p, w = D.w, dd = D.d, g = D.gamma, nq = r.length, rest = Int32Array.from(p), tache = PAR_TACHE.includes(mode);
+    const contrib = (q, k) => {
+      const a = k - r[q];
+      return mode === "age" ? w[q] * a : mode === "puissance" ? w[q] * (a > 0 ? Math.pow(a, g) : 0) : mode === "etirement" ? a / p[q] : k - dd[q] > 0 ? w[q] * (k - dd[q]) : 0;
+    };
+    const hausse = (q, k) => {
+      const a = k - r[q];
+      return mode === "age" ? w[q] : mode === "puissance" ? w[q] * (Math.pow(a + 1, g) - (a > 0 ? Math.pow(a, g) : 0)) : mode === "etirement" ? 1 / p[q] : k >= dd[q] ? w[q] : 0;
+    };
+    const c = tache && dl !== 1 ? new Float64Array(nq) : null;
+    let f = 0, rel = 0, u = 0;
+    for (let k = 0; k < T; k++) {
+      let arr = 0;
+      while (rel < nq && r[rel] <= k) { if (c) c[rel] = contrib(rel, k); arr += p[rel]; rel++; }
+      if (tache) { u = 0; for (let q = f; q < rel; q++) if (rest[q]) u += c ? c[q] : contrib(q, k); }
+      sum += u;
+      let cap = inB[k], servi = 0, att = 0;
+      for (let q = f; q < rel; q++) if (rest[q]) { att++; if (cap > 0) { rest[q]--; servi++; cap--; } }
+      V += servi;
+      if (c) { for (let q = f; q < rel; q++) if (rest[q]) c[q] = dl * c[q] + hausse(q, k); }
+      else if (!tache) {
+        const lam = mode === "travail" ? arr : mode === "partdue" ? (att ? (D.o[k] * D.phi) / (D.phi + D.phiAutres[k]) : 0) : att > servi && D.o[k] - inB[k] > 0 ? 1 : 0;
+        u = dl * u + lam - servi; if (u < 0) u = 0;
+      }
+      while (f < nq && !rest[f]) f++;
     }
     return { sumU: sum, utiles: V };
   }
@@ -1036,8 +1253,8 @@ function tachesModule() {
    * des autres (au plus min(m, n − 1) T instants en tout), chacun de T pas ; plus cher en âge pondéré.
    */
   function coutNotion(inst, Tm, mode, val) {
-    const n = inst.n, m = machinesDe(inst), k = inst.taches.length / Math.max(1, n);
-    return (n - 1) * Math.min(m, Math.max(1, n - 1)) * Tm * Tm * (val === "comptage" ? 0.2 : mode === "age" ? 1 + Math.min(k, 20) / 4 : 1);
+    const n = inst.n, m = machinesDe(inst), k = inst.taches.length / Math.max(1, n), md = regle(mode, inst).mode;
+    return (n - 1) * Math.min(m, Math.max(1, n - 1)) * Tm * Tm * (val === "comptage" ? 0.2 : PAR_TACHE.includes(md) ? 1 + Math.min(k, 20) / 4 : 1);
   }
   /**
    * Tout ce qu'affiche l'onglet pour une politique : ordonnancement (simulation par événements), efficacité, équité.
@@ -1066,9 +1283,13 @@ function tachesModule() {
       L.push({ id: `${h}:${v}`, famille: h, param: v, spec: { pol: h, [h === "h_edf" ? "beta" : "alpha"]: v } });
     return L;
   }
-  /** Tous les critères (efficacité et équité, à plat) de la politique spec sur une instance (simulation par événements) */
+  /**
+   * Tous les critères (efficacité et équité, à plat) de la politique spec sur une instance : simulation par événements,
+   * sinon (autres modes, mémoire) le moteur instant par instant sans trajectoire gardée.
+   */
   function evaluer(inst, spec, mode, opts = {}) {
-    const R = simuler(inst, spec, mode), e = efficacite(inst, R.C), q = equite(inst, R, opts), o = {};
+    const G = regle(mode, inst);
+    const R = parEvenements(G) ? simuler(inst, spec, G) : ordonnancer(inst, spec, G, { garde: false, p: opts.p > 0 ? opts.p : 2 }), e = efficacite(inst, R.C), q = equite(inst, R, opts), o = {};
     for (const k of EFFICACITE) o[k] = e[k];
     for (const k of EQUITE) if (q[k] !== undefined) o[k] = q[k];
     return o;
@@ -1121,6 +1342,7 @@ function tachesModule() {
    * dans le même ordre, qu'efficacite(), equite() et la Machine (les valeurs sont identiques bit à bit, voir les tests).
    */
   function evaluateur(inst, mode, p) {
+    mode = regle(mode, inst).mode;                  // surEtat : modes du moteur par événements, sans mémoire
     const L = inst.taches, N = L.length, n = inst.n, K = constantes(inst);
     const A = Int32Array.from(L, x => x.a), R = Int32Array.from(L, x => x.r), P = Int32Array.from(L, x => x.p), Dd = Int32Array.from(L, x => x.d), W = Float64Array.from(L, x => x.w);
     const parAgent = Array.from({ length: n }, (_, i) => Int32Array.from(L.keys()).filter(j => A[j] === i).sort((x, y) => R[x] - R[y] || x - y));
@@ -1180,8 +1402,14 @@ function tachesModule() {
   function* exact(inst, mode, kx, ky, opts = {}) {
     if (exactRefus(inst, ky)) throw new Error(exactRefus(inst, ky));
     const L = inst.taches, N = L.length, R = Int32Array.from(L, x => x.r), P = Int32Array.from(L, x => x.p);
-    const C = new Int32Array(N), fait = new Uint8Array(N), xs = [], ys = [], M = new Machine(inst, mode);
-    const Ev = evaluateur(inst, mode, opts.p > 0 ? opts.p : 2), etat = ETAT.includes(ky);
+    const G = regle(mode, inst), p = opts.p > 0 ? opts.p : 2, vite = parEvenements(G);
+    // autres modes, mémoire : le moteur de référence sans trajectoire, comme evaluer() (mêmes valeurs, ‖u‖_p compris)
+    const C = new Int32Array(N), fait = new Uint8Array(N), xs = [], ys = [], M = new Machine(inst, G, vite ? {} : { garde: false, p });
+    const Ev = evaluateur(inst, G, p), etat = ETAT.includes(ky);
+    const surEtatM = (C, k) => {
+      const E = critEtat(rejouer(inst, C, G, M), 0);
+      return k === "frustMax" ? maxDe(E.umax) : k === "aireMax" ? maxDe(E.aires) : k === "ecartAire" ? maxDe(E.aires) - Math.min(...E.aires) : maxDe(E.lp);
+    };
     const noeud = (t, de) => {
       let cand = [];
       for (let j = 0; j < N; j++) if (!fait[j] && R[j] <= t) cand.push(j);
@@ -1198,7 +1426,7 @@ function tachesModule() {
       if (reste > 0) { pile.push(noeud(C[j], j)); continue; }
       // feuille : un ordonnancement complet
       xs.push(Ev.surC(C, kx));
-      ys.push(ky === "notion" ? -marges(inst, rejouer(inst, C, mode, M), opts.notion.val, opts.notion.notion).pire : etat ? Ev.surEtat(C, ky) : Ev.surC(C, ky));
+      ys.push(ky === "notion" ? -marges(inst, rejouer(inst, C, G, M), opts.notion.val, opts.notion.notion).pire : etat ? (vite ? Ev.surEtat(C, ky) : surEtatM(C, ky)) : Ev.surC(C, ky));
       fait[j] = 0; reste++;
       if (++nb % 2000 === 0) yield { nb };
     }
@@ -1211,12 +1439,12 @@ function tachesModule() {
     for (;;) { const r = g.next(); if (r.done) return r.value; }
   }
 
-  return { CLASSIQUES, HYBRIDES, POLITIQUES, MODES, EFFICACITE, ADDITIFS, EQUITE, ETAT, VALS, NOTIONS, LIM, TOL,
+  return { CLASSIQUES, HYBRIDES, POLITIQUES, MODES, GROUPES_MODES, MODES_EVT, PAR_TACHE, KAPPA, regle, parEvenements, EFFICACITE, ADDITIFS, EQUITE, ETAT, VALS, NOTIONS, LIM, TOL,
     LOIS, ARRIVEES, POIDS, FAMILLES, NOMS_FAMILLES, GEN_DEF,
     idDefaut, agentsDefaut, constantes, idsDe, machinesDe, horizonDe, charge, resume, lireJSON, versJSON, texteJSON, valider,
     BORNES_GEN, normGen, appliqueFamille, familleDe, moyenneDe, cvTheorique, generer, preparer,
     Machine, mieux, choisir, ordonnancer, rejouer, simuler, morceau, valeurU, lecteurU, lamSigK, servis,
-    efficacite, borneCmax, normeP, sommeMorceau, critEtat, equite, prepRejeu, rejeuAgent, paniers, marges, coutNotion, calcul,
+    efficacite, borneCmax, normeP, sommeMorceau, critEtat, equite, prepRejeu, rejeuAgent, rejeuGeneral, contexte, paniers, marges, coutNotion, calcul,
     grilleDe, politiquesTestees, evaluer, moyenne, frontiere, prixEquite, exactRefus, evaluateur, exact, exactComplet };
 }
 const Taches = tachesModule();

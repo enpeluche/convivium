@@ -73,9 +73,9 @@ test("UI 1. Onglet Tâches : ouverture, modes, vues retirées absentes, autres o
     assert.equal(await p.$("#v-tasks .tkinfo"), null, "aucune icône (i)");
     assert.equal(await p.locator("#v-tasks .card").count(), 3, "trois cartes : instance, réglages, efficacité vs équité");
     // modes : la vue Pareto est recalculée dans le mode choisi, avec les valeurs du moteur
-    await p.click('#tkmode button[data-v="age"]'); await attendPareto(p);
+    await p.selectOption("#tkmode", "age"); await attendPareto(p);
     assert.equal((await etat(p)).pmode, "age");
-    await p.click('#tkmode button[data-v="travail"]'); await attendPareto(p);
+    await p.selectOption("#tkmode", "travail"); await attendPareto(p);
     assert.equal((await etat(p)).pmode, "travail");
     const r = await p.evaluate(() => { const P = TachesUI.pareto, k = P.pols.findIndex(q => q.id === "fifo"); return { inst: Taches.versJSON(TachesUI.instance), spec: P.pols[k].spec, res: P.res[k][0] }; });
     const att = T.evaluer(T.lireJSON(r.inst).inst, r.spec, "travail");
@@ -202,7 +202,7 @@ test("UI 4. Plusieurs machines : vue Pareto, C_max et sa borne, plusieurs instan
     // petite instance (8 tâches, une machine) : énumération complète
     // (une seule rafale de 8 tâches arrivées ensemble : beaucoup de choix d'ordre)
     await p.click('#tkg-arrivees button[data-v="rafales"]'); await regle(p, "tkg-rafale", "8", "input"); await regle(p, "tkg-etalement", "0", "input");
-    await genere(p, { n: 2, m: 1, N: 8, graine: 9 }); await p.click('#tkmode button[data-v="age"]'); await attendPareto(p);
+    await genere(p, { n: 2, m: 1, N: 8, graine: 9 }); await p.selectOption("#tkmode", "age"); await attendPareto(p);
     const r = await p.evaluate(() => ({ nb: TachesUI.exact.nb, front: TachesUI.exact.res.front.length }));
     assert.ok(r.nb > 1000, `${r.nb} ordonnancements`); assert.ok(r.front >= 1);
     // critère « notion » : l'exact est limité à 7 tâches
@@ -478,6 +478,54 @@ test("UI 7. Anglais et petite largeur : textes traduits, graphiques l'un sous l'
     const [a, c] = await p.evaluate(() => ["c-tkpar", "c-tkpof"].map(id => document.getElementById(id).getBoundingClientRect().toJSON()));
     assert.ok(c.top >= a.bottom, "sous 900 px : l'un sous l'autre");
     assert.ok(await p.evaluate(() => TachesUI.graphes.pareto && TachesUI.graphes.pof), "les deux graphiques sont dessinés");
+    assert.deepEqual(errs, []);
+    await ctx.close();
+  } finally { await b.close(); }
+});
+
+test("UI 8. Modes et mémoire : liste groupée, formule et infobulle, γ, demi-vie, par agent ; vue Pareto et exact dans le réglage choisi", { skip }, async () => {
+  const b = await pw.chromium.launch();
+  try {
+    const { ctx, p, errs } = await ouvre(b);
+    // liste déroulante groupée : Impatience, Retard, Relatif
+    const groupes = await p.evaluate(() => Array.from(document.querySelectorAll("#tkmode optgroup"), g => [g.label, Array.from(g.children, o => o.value)]));
+    assert.deepEqual(groupes, [["Impatience", ["constant", "age", "puissance", "etirement", "echeance"]], ["Retard", ["travail", "partdue"]], ["Relatif", ["bouchons"]]]);
+    const vus = () => p.evaluate(() => ["tkgammabox", "tkhbox", "tkparagbox", "tkhag"].filter(id => !document.getElementById(id).hidden && document.getElementById(id).offsetParent));
+    assert.deepEqual(await vus(), [], "rancunière, constant : aucun paramètre de plus");
+    for (const mode of T.MODES) {
+      await p.selectOption("#tkmode", mode); await attendPareto(p);
+      const r = await p.evaluate(() => ({ pmode: TachesUI.pareto.mode, err: document.querySelectorAll("#tkmodef .katex-error").length, tex: !!document.querySelector("#tkmodef .katex"), titre: document.getElementById("tkmodef").title }));
+      assert.equal(r.pmode, mode); assert.equal(r.err, 0); assert.ok(r.tex, `${mode} : formule`); assert.ok(r.titre.length > 10, `${mode} : infobulle`);
+      assert.deepEqual(await vus(), mode === "puissance" ? ["tkgammabox"] : [], `${mode} : paramètres visibles`);
+    }
+    // demi-vie : h et « par agent » ; par agent : un champ par agent (vide : la demi-vie commune)
+    await p.selectOption("#tkmode", "puissance"); await regle(p, "tkgamma", "1.5"); await p.selectOption("#tkmem", "demi"); await attendPareto(p);
+    assert.deepEqual(await vus(), ["tkgammabox", "tkhbox", "tkparagbox"]);
+    await regle(p, "tkh", "4"); await attendPareto(p);
+    await regle(p, "tkparag", true); await attendPareto(p);
+    assert.deepEqual(await vus(), ["tkgammabox", "tkhbox", "tkparagbox", "tkhag"]);
+    assert.equal(await p.locator("#tkhag input").count(), 3);
+    await p.evaluate(() => { const e = document.querySelector('#tkhag input[data-i="1"]'); e.value = "2.5"; e.dispatchEvent(new Event("change", { bubbles: true })); });
+    await attendPareto(p);
+    const r = await p.evaluate(() => {
+      const P = TachesUI.pareto, k = P.pols.findIndex(q => q.id === "maxetat");
+      return { inst: Taches.versJSON(TachesUI.instance), spec: P.pols[k].spec, res: P.res[k][0], st: TachesUI.state };
+    });
+    assert.deepEqual(r.inst.agents.map(a => a.h), [undefined, 2.5, undefined], "la demi-vie de B est dans l'instance (JSON)");
+    assert.equal(r.st.gamma, 1.5); assert.equal(r.st.h, 4); assert.equal(r.st.parAgent, true);
+    const att = T.evaluer(T.lireJSON(r.inst).inst, r.spec, { mode: "puissance", gamma: 1.5, demiVie: 4, parAgent: true }, { p: 2 });
+    assert.equal(r.res.sumWF, att.sumWF); assert.equal(r.res.aireMax, att.aireMax);
+    // une valeur refusée est signalée et ne change rien
+    await p.evaluate(() => { const e = document.querySelector('#tkhag input[data-i="0"]'); e.value = "-1"; e.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await p.getAttribute('#tkhag input[data-i="0"]', "aria-invalid"), "true");
+    // les réglages sont gardés au rechargement
+    await p.reload(); await p.waitForTimeout(300); await p.click("#tab-tasks"); await attendPareto(p);
+    const s2 = await p.evaluate(() => ({ mode: TachesUI.state.mode, mem: TachesUI.state.memoire, h: TachesUI.state.h, g: TachesUI.state.gamma, hB: Taches.constantes(TachesUI.instance)[1].h }));
+    assert.deepEqual(s2, { mode: "puissance", mem: "demi", h: 4, g: 1.5, hB: 2.5 });
+    // exact : petite instance, mode part due avec mémoire
+    await p.selectOption("#tkmode", "partdue"); await genere(p, { n: 2, m: 1, N: 7, graine: 3 }); await regle(p, "tkexact", true); await attendPareto(p, 60000);
+    const x = await p.evaluate(() => ({ nb: TachesUI.exact.nb, fini: TachesUI.exact.fini, front: TachesUI.exact.res && TachesUI.exact.res.front.length }));
+    assert.ok(x.fini && x.nb > 10 && x.front >= 1, JSON.stringify(x));
     assert.deepEqual(errs, []);
     await ctx.close();
   } finally { await b.close(); }

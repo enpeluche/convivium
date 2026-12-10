@@ -101,3 +101,23 @@ test("3. Stabilité horizontale : t = 40, 300, 3000 et trois politiques, à 1440
     }
   } finally { await b.close(); }
 });
+
+test("4. EF pondérée d-périodique : la ligne d* suit l'instant t (trois agents égaux, tourniquet)", { skip: pw ? false : "Playwright n'est pas installé" }, async () => {
+  const b = await pw.chromium.launch();
+  try {
+    for (const [lang, aucun] of [["fr", "aucun"], ["en", "none"]]) {
+      const p = await b.newPage(), errs = [];
+      p.on("pageerror", e => errs.push(e.message));
+      await p.goto(PAGE + "?scenario=trois&lang=" + lang); await p.waitForTimeout(400);
+      await politique(p, "rr");
+      await p.click("#tab-eq"); await p.waitForTimeout(200);
+      const d = async () => p.$eval("#eqdper td", e => e.textContent);
+      await aller(p, 2);
+      assert.equal(await d(), aucun, "sur [0, 2), aucune fenêtre ABC ne tient");
+      await aller(p, 30);
+      assert.equal(await d(), "2", "mot ABCABC…, w = 1/3 : fenêtres de longueur 3");
+      assert.deepEqual(errs, []);
+      await p.close();
+    }
+  } finally { await b.close(); }
+});

@@ -28,7 +28,7 @@ const TachesUI = (() => {
   const CHAMPS_NUM = ["n", "m", "N", "charge", "moyenne", "taux", "etendue", "cv", "partLongues", "rapport", "forme", "rafale", "etalement",
     "margeMin", "margeMax", "poidsMax", "graine"];
   const DEF = {
-    mode: "constant", pol: "fifo", alpha: 1, beta: 0.5, norm: "u", graineAlea: 1, p: 2,
+    mode: "constant", memoire: "rancuniere", h: 10, parAgent: false, gamma: 2, pol: "fifo", alpha: 1, beta: 0.5, norm: "u", graineAlea: 1, p: 2,
     nval: "comptage", nnotion: "ef1", px: "sumWF", py: "aireMax", amax: 2, bmax: 1, npts: 9, multi: false, N: 10, exact: false,
     gen: { ...T.GEN_DEF },
   };
@@ -78,6 +78,10 @@ const TachesUI = (() => {
     if (!o) { try { o = JSON.parse(localStorage.getItem(TK_OLD)); ancien = !!o; } catch (e) { o = null; } }
     if (o && typeof o === "object") {
       if (T.MODES.includes(o.mode)) st.mode = o.mode;
+      if (["rancuniere", "demi"].includes(o.memoire)) st.memoire = o.memoire;
+      if (num(o.h, Number.MIN_VALUE, T.LIM.h)) st.h = o.h;
+      if (typeof o.parAgent === "boolean") st.parAgent = o.parAgent;
+      if (num(o.gamma, 0, T.LIM.gamma)) st.gamma = o.gamma;
       if (T.POLITIQUES.includes(o.pol)) st.pol = o.pol;
       if (num(o.alpha, 0, 50)) st.alpha = o.alpha;
       if (num(o.beta, 0, 1e6)) st.beta = o.beta;
@@ -104,7 +108,13 @@ const TachesUI = (() => {
           const g = T.normGen(o.instGen);
           if (g.gen) {
             const I = T.generer(g.gen), K = o.agents;
-            if (Array.isArray(K) && K.length === I.n && K.every(a => a && Number.isInteger(a.lam) && Number.isInteger(a.sig) && a.sig > a.lam && Number.isInteger(a.u0) && a.u0 >= 0)) I.agents = K.map(a => ({ lam: a.lam, sig: a.sig, u0: a.u0 }));
+            if (Array.isArray(K) && K.length === I.n && K.every(a => a && Number.isInteger(a.lam) && Number.isInteger(a.sig) && a.sig > a.lam && Number.isInteger(a.u0) && a.u0 >= 0))
+              I.agents = K.map(a => {
+                const b = { lam: a.lam, sig: a.sig, u0: a.u0 };
+                if (num(a.h, Number.MIN_VALUE, T.LIM.h)) b.h = a.h;
+                if (num(a.phi, Number.MIN_VALUE, T.LIM.phi)) b.phi = a.phi;
+                return b;
+              });
             inst = { ...I, source: "gen" };
           }
         } else if (o.inst) {
@@ -141,7 +151,7 @@ const TachesUI = (() => {
           // la notion : refusée d'avance si son calcul serait trop long (estimation sur un ordonnancement FIFO)
           if (d.opts.notion) {
             let cout = 0;
-            for (const I of insts) cout += Taches.coutNotion(I, Taches.simuler(I, { pol: "fifo" }, d.mode).T, d.mode, d.opts.notion.val) * d.pols.length;
+            for (const I of insts) cout += Taches.coutNotion(I, Taches.simuler(I, { pol: "fifo" }, "constant").T, d.mode, d.opts.notion.val) * d.pols.length;   // C_max de FIFO : le même dans tous les modes
             if (cout > d.notionMax) { self.postMessage({ job: d.job, type: "trop" }); return; }
           }
           let lot = [], t0 = Date.now();
@@ -374,11 +384,24 @@ const TachesUI = (() => {
   /* =============================================================================
      2. Réglages : mode, politique, paramètres
      ============================================================================= */
-  const MODE_TEX = {
-    constant: "u_i(t+1) = \\max\\bigl(0,\\; u_i(t) + \\lambda_i - k_i(t)\\,\\sigma_i\\bigr)",
-    age: "u_i(t) = \\sum_{j \\in J_i(t)} w_j\\,(t - r_j)",
-    travail: "u_i(t) = \\sum_{j \\in J_i(t),\\; r_j < t} \\mathrm{reste}_j(t)",
-  };
+  /** Réglage du mode pour le moteur (regle() de taches.js) : mode, mémoire, γ */
+  const regleUI = () => ({ mode: st.mode, demiVie: st.memoire === "demi" ? st.h : null, parAgent: st.memoire === "demi" && st.parAgent, gamma: st.gamma });
+  /** Formule du mode ; avec la mémoire : δ_i dans la récurrence, ou les contributions c_j des modes par tâche */
+  function texMode(mode, mem) {
+    const u = mem ? "\\delta_i\\,u_i(t)" : "u_i(t)", J = "\\sum_{j \\in J_i(t)}";
+    const deux = l => `\\begin{array}{c}u_i(t+1) = \\max\\bigl(0,\\; ${u} + \\lambda_i(t) - k_i(t)\\bigr)\\\\ ${l}\\end{array}`;
+    const parTache = d => `\\begin{array}{c}u_i(t) = ${J} c_j(t)\\\\ c_j(t+1) = \\delta_i\\,c_j(t) + ${d}\\end{array}`;
+    switch (mode) {
+      case "constant": return `u_i(t+1) = \\max\\bigl(0,\\; ${u} + \\lambda_i - k_i(t)\\,\\sigma_i\\bigr)`;
+      case "age": return mem ? parTache("w_j") : `u_i(t) = ${J} w_j\\,(t - r_j)`;
+      case "puissance": return mem ? parTache("w_j\\bigl((a+1)^{\\gamma} - a^{\\gamma}\\bigr),\\ a = t - r_j") : `u_i(t) = ${J} w_j\\,(t - r_j)^{\\gamma}`;
+      case "etirement": return mem ? parTache("1 / p_j") : `u_i(t) = ${J} \\frac{t - r_j}{p_j}`;
+      case "echeance": return mem ? parTache("w_j\\,[\\,t \\ge d_j\\,]") : `u_i(t) = ${J} w_j\\,(t - d_j)^{+}`;
+      case "travail": return mem ? `u_i(t+1) = \\max\\bigl(0,\\; ${u} + \\textstyle\\sum_{r_j = t} p_j - k_i(t)\\bigr)` : "u_i(t) = \\sum_{j \\in J_i(t),\\; r_j < t} \\mathrm{reste}_j(t)";
+      case "partdue": return deux(`\\lambda_i(t) = ${T.machinesDe(inst) > 1 ? "o(t)\\," : ""}\\varphi_i\\,[\\,J_i(t) \\neq \\varnothing\\,] \\,/\\, \\textstyle\\sum_{k :\\, J_k(t) \\neq \\varnothing} \\varphi_k`);
+      default: return deux(`\\lambda_i(t) = [\\,\\text{${tr("tk_tex_bouchons")}}\\,]`);
+    }
+  }
   const POL_TEX = {
     fifo: "\\min\\; r_j", spt: "\\min\\; p_j", lpt: "\\max\\; p_j", wspt: "\\max\\; w_j / p_j", edf: "\\min\\; d_j",
     hrrn: "\\max\\; \\frac{t - r_j + p_j}{p_j}", rr: "\\text{A, B, C, …}", alea: "j \\sim \\mathcal{U}",
@@ -387,6 +410,7 @@ const TachesUI = (() => {
     h_edf: "\\max\\; -d_j + \\beta\\, u_{a(j)}(t)",
   };
   function renderPolitiques() {
+    $("tkmode").innerHTML = Object.entries(T.GROUPES_MODES).map(([g, L]) => `<optgroup label="${esc(tr("tk_modeg_" + g))}">` + L.map(k => `<option value="${k}">${esc(tr("tk_mode_" + k))}</option>`).join("") + "</optgroup>").join("");
     const grp = (lab, L) => `<optgroup label="${esc(lab)}">` + L.map(k => `<option value="${k}">${esc(nomPol(k))}</option>`).join("") + "</optgroup>";
     $("tkpol").innerHTML = grp(tr("tk_pol_classiques"), T.CLASSIQUES) + grp(tr("tk_pol_etat"), ["maxetat", ...T.HYBRIDES]);
     const opts = (L, pre) => L.map(k => `<option value="${k}">${esc(plain(tr(pre + k)))}</option>`).join("");
@@ -399,8 +423,16 @@ const TachesUI = (() => {
     $("tkg-poids").innerHTML = opts(T.POIDS, "tk_poids_");
   }
   function renderReglages() {
-    $("tkmode").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.mode));
-    tex($("tkmodetex"), MODE_TEX[st.mode]);
+    const mem = st.memoire === "demi";
+    $("tkmode").value = st.mode;
+    tex($("tkmodetex"), texMode(st.mode, mem));
+    $("tkmodef").title = tr("tk_modei_" + st.mode) + (st.mode === "travail" && mem ? " " + tr("tk_modei_travail_mem") : "");
+    $("tkgammabox").hidden = st.mode !== "puissance"; $("tkgamma").value = st.gamma;
+    $("tkmem").value = st.memoire;
+    tex($("tkmemtex"), !mem ? "\\delta = 1" : st.parAgent ? "\\delta_i = 2^{-1/h_i}" : "\\delta = 2^{-1/h}");
+    $("tkmemf").title = mem ? tr("tk_memi") : "";
+    $("tkhbox").hidden = $("tkparagbox").hidden = !mem; $("tkh").value = st.h; $("tkparag").checked = st.parAgent;
+    renderHAgents();
     $("tkpol").value = st.pol;
     tex($("tkpoltex"), POL_TEX[st.pol === "maxetat" && st.norm === "ulam" ? "maxetat_ulam" : st.pol]);
     $("tkalpha").value = st.alpha; $("tkbeta").value = st.beta; $("tkseed").value = st.graineAlea;
@@ -415,13 +447,39 @@ const TachesUI = (() => {
     $("tkpbox").hidden = st.py !== "lp"; $("tknvalbox").hidden = $("tknnotionbox").hidden = st.py !== "notion";
   }
 
+  /** Demi-vies par agent (champs facultatifs, vides : la demi-vie h commune) ; elles sont dans l'instance (JSON : agents[].h) */
+  function renderHAgents() {
+    const box = $("tkhag"), on = st.memoire === "demi" && st.parAgent;
+    box.hidden = !on;
+    if (!on) return;
+    const cle = `${inst.v}|${state.lang}|${st.h}`;
+    if (box.dataset.cle === cle) return;
+    box.dataset.cle = cle;
+    const K = T.constantes(inst);
+    box.innerHTML = ids().map((id, i) => `<label class="tkhi"><span>${esc(id)}</span><input type="number" min="0" step="1" data-i="${i}" placeholder="${esc(enTexte(st.h))}"` +
+      ` aria-label="${esc(tr("tk_mem_h_agent", { a: id }))}" value="${K[i].h !== undefined ? K[i].h : ""}"></label>`).join("");
+  }
+  /** Nouvelle demi-vie de l'agent i (vide : celle de tous) : une nouvelle version de l'instance */
+  function regleHAgent(el) {
+    const i = +el.dataset.i, txt = el.value.trim(), v = lis(txt);
+    if (txt !== "" && !(Number.isFinite(v) && v > 0 && v <= T.LIM.h)) { el.setAttribute("aria-invalid", "true"); return; }
+    el.removeAttribute("aria-invalid");
+    inst.agents = T.constantes(inst).map((a, k) => {
+      if (k !== i) return { ...a };
+      const b = { ...a }; if (txt === "") delete b.h; else b.h = v;
+      return b;
+    });
+    inst.v = ++version;
+    changed();
+  }
+
   /* =============================================================================
      3. Vue Pareto : un point par politique, familles hybrides en courbes, frontière, prix de l'équité, exact
      ============================================================================= */
   const FAM_COL = { h_spt: "--eqs1", h_wspt: "--eqs2", h_edf: "--eqs3" };
   const optsPareto = () => ({ p: st.p, notion: st.py === "notion" ? notionDe() : undefined });
   function clePareto() {
-    return JSON.stringify([st.multi ? ["multi", st.gen, st.N, T.constantes(inst)] : inst.v, st.mode, st.amax, st.bmax, st.npts, st.norm,
+    return JSON.stringify([st.multi ? ["multi", st.gen, st.N, T.constantes(inst)] : inst.v, regleUI(), st.amax, st.bmax, st.npts, st.norm,
       st.graineAlea, st.p, st.py === "notion" ? notionDe() : null]);
   }
   function lancePareto() {
@@ -431,7 +489,7 @@ const TachesUI = (() => {
     const pols = T.politiquesTestees({ alpha: T.grilleDe(st.amax, st.npts), beta: T.grilleDe(st.bmax, st.npts), norm: st.norm, graineAlea: st.graineAlea });
     const nInst = st.multi ? st.N : 1, opts = optsPareto();
     P = { key, job: my, pols, nInst, res: pols.map(() => []), done: 0, total: pols.length * nInst, trop: false, bornes: null, mode: st.mode, multi: st.multi, graine0: st.gen.graine };
-    const msg = { type: "pareto", job: my, pols: pols.map(q => ({ spec: q.spec })), mode: st.mode, opts, notionMax: NOTION_PARETO, multi: st.multi };
+    const msg = { type: "pareto", job: my, pols: pols.map(q => ({ spec: q.spec })), mode: regleUI(), opts, notionMax: NOTION_PARETO, multi: st.multi };
     if (st.multi) Object.assign(msg, { gen: st.gen, graines: Array.from({ length: st.N }, (_, q) => st.gen.graine + q), agents: T.constantes(inst) });
     else msg.inst = brut(inst);
     arrete("pareto");
@@ -442,10 +500,10 @@ const TachesUI = (() => {
     recuPareto({ job: my, type: "bornes", bornes: insts.map(I => T.borneCmax(I)) });
     if (opts.notion) {
       let cout = 0;
-      for (const I of insts) cout += T.coutNotion(I, T.simuler(I, { pol: "fifo" }, st.mode).T, st.mode, opts.notion.val) * pols.length;
+      for (const I of insts) cout += T.coutNotion(I, T.simuler(I, { pol: "fifo" }, "constant").T, msg.mode, opts.notion.val) * pols.length;
       if (cout > NOTION_PARETO) { recuPareto({ job: my, type: "trop" }); return; }
     }
-    const it = (function* () { for (let q = 0; q < insts.length; q++) for (let k = 0; k < pols.length; k++) yield [k, q, T.evaluer(insts[q], pols[k].spec, st.mode, opts)]; })();
+    const it = (function* () { for (let q = 0; q < insts.length; q++) for (let k = 0; k < pols.length; k++) yield [k, q, T.evaluer(insts[q], pols[k].spec, msg.mode, opts)]; })();
     const tranche = () => {
       if (my !== jobP) return;
       const t0 = performance.now(), lot = [];
@@ -483,7 +541,7 @@ const TachesUI = (() => {
     P.pts = out; P.px = st.px; P.py = st.py; P.qq = qq;
     return out;
   }
-  const cleExact = () => JSON.stringify([inst.v, st.mode, st.px, st.py, st.p, st.py === "notion" ? notionDe() : null]);
+  const cleExact = () => JSON.stringify([inst.v, regleUI(), st.px, st.py, st.p, st.py === "notion" ? notionDe() : null]);
   function lanceExact() {
     if (!st.exact) { X = null; ++jobX; return; }
     if (st.multi) { X = { refus: "multi" }; ++jobX; return; }
@@ -492,7 +550,7 @@ const TachesUI = (() => {
     const my = ++jobX, refus = T.exactRefus(inst, st.py);
     X = { key, nb: 0, res: null, refus, fini: !!refus };
     if (refus) return;
-    const g = T.exact(inst, st.mode, st.px, st.py, optsPareto());
+    const g = T.exact(inst, regleUI(), st.px, st.py, optsPareto());
     const tranche = () => {
       if (my !== jobX) return;
       const t0 = performance.now();
@@ -1089,7 +1147,10 @@ const TachesUI = (() => {
     zone.addEventListener("dragleave", e => { if (!avecFichier(e)) return; if (--prof <= 0) { prof = 0; $("tkdrop").hidden = true; } });
     zone.addEventListener("drop", e => { if (!avecFichier(e)) return; e.preventDefault(); prof = 0; $("tkdrop").hidden = true; const f = e.dataTransfer.files[0]; if (f) importe(f); });
     /* réglages */
-    $("tkmode").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.v !== st.mode) { st.mode = b.dataset.v; changed(); } });
+    $("tkmode").addEventListener("change", e => { st.mode = e.target.value; changed(); });
+    $("tkmem").addEventListener("change", e => { st.memoire = e.target.value; changed(); });
+    $("tkparag").addEventListener("change", e => { st.parAgent = e.target.checked; changed(); });
+    $("tkhag").addEventListener("change", e => { if (e.target.dataset.i !== undefined) regleHAgent(e.target); });
     $("tkpol").addEventListener("change", e => { st.pol = e.target.value; changed(); });
     $("tknorm").addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.v !== st.norm) { st.norm = b.dataset.v; changed(); } });
     const nombre = (id, key, ok, entier = false) => $(id).addEventListener("change", e => {
@@ -1097,6 +1158,8 @@ const TachesUI = (() => {
       if (!Number.isFinite(v) || (entier && !Number.isInteger(v)) || !ok(v)) { e.target.value = st[key]; return; }
       st[key] = v; changed();
     });
+    nombre("tkgamma", "gamma", v => v >= 0 && v <= T.LIM.gamma);
+    nombre("tkh", "h", v => v > 0 && v <= T.LIM.h);
     nombre("tkalpha", "alpha", v => v >= 0 && v <= 50);
     nombre("tkbeta", "beta", v => v >= 0 && v <= 1e6);
     nombre("tkseed", "graineAlea", () => true, true);
@@ -1114,7 +1177,8 @@ const TachesUI = (() => {
     /* les deux graphiques : survol, clic, zoom, déplacement */
     navigue("par", tipPareto, cliquePar);
     navigue("pof", tipPof, cliquePof);
-    const sous = () => `${tr("tk_k_" + st.px)} / ${tr("tk_k_" + st.py)} · ${tr("tk_mode_" + st.mode).toLowerCase()}`;
+    const sous = () => `${tr("tk_k_" + st.px)} / ${tr("tk_k_" + st.py)} · ${tr("tk_mode_" + st.mode).toLowerCase()}${st.mode === "puissance" ? ` (γ = ${fmt(st.gamma)})` : ""}` +
+      (st.memoire === "demi" ? ` · ${tr("tk_mem_demi").toLowerCase()} ${st.parAgent ? "h_i" : "h = " + fmt(st.h)}` : "");
     $("tkpngpar").addEventListener("click", () => exportPng($("c-tkpar"), `${tr("tk_par_front")} · ${sous()}`, `taches_pareto_${st.px}_${st.py}_${st.mode}.png`));
     $("tkpngpof").addEventListener("click", () => exportPng($("c-tkpof"), `${tr("tk_pof_title")} · ${sous()}`, `taches_prix_equite_${st.px}_${st.py}_${st.mode}.png`));
     // redimensionnement et thème
