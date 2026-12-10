@@ -4,10 +4,12 @@
    mêmes fichiers.
 
      node campagne.js campagne_reference.json --sortie resultats/ [--essai] [--lang en]
+     (préréglages : campagne_reference.json, campagne_c1.json, campagne_c2.json)
 
    --essai  3 graines au lieu de toutes (pour vérifier une campagne avant de la lancer)
    --lang   langue des figures (fr par défaut)
-   Écrit dans le dossier de sortie : brut.csv, synthese.csv, campagne.json et figures/*.svg ; figures/*.png aussi si
+   Écrit dans le dossier de sortie : brut.csv, synthese.csv, analyse.csv, epsilon.csv (expériences avec ε),
+   campagne.json et figures/*.svg ; figures/*.png aussi si
    Playwright est installé (rendu des SVG par Chromium ; sinon les PNG sont sautés, avec un message).
    Avant de lancer, mesure une instance de chaque expérience et affiche une estimation du temps total.
    Aucune dépendance (Node ≥ 18) ; Playwright est facultatif.
@@ -97,6 +99,8 @@ async function main(argv) {
   fs.mkdirSync(dfig, { recursive: true });
   fs.writeFileSync(path.join(dossier, "brut.csv"), R.brut);
   fs.writeFileSync(path.join(dossier, "synthese.csv"), R.synthese);
+  fs.writeFileSync(path.join(dossier, "analyse.csv"), R.analyse);
+  if (R.epsilon) fs.writeFileSync(path.join(dossier, "epsilon.csv"), R.epsilon);
   const desc = Campagne.descriptif(camp, { date: new Date().toISOString(), git: hashGit(), code: empreinteCode(), essai: opt.essai });
   desc.execution = { environnement: `node ${process.version}`, duree_ms: Math.round(ms), instances: R.n, instances_calculees: R.uniques };
   fs.writeFileSync(path.join(dossier, "campagne.json"), Campagne.texteJSON(desc) + "\n");
@@ -104,7 +108,7 @@ async function main(argv) {
   for (const f of figs) fs.writeFileSync(path.join(dfig, f.nom + ".svg"), f.svg);
   const p = await pngs(figs, dfig);
   console.log(`fini en ${duree(ms)} (${R.uniques} instances calculées, ${R.n - R.uniques} reprises d'une autre expérience)`);
-  console.log(`écrit dans ${dossier} : brut.csv, synthese.csv, campagne.json, ${figs.length} figures SVG${typeof p === "number" ? ` et ${p} PNG` : ""}`);
+  console.log(`écrit dans ${dossier} : brut.csv, synthese.csv, analyse.csv, ${R.epsilon ? "epsilon.csv, " : ""}campagne.json, ${figs.length} figures SVG${typeof p === "number" ? ` et ${p} PNG` : ""}`);
   if (typeof p === "string") console.log(p);
   return 0;
 }

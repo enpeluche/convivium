@@ -352,7 +352,9 @@ function tachesModule() {
          c · (rang de p_j) + (1 − c) · U_j, puis découpées en blocs consécutifs de travail proportionnel aux parts
          (c = 0 : même loi pour tous ; c = 1 : A a les plus courtes, le dernier agent les plus longues).
      Chaque étape tire dans son propre flux pseudo-aléatoire (graine, étape) : changer les poids ne change pas les
-     durées. Les tâches sont rangées par r_j, puis agent, puis ordre de tirage, ce qui fixe leurs indices.
+     durées. Les tâches sont rangées par r_j, puis ordre de tirage, ce qui fixe leurs indices (le départage des
+     politiques) : l'agent n'y entre pas, si bien que changer κ ou c ne change que les agents des tâches, jamais
+     leurs indices ni (r_j, p_j, d_j, w_j).
      ============================================================================= */
   const LOIS = ["constante", "uniforme", "exponentielle", "bimodale", "pareto", "lognormale"];
   const ARRIVEES = ["poisson", "rafales"];
@@ -494,7 +496,7 @@ function tachesModule() {
       const w = g.poids === "un" ? 1 : g.poids === "entiers" ? 1 + Math.floor(rW() * g.poidsMax) : Math.round(100 * (1 + (g.poidsMax - 1) * rW())) / 100;
       L.push({ a: Aj[j], r: R[j], p: P[j], d: g.echeances ? R[j] + Math.round((1 + marge) * P[j]) : LIM.d, w, k: j });
     }
-    L.sort((x, y) => x.r - y.r || x.a - y.a || x.k - y.k);
+    L.sort((x, y) => x.r - y.r || x.k - y.k);                 // indices : r, puis ordre de tirage (jamais l'agent)
     return { m, n, ids: Array.from({ length: n }, (_, i) => idDefaut(i)), agents: agentsDefaut(n),
       taches: L.map(({ a, r, p, d, w }, j) => ({ id: j, a, r, p, d, w })), horizon: H, graine: g.graine, gen: g };
   }

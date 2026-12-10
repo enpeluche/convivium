@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "nom": "C1 : désalignement × charge",
+  "base": {
+    "n": 8,
+    "m": 1,
+    "N": 200,
+    "charge": 0.9,
+    "loi": "exponentielle",
+    "moyenne": 20,
+    "cv": 1,
+    "arrivees": "poisson",
+    "poids": "un",
+    "echeances": false,
+    "concentration": 3,
+    "correlation": 0,
+    "mode": "age",
+    "memoire": "rancuniere",
+    "memoire_mesure": "rancuniere"
+  },
+  "graines": [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049],
+  "couples": [
+    ["sumF", "aireParTacheMax"],
+    ["sumF", "etirementMoyMax"],
+    ["sumF", "partDueMax"]
+  ],
+  "politiques": {
+    "familles": ["fifo", "spt", "lpt", "wspt", "edf", "hrrn", "rr", "alea", "maxetat", "h_spt", "h_wspt", "h_edf"],
+    "maxetat": ["u", "ulam"],
+    "alpha": {
+      "grille": "log",
+      "de": 0.01,
+      "a": 20,
+      "points": 40,
+      "zero": true
+    },
+    "beta": {
+      "grille": "lineaire",
+      "de": 0,
+      "a": 1,
+      "points": 9
+    },
+    "graineAlea": 1
+  },
+  "experiences": [
+    {
+      "id": "C1",
+      "titre": "Désalignement × charge",
+      "question": "Le désalignement agents–tailles coûte-t-il plus quand la charge monte ?",
+      "facteurs": [
+        {
+          "nom": "charge",
+          "niveaux": [0.7, 0.9, 1]
+        },
+        {
+          "nom": "correlation",
+          "niveaux": [0, 0.25, 0.5, 0.75, 1]
+        }
+      ],
+      "figures": ["chaleur"]
+    }
+  ]
+}

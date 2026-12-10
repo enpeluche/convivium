@@ -75,7 +75,7 @@ Un job par agent, tous disponibles en 0, 5 agents : un cadre très simple. Le pr
 node experiences/campagne.js experiences/campagne_reference.json --sortie resultats/
 ```
 
-Le même cœur que l'onglet « Campagne » du simulateur (`simulateur/assets/campagne.js`), les mêmes fichiers dans le dossier de sortie : `brut.csv`, `synthese.csv`, `campagne.json` (avec la date, le hash git, suivi de `-modifie` si l'arbre de travail a des changements, et l'empreinte du code de calcul, la même que dans la page) et `figures/*.svg`. Les PNG (`figures/*.png`) sont rendus par Chromium si Playwright est installé ; sinon ils sont sautés, avec un message. Le format de la campagne, les mesures et les trois nombres sont décrits dans `simulateur/README.md`, section « Campagne ».
+Le même cœur que l'onglet « Campagne » du simulateur (`simulateur/assets/campagne.js`), les mêmes fichiers dans le dossier de sortie : `brut.csv`, `synthese.csv`, `analyse.csv`, `epsilon.csv` (expériences avec ε), `campagne.json` (avec la date, le hash git, suivi de `-modifie` si l'arbre de travail a des changements, et l'empreinte du code de calcul, la même que dans la page) et `figures/*.svg`. Les PNG (`figures/*.png`) sont rendus par Chromium si Playwright est installé ; sinon ils sont sautés, avec un message. Le format de la campagne, les mesures, les nombres du front, ε et l'analyse sont décrits dans `simulateur/README.md`, section « Campagne ».
 
 - `--essai` : 3 graines au lieu de toutes, pour vérifier une campagne avant de la lancer ;
 - `--lang en` : figures en anglais.
@@ -86,3 +86,5 @@ Avant de lancer, le script mesure une instance de chaque expérience et affiche 
 |---|---|
 | `campagne.js` | La ligne de commande |
 | `campagne_reference.json` | La campagne de référence (E0–E6) |
+| `campagne_c1.json` | C1 : désalignement × charge (15 cases, 50 graines) |
+| `campagne_c2.json` | C2 : matrice croisée (8 modes pilotes × 2 configurations, 30 graines, indicateur ε) |

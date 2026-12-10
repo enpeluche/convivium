@@ -34,7 +34,7 @@ const tmp = nom => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `cp-${nom}-
 const MINI = {
   version: 1, nom: "mini",
   base: { n: 3, m: 1, N: 30, charge: 0.9, loi: "exponentielle", moyenne: 5, cv: 1, arrivees: "poisson", poids: "un", echeances: false,
-    concentration: 3, correlation: 0, mode: "age", memoire: "rancuniere" },
+    concentration: 3, correlation: 0, mode: "age", memoire: "rancuniere", memoire_mesure: "rancuniere" },
   graines: [7, 8],
   couples: [["sumF", "attenteMax"], ["sumF", "partDueMax"]],
   politiques: { familles: T.POLITIQUES.slice(), maxetat: ["u", "ulam"], alpha: { grille: "log", de: 0.1, a: 10, points: 5, zero: true },
@@ -139,20 +139,75 @@ test("M8. Part due : la mesure rejouée = l'état d'une exécution en mode part 
     }
   }
 });
+/** Réglages d'une case (pour Campagne.contexteMesure) */
+const reglages = (o = {}) => ({ ...T.GEN_DEF, mode: "age", mode_pilote: null, memoire: "rancuniere", memoire_mesure: "rancuniere", gamma: 2, echeances: true, ...o });
+const pol = (spec, id = spec.pol) => ({ id, spec, litU: C.litU(spec) });
 test("M9. Les mesures de la campagne = celles de l'onglet Tâches (evaluer) + les compléments, sur les deux moteurs", () => {
   const inst = T.generer({ ...T.GEN_DEF, n: 4, N: 60, graine: 3 });
-  for (const regle of [{ mode: "age" }, { mode: "age", demiVie: 20 }, { mode: "constant" }, { mode: "etirement" }]) {
-    const G = T.regle(regle, inst);
+  // mémoire de la mesure « comme la politique » : une seule règle, celle de l'onglet Tâches
+  for (const [regle, R] of [[{ mode: "age" }, {}], [{ mode: "age", demiVie: 20 }, { memoire: 20, memoire_mesure: "politique" }], [{ mode: "constant" }, { mode: "constant" }],
+    [{ mode: "etirement" }, { mode: "etirement" }], [{ mode: "puissance", gamma: 2 }, { mode: "puissance" }]]) {
+    const X = C.contexteMesure(inst, reglages(R));
     for (const spec of [{ pol: "fifo" }, { pol: "maxetat", norm: "ulam" }, { pol: "h_spt", alpha: 2 }]) {
-      const o = C.mesurer(inst, spec, G, true), e = T.evaluer(inst, spec, regle, { p: 2 });
+      const o = C.mesurer(inst, pol(spec), X), e = T.evaluer(inst, spec, regle, { p: 2 });
       for (const k of Object.keys(e)) if (C.MESURES.includes(k)) assert.equal(o[k], e[k], `${JSON.stringify(regle)} ${spec.pol} ${k}`);
-      const R = T.ordonnancer(inst, spec, G, { garde: true, p: 2 }), c = T.complements(inst, R);
+      const Rd = T.ordonnancer(inst, spec, T.regle(regle, inst), { garde: true, p: 2 }), c = T.complements(inst, Rd);
       for (const k of Object.keys(c)) assert.equal(o[k], c[k], `${JSON.stringify(regle)} ${spec.pol} ${k}`);
     }
   }
   // sans échéances : les mesures d'échéances sont vides
-  const o = C.mesurer(inst, { pol: "fifo" }, T.regle("age", inst), false);
+  const o = C.mesurer(inst, pol({ pol: "fifo" }), C.contexteMesure(inst, reglages({ echeances: false })));
   for (const k of C.AVEC_ECHEANCES) assert.equal(o[k], null, k);
+});
+test("M10. Mémoire de la mesure « rancunière » : la politique suit sa mémoire, les mesures dérivées de u sont rejouées avec δ = 1", () => {
+  const inst = T.generer({ ...T.GEN_DEF, n: 4, N: 60, graine: 4 }), X = C.contexteMesure(inst, reglages({ memoire: 20 }));
+  const Gp = T.regle({ mode: "age", demiVie: 20 }, inst), Gm = T.regle({ mode: "age" }, inst);
+  for (const spec of [{ pol: "maxetat", norm: "u" }, { pol: "h_wspt", alpha: 3 }, { pol: "fifo" }, { pol: "h_spt", alpha: 0 }]) {
+    const o = C.mesurer(inst, pol(spec), X), R = T.ordonnancer(inst, spec, Gp, { garde: true, p: 2 });
+    const Rm = T.rejouer(inst, R.C, Gm), e = T.equite(inst, Rm, { p: 2 }), c = T.complements(inst, Rm), f = T.efficacite(inst, R.C);
+    assert.equal(o.sumF, f.sumF, spec.pol); assert.equal(o.cmax, f.cmax);
+    for (const k of ["frustMax", "aireMax", "ecartAire"]) assert.equal(o[k], e[k], `${spec.pol} ${k}`);
+    assert.ok(Math.abs(o.lp - e.lp) <= 1e-12 * e.lp, `${spec.pol} lp`);            // ‖u‖₂ tenue au fil du calcul : au dernier bit près
+    for (const k of ["aireParTacheMax", "partDueMax", "attenteMax", "etirementMoyMax"]) assert.equal(o[k], c[k], `${spec.pol} ${k}`);
+  }
+});
+test("A2. Tardiveté normalisée : Σ T / Σ p = 6 / 6 = 1 et Σ wT / Σ wp = 6 / 9 (exemple à la main)", () => {
+  // T_j = (0, 3, 3) ; Σ p = 3 + 1 + 2 = 6 ; Σ w p = 2 · 3 + 1 + 2 = 9 ; Σ w T = 6
+  const o = C.mesurer(MAIN, pol({ pol: "fifo" }), C.contexteMesure(MAIN, reglages()));
+  assert.equal(o.sumT, 6); assert.equal(o.sumWT, 6); assert.equal(o.sumTn, 1); assert.equal(o.sumWTn, 6 / 9);
+  assert.ok(C.MESURES_EFF.includes("sumTn") && C.MESURES_EFF.includes("sumWTn") && C.MESURES_EFF.includes("sumWT"), "Σ wT brut reste disponible");
+  assert.ok(C.AVEC_ECHEANCES.includes("sumWTn"));
+});
+/*
+   D1. max des agents de Σ_t u^M_i(t) / n_i sur l'exemple à la main (FIFO : C = 3, 4, 6 ; A : n = 1, B : n = 2 ; t = 0 … 6) :
+     constant   λ = 1, σ = 3 : A 0,0,0,0,1,2,3 = 6 ; B 0,1,2,3,1,0,0 = 7 → max(6, 3,5) = 6
+     age        A 2·(0+1+2) = 6 ; B (0+1+2+3) + (0+1+2+3+4) = 16 → max(6, 8) = 8
+     puissance  γ = 2 : A 2·(0+1+4) = 10 ; B (0+1+4+9) + (0+1+4+9+16) = 44 → max(10, 22) = 22
+     etirement  A (0+1+2)/3 = 1 ; B (0+1+2+3)/1 + (0+1+2+3+4)/2 = 11 → max(1, 5,5) = 5,5
+     echeance   A 0 ; B (0+0+1+2) + (0+0+0+1+2) = 6 → 3
+     travail    A 0,2,1 = 3 ; B 0,1,3,3,2,1,0 = 10 → max(3, 5) = 5
+     partdue    A 0 ; B 0, 0,5, 1, 1,5, 1,5, 1,5, 1,5 = 7,5 → 3,75
+     bouchons   A 0 ; B 0,1,2,3,2,1,0 = 9 → 4,5
+*/
+const PAR_MODE = { constant: 6, age: 8, puissance: 22, etirement: 5.5, echeance: 3, travail: 5, partdue: 3.75, bouchons: 4.5 };
+for (const M of T.MODES) test(`D1. Mesure par mode « ${M} » : recalculée hors simulation sur l'ordonnancement fixé à la main = ${PAR_MODE[M]}`, () => {
+  // hors simulation : l'ordonnancement C = (3, 4, 6), rejoué dans le mode M (rancunière)
+  const R = T.rejouer(MAIN, Int32Array.from([3, 4, 6]), T.regle({ mode: M, gamma: 2 }, MAIN), null, null, { garde: true }), A = T.critEtat(R, 0).aires;
+  assert.equal(Math.max(A[0] / 1, A[1] / 2), PAR_MODE[M]);
+  // dans la campagne : FIFO (le même ordonnancement), quels que soient le mode de la campagne, le mode pilote et la mémoire
+  for (const o of [{}, { mode: "constant", mode_pilote: "bouchons", memoire: 5 }, { mode: M, memoire: 3, memoire_mesure: "politique" }]) {
+    const X = C.contexteMesure(MAIN, reglages(o), [M]);
+    assert.equal(C.mesurer(MAIN, pol({ pol: "fifo" }), X)[C.mesureMode(M)], PAR_MODE[M], JSON.stringify(o));
+  }
+  // une politique qui lit u, pilotée par un autre mode avec mémoire : la mesure est celle de SON ordonnancement, rejoué en mode M
+  const inst = T.generer({ ...T.GEN_DEF, n: 3, N: 40, m: 2, graine: 9 }), X = C.contexteMesure(inst, reglages({ mode_pilote: M === "age" ? "travail" : "age", memoire: 7 }), [M]);
+  for (const spec of [{ pol: "maxetat", norm: "u" }, { pol: "h_spt", alpha: 1.5 }]) {
+    const Rp = T.ordonnancer(inst, spec, X.Gp, { garde: true }), Rm = T.rejouer(inst, Rp.C, T.regle({ mode: M, gamma: 2 }, inst), null, Rp.Mj, { garde: true });
+    const aires = T.critEtat(Rm, 0).aires, nb = [0, 0, 0];
+    for (const t of inst.taches) nb[t.a]++;
+    const attendu = Math.max(...[0, 1, 2].filter(i => nb[i]).map(i => aires[i] / nb[i]));
+    assert.ok(Math.abs(C.mesurer(inst, pol(spec), X)[C.mesureMode(M)] - attendu) <= 1e-9 * Math.max(1, attendu), `${spec.pol}`);
+  }
 });
 
 /* ---------- Les trois nombres ---------- */
@@ -182,6 +237,18 @@ test("N2. Trois nombres : cas limites (un point, deux points, aucun gain gratuit
   assert.equal(zero.prixMax, Infinity);
   assert.equal(C.troisNombres([{ id: "a", x: NaN, y: 1 }]), null);
 });
+test("A1. Prix à X % du gain sur un front écrit à la main (gains 0 ; 0,40 ; 0,45 ; 0,50 ; surcoûts 0 ; 0,05 ; 0,20 ; 1,00)", () => {
+  // x = 100 (1 + surcoût), y = 100 (1 − gain) ; plus un point dominé
+  const pts = [[0, 0], [0.05, 0.4], [0.2, 0.45], [1, 0.5]].map(([c, g], k) => ({ id: "P" + k, x: 100 * (1 + c), y: 100 * (1 - g) }));
+  const r = C.troisNombres([...pts, { id: "D", x: 150, y: 70 }]), pres = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-12, `${m} : ${a} ≠ ${b}`);
+  pres(r.gainMax, 0.5, "gain_max"); pres(r.prixMax, 1, "prix_max");
+  pres(r.prix90, 0.2, "prix_90 : premier point de gain ≥ 0,45"); assert.equal(r.polPrix90, "P2");
+  pres(r.prix50, 0.05, "prix_50 : premier point de gain ≥ 0,25"); assert.equal(r.polPrix50, "P1");
+  pres(r.surAbsMax, 100, "surcoût absolu max"); pres(r.surAbs90, 20, "surcoût absolu à 90 %"); assert.equal(r.xRef, 100, "efficacité de référence");
+  // un seul point : tout vaut 0
+  const un = C.troisNombres([pts[0]]);
+  assert.deepEqual([un.gainMax, un.prix50, un.prix90, un.prixMax, un.surAbs90], [0, 0, 0, 0, 0]);
+});
 test("N3. synthese.csv : une ligne par (expérience, niveau, graine, couple), recalculée depuis brut.csv de CETTE instance", () => {
   const camp = campMini(), R = C.executer(camp), B = lisCSV(R.brut), S = lisCSV(R.synthese);
   assert.equal(S.length, 2 * 2 * 2, "2 niveaux × 2 graines × 2 couples");
@@ -193,7 +260,11 @@ test("N3. synthese.csv : une ligne par (expérience, niveau, graine, couple), re
     assert.equal(nombreCSV(s.prix_max), r.prixMax); assert.equal(s.politique_prix_max, r.polPrix);
     assert.equal(nombreCSV(s.cout_coude), Number.isNaN(r.coude) ? null : r.coude); assert.equal(s.politique_coude, r.polCoude);
     assert.equal(+s.taille_front, r.taille);
+    assert.equal(nombreCSV(s.gain_max), r.gainMax); assert.equal(nombreCSV(s.prix_50), r.prix50); assert.equal(nombreCSV(s.prix_90), r.prix90);
+    assert.equal(s.politique_prix_90, r.polPrix90); assert.equal(nombreCSV(s.surcout_absolu_max), r.surAbsMax); assert.equal(nombreCSV(s.surcout_absolu_90), r.surAbs90);
+    assert.equal(nombreCSV(s.efficacite_ref), r.xRef); assert.equal(nombreCSV(s.equite_ref), r.yRef);
   }
+  assert.deepEqual(Object.keys(S[0]), C.COL_SYNTH);
 });
 test("N4. Quantiles (type 7) et médiane", () => {
   assert.equal(C.quantile([1, 2, 3, 4, 5], 0.5), 3);
@@ -227,7 +298,12 @@ test("D2. Ligne de commande : estimation affichée, fichiers écrits, campagne.j
   assert.match(a.sortie, /fini en/);
   const B = lisCSV(a.brut), camp = campMini(), nPol = C.politiques(camp).length;
   assert.equal(B.length, 2 * 2 * nPol, "une ligne par (expérience, niveau, graine, politique)");
-  for (const k of C.COL_BRUT) assert.ok(k in B[0], `colonne ${k}`);
+  for (const k of C.colBrut(C.mesuresDe(camp))) assert.ok(k in B[0], `colonne ${k}`);
+  assert.ok(!("aireParTache_age" in B[0]), "mesures par mode : seulement si un couple s'en sert");
+  assert.ok(B.every(b => b.memoire_mesure === "rancuniere" && b.mode_pilote === "age"), "mémoire de la mesure et mode pilote dans chaque ligne");
+  assert.equal(a.json.campagne.base.memoire_mesure, "rancuniere");
+  assert.ok(a.json.cases[0].cases.every(c => c.reglages.memoire_mesure === "rancuniere"));
+  assert.ok(fs.existsSync(path.join(a.dossier, "analyse.csv")) && !fs.existsSync(path.join(a.dossier, "epsilon.csv")), "analyse.csv ; pas d'epsilon.csv sans ε");
   // CV 2 : lognormale de même moyenne, notée dans le CSV
   const ln = B.filter(b => b.niveau === "2"), ex = B.filter(b => b.niveau === "0.5");
   assert.ok(ln.every(b => b.loi === "lognormale" && b.cvLog === "2" && b.cv_vise === "2" && /lognormale/.test(b.note)));
@@ -235,6 +311,7 @@ test("D2. Ligne de commande : estimation affichée, fichiers écrits, campagne.j
   assert.ok(B.every(b => b.sumT === "" && b.lmax === "" && b.echeances === "false"), "sans échéances : mesures d'échéances vides");
   const J = a.json;
   assert.deepEqual(J.campagne, camp);
+  assert.ok(J.politiques.every(p => typeof p.lit_u === "boolean"));
   assert.match(J.git || "", /^[0-9a-f]{40}(-modifie)?$/);
   assert.match(J.code, /^[0-9a-f]{64}$/);
   assert.ok(!Number.isNaN(Date.parse(J.date)));
@@ -263,11 +340,13 @@ test("D4. Empreinte du code : la même pour la ligne de commande et la page (tex
 });
 
 /* ---------- Lecture du JSON, préréglage ---------- */
-test("J1. experiences/campagne_reference.json = le préréglage intégré, et il est accepté", () => {
-  const o = JSON.parse(fs.readFileSync(path.join(RACINE, "experiences/campagne_reference.json"), "utf8"));
-  assert.deepEqual(o, C.REFERENCE);
-  const L = C.lire(o);
-  assert.ok(L.camp, JSON.stringify(L.erreurs));
+test("J1. experiences/campagne_reference.json, campagne_c1.json, campagne_c2.json = les préréglages intégrés, acceptés", () => {
+  for (const [f, P] of [["campagne_reference.json", C.REFERENCE], ["campagne_c1.json", C.C1], ["campagne_c2.json", C.C2]]) {
+    const o = JSON.parse(fs.readFileSync(path.join(RACINE, "experiences", f), "utf8"));
+    assert.deepEqual(o, P, f);
+    const L = C.lire(o);
+    assert.ok(L.camp, JSON.stringify(L.erreurs));
+  }
 });
 test("J2. Le préréglage : réglages, expériences, couples, politiques, graines", () => {
   const camp = C.lire(C.REFERENCE).camp;
@@ -287,7 +366,8 @@ test("J2. Le préréglage : réglages, expériences, couples, politiques, graine
   const E5 = camp.experiences[5], r5 = C.cases(E5).map(c => C.resoudre(camp, E5, c));
   assert.ok(r5.every(r => r.poids === "entiers" && r.poidsMax === 10 && r.echeances));
   assert.ok(r5[0].margeMax < r5[1].margeMin, "serrée < large");
-  assert.deepEqual(E5.couplesEnPlus, [["sumWT", "aireParTacheMax"]]);
+  assert.deepEqual(E5.couplesEnPlus, [["sumWTn", "aireParTacheMax"]], "Σ wT / Σ wp plutôt que Σ wT brut");
+  assert.ok(m.every(r => r.memoire_mesure === "rancuniere"), "mémoire de la mesure : rancunière par défaut");
   assert.deepEqual(camp.couples, [["sumF", "attenteMax"], ["sumF", "etirementMax"], ["sumF", "etirementMoyMax"], ["sumF", "aireParTacheMax"], ["sumF", "partDueMax"]]);
   // E2 : CV 0,25 et 1 en exponentielle, 2 et 3 en lognormale de même moyenne
   const E2 = camp.experiences[2], r2 = C.cases(E2).map(c => C.resoudre(camp, E2, c));
@@ -396,39 +476,185 @@ test("G2. Sans échéances : d_j = LIM.d, EDF = FIFO ; avec échéances, rien ne
   const G = T.regle("constant", B);
   assert.deepEqual(Array.from(T.simuler(B, { pol: "edf" }, G).C), Array.from(T.simuler(B, { pol: "fifo" }, G).C));
 });
-/** taches.js tel qu'il était avant ce changement (main, 438b3a9), lu dans git ; null si git n'est pas là */
+/** taches.js de main avant ce changement (80d824b), lu dans git ; null si git n'est pas là */
 function tachesAvant() {
   let src;
-  try { src = execFileSync("git", ["show", "438b3a9:simulateur/assets/taches.js"], { cwd: RACINE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return null; }
+  try { src = execFileSync("git", ["show", "80d824b:simulateur/assets/taches.js"], { cwd: RACINE, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return null; }
   const ctx = vm.createContext({});
   vm.runInContext(fs.readFileSync(path.join(RACINE, "simulateur/assets/model.js"), "utf8") + "\n;globalThis.Model = Model;", ctx);
   vm.runInContext(src + "\n;globalThis.Taches = Taches;", ctx);
   return ctx.Taches;
 }
 const Avant = tachesAvant();
-test("G3. Rien de changé : mêmes instances et mêmes mesures qu'avant (main, 438b3a9), toutes familles et lois existantes", { skip: Avant ? false : "git ou le commit 438b3a9 absent" }, () => {
-  for (const fam of T.NOMS_FAMILLES) for (const graine of [1, 2, 3]) for (const m of [1, 3]) {
-    const g = { ...T.appliqueFamille(T.GEN_DEF, fam), graine, m, N: 60, n: 5 };
-    const gAvant = { ...g }; delete gAvant.cvLog; delete gAvant.echeances;
-    const a = T.generer(g), b = Avant.generer(gAvant);
-    assert.equal(JSON.stringify(a.taches), JSON.stringify(b.taches), `${fam} ${graine} m=${m}`);        // (objets d'un autre contexte vm : comparés en texte)
-    if (graine > 1) continue;
-    for (const mode of [{ mode: "constant" }, { mode: "age", demiVie: 8 }, { mode: "partdue" }])
+const sansId = L => L.map(({ a, r, p, d, w }) => ({ a, r, p, d, w }));
+test("G3. Rien de changé sauf la numérotation (A4) : mêmes tâches qu'avant (main, 80d824b), mêmes mesures sur une même instance", { skip: Avant ? false : "git ou le commit 80d824b absent" }, () => {
+  const lois = [{}, { loi: "lognormale", cvLog: 2.5 }, { echeances: false }];
+  for (const fam of T.NOMS_FAMILLES) for (const graine of [1, 2, 3]) for (const m of [1, 3]) for (const x of lois) {
+    const g = { ...T.appliqueFamille(T.GEN_DEF, fam), graine, m, N: 60, n: 5, ...x };
+    const a = T.generer(g), b = Avant.generer(g);
+    // la seule différence : à r égal, l'ordre de tirage au lieu de (agent, ordre de tirage) ; rangées par (r, agent)
+    // (tri stable), les tâches d'aujourd'hui redonnent exactement la liste d'avant
+    const aTri = sansId(a.taches).sort((u, v) => u.r - v.r || u.a - v.a);
+    assert.equal(JSON.stringify(aTri), JSON.stringify(sansId(b.taches)), `${fam} ${graine} m=${m} ${JSON.stringify(x)}`);
+    if (graine > 1 || x.loi) continue;
+    // le moteur : sur la MÊME instance, les mêmes mesures qu'avant
+    for (const mode of [{ mode: "constant" }, { mode: "age", demiVie: 8 }, { mode: "partdue" }, { mode: "bouchons" }])
       for (const spec of [{ pol: "fifo" }, { pol: "maxetat" }, { pol: "h_wspt", alpha: 1.5 }, { pol: "alea", graineAlea: 2 }]) {
-        const x = T.evaluer(a, spec, mode, { p: 2 }), y = Avant.evaluer(b, spec, mode, { p: 2 });
-        assert.equal(JSON.stringify(x), JSON.stringify(y), `${fam} m=${m} ${mode.mode} ${spec.pol}`);
+        const X = T.evaluer(a, spec, mode, { p: 2 }), Y = Avant.evaluer(a, spec, mode, { p: 2 });
+        assert.equal(JSON.stringify(X), JSON.stringify(Y), `${fam} m=${m} ${mode.mode} ${spec.pol}`);       // (objets d'un autre contexte vm : comparés en texte)
+        const R = T.ordonnancer(a, spec, T.regle(mode, a), { garde: false, p: 2 }), Ra = Avant.ordonnancer(a, spec, Avant.regle(mode, a), { garde: false, p: 2 });
+        assert.equal(JSON.stringify(T.complements(a, R)), JSON.stringify(Avant.complements(a, Ra)), `compléments ${fam} m=${m} ${mode.mode} ${spec.pol}`);
       }
+  }
+});
+test("A4. Numérotation : changer κ ou la corrélation ne change ni les indices ni (r, p, d, w) des tâches", () => {
+  for (const graine of [1, 2]) for (const m of [1, 2]) {
+    const g = { ...T.GEN_DEF, n: 6, m, N: 300, graine, echeances: true };
+    const ref = JSON.stringify(T.generer({ ...g, concentration: 1, correlation: 0 }).taches.map(t => [t.id, t.r, t.p, t.d, t.w]));
+    for (const concentration of [null, 1, 3, 10]) for (const correlation of [0, 0.5, 1]) {
+      const I = T.generer({ ...g, concentration, correlation });
+      assert.equal(JSON.stringify(I.taches.map(t => [t.id, t.r, t.p, t.d, t.w])), ref, `κ = ${concentration}, c = ${correlation}`);
+    }
+  }
+});
+
+/* ---------- Améliorations : préréglages C1 et C2, mémoire de la mesure, départage, ε, analyse ---------- */
+test("J8. Préréglages C1 et C2 : facteurs, graines, couples, figures", () => {
+  const c1 = C.lire(C.C1).camp, x1 = c1.experiences[0];
+  assert.equal(c1.base.concentration, 3);
+  assert.deepEqual(c1.graines, Array.from({ length: 50 }, (_, k) => 1000 + k));
+  assert.deepEqual(x1.facteurs.map(f => [f.nom, f.niveaux]), [["charge", [0.7, 0.9, 1]], ["correlation", [0, 0.25, 0.5, 0.75, 1]]]);
+  assert.deepEqual(c1.couples, [["sumF", "aireParTacheMax"], ["sumF", "etirementMoyMax"], ["sumF", "partDueMax"]], "seulement des mesures par agent");
+  assert.deepEqual(x1.figures, ["chaleur"]);
+  assert.equal(C.plan(c1).length, 15 * 50);
+  const c2 = C.lire(C.C2).camp, x2 = c2.experiences[0];
+  assert.deepEqual(c2.graines, C.GRAINES_DEF);
+  assert.deepEqual(x2.facteurs[0], { nom: "mode_pilote", niveaux: T.MODES });
+  const cfg = C.cases(x2).slice(0, 2).map(c => C.resoudre(c2, x2, c));
+  assert.deepEqual(cfg.map(r => [r.mode_pilote, r.concentration, r.correlation]), [["constant", 3, 0], ["constant", 10, 1]]);
+  assert.deepEqual(c2.couples, T.MODES.map(M => ["sumF", "aireParTache_" + M]));
+  assert.equal(x2.epsilon, "mode_pilote"); assert.deepEqual(x2.figures, ["matrice"]);
+  assert.deepEqual(C.modesMesures(c2), T.MODES);
+  assert.equal(C.plan(c2).length, 16 * 30);
+  // ε : le facteur comparé ne doit pas changer l'instance
+  const faux = { ...C.C2, experiences: [{ ...C.C2.experiences[0], facteurs: [{ nom: "charge", niveaux: [0.7, 0.9] }], epsilon: "charge", figures: ["boites"] }] };
+  assert.ok(C.lire(faux).erreurs.some(e => /ne doit pas changer l'instance/.test(e.message)));
+  assert.ok(C.lire({ ...MINI, base: { ...MINI.base, memoire_mesure: "x" } }).erreurs.some(e => e.chemin === "base.memoire_mesure"));
+});
+test("A3. Mémoire de la mesure rancunière : FIFO et SPT ont exactement les mêmes mesures d'équité pour toutes les mémoires de E6", () => {
+  const camp = C.lire(C.REFERENCE).camp, E6 = camp.experiences[6], cases6 = C.cases(E6).map(c => C.resoudre(camp, E6, c));
+  assert.deepEqual(cases6.map(r => [r.memoire, r.memoire_mesure]), [["rancuniere", "rancuniere"], [500, "rancuniere"], [50, "rancuniere"]]);
+  const P = C.politiques(camp).filter(p => p.id === "fifo" || p.id === "spt");
+  for (const graine of camp.graines.slice(0, 3)) {
+    const inst = T.generer({ ...Object.fromEntries(C.CLES_GEN.map(k => [k, cases6[0][k]])), graine });
+    for (const p of P) {
+      const M = cases6.map(R => C.mesurer(inst, p, C.contexteMesure(inst, R)));
+      for (const k of C.MESURES_EQU.filter(k => k in M[0])) for (const o of M.slice(1)) assert.ok(Object.is(o[k], M[0][k]), `${p.id} graine ${graine} ${k}`);
+    }
+  }
+  // « comme la politique » : les mesures dérivées de u de FIFO changent avec la mémoire
+  const inst = T.generer({ ...Object.fromEntries(C.CLES_GEN.map(k => [k, cases6[0][k]])), graine: 1000 }), fifo = P.find(p => p.id === "fifo");
+  const a = C.mesurer(inst, fifo, C.contexteMesure(inst, { ...cases6[0], memoire_mesure: "politique" })), b = C.mesurer(inst, fifo, C.contexteMesure(inst, { ...cases6[2], memoire_mesure: "politique" }));
+  assert.ok(b.aireParTacheMax < a.aireParTacheMax, "demi-vie 50 : aires plus petites");
+});
+test("A3b. Mémoire de la mesure « comme la politique » (et tout rancunier) : les mesures d'avant (campagne.js de main, 80d824b), à la colonne près", { skip: Avant ? false : "git ou le commit 80d824b absent" }, () => {
+  const src = execFileSync("git", ["show", "80d824b:simulateur/assets/campagne.js"], { cwd: RACINE, encoding: "utf8" });
+  const ctx = vm.createContext({ Taches: T });
+  vm.runInContext(src + "\n;globalThis.Campagne = Campagne;", ctx);
+  const Av = ctx.Campagne, camp = C.lire(C.REFERENCE).camp, P = C.politiques(camp);
+  for (const [o, regle] of [[{}, { mode: "age" }], [{ memoire: 30, memoire_mesure: "politique" }, { mode: "age", demiVie: 30 }], [{ mode: "partdue" }, { mode: "partdue" }]]) {
+    const inst = T.generer({ ...T.GEN_DEF, n: 4, N: 50, graine: 21 }), X = C.contexteMesure(inst, reglages(o)), G = T.regle(regle, inst);
+    for (const p of P) {
+      const a = C.mesurer(inst, p, X), b = Av.mesurer(inst, p.spec, G, true);
+      for (const k of Object.keys(b)) assert.ok(Object.is(a[k], b[k]), `${JSON.stringify(o)} ${p.id} ${k} : ${a[k]} ≠ ${b[k]}`);
+    }
+  }
+});
+test("A4. E3 : pour une même graine, les politiques par tâche ont les mêmes Σ F, attente max et étirement max dans les 9 cases", () => {
+  const camp = C.lire(C.REFERENCE).camp, E3 = camp.experiences[3], cases3 = C.cases(E3).map(c => C.resoudre(camp, E3, c));
+  assert.equal(cases3.length, 9);
+  const P = C.politiques(camp).filter(p => ["fifo", "spt", "lpt", "wspt", "edf", "hrrn", "alea"].includes(p.famille) || (p.famille === "h_spt" && p.param === 0));
+  for (const graine of camp.graines.slice(0, 2)) {
+    const M = cases3.map(R => { const inst = T.generer({ ...Object.fromEntries(C.CLES_GEN.map(k => [k, R[k]])), graine }), X = C.contexteMesure(inst, R); return P.map(p => C.mesurer(inst, p, X)); });
+    P.forEach((p, q) => { for (const k of ["sumF", "attenteMax", "etirementMax"]) for (const c of M.slice(1)) assert.equal(c[q][k], M[0][q][k], `${p.id} graine ${graine} ${k}`); });
+  }
+});
+test("D3. ε additif sur des fronts écrits à la main : 0 quand le niveau atteint le front global, 0,1 sinon", () => {
+  // G = {(10, 10), (12, 5)} ; coordonnées relatives (A = (10, 10)) : (0 ; 1) et (0,2 ; 0,5)
+  const a = [{ x: 10, y: 10 }, { x: 12, y: 5 }];
+  const r0 = C.epsilonAdditif([a, a.slice()]);
+  assert.deepEqual(r0.eps.map(e => e.eps), [0, 0]); assert.equal(r0.tailleG, 2);
+  // le niveau 2 a (13, 6) à la place de (12, 5) : relatif (0,3 ; 0,6) ; pour g = (0,2 ; 0,5) : max(0,1 ; 0,1) = 0,1
+  const r1 = C.epsilonAdditif([a, [{ x: 10, y: 10 }, { x: 13, y: 6 }]]);
+  assert.equal(r1.eps[0].eps, 0); assert.ok(Math.abs(r1.eps[1].eps - 0.1) < 1e-12, String(r1.eps[1].eps));
+  // un point intérieur (11, 9) que seul le niveau 2 atteint : relatif (0,1 ; 0,9) ; niveau 1 : min(max(−0,1 ; 0,1), max(0,1 ; −0,4)) = 0,1
+  const r2 = C.epsilonAdditif([a, [...a, { x: 11, y: 9 }]]);
+  assert.ok(Math.abs(r2.eps[0].eps - 0.1) < 1e-12); assert.equal(r2.eps[1].eps, 0); assert.equal(r2.tailleG, 3);
+});
+/** Mini-campagne croisée : 3 modes pilotes × 2 configurations, 2 graines, couples (Σ F, aireParTache_M) */
+const MINI_X = { ...MINI, base: { ...MINI.base, echeances: true }, couples: ["age", "travail", "bouchons"].map(M => ["sumF", "aireParTache_" + M]),
+  experiences: [{ id: "X", titre: "x", question: "Croisée ?", epsilon: "mode_pilote", figures: ["matrice"],
+    facteurs: [{ nom: "mode_pilote", niveaux: ["age", "travail", "bouchons"] }, { nom: "configuration", niveaux: [{ etiquette: "réf", reglages: {} }, { etiquette: "dur", reglages: { concentration: 10, correlation: 1 } }] }] }] };
+test("D3b. epsilon.csv : une ligne par (niveau comparé, autre niveau, graine, couple), recalculée depuis brut.csv", () => {
+  const camp = C.lire(MINI_X).camp, R = C.executer(camp), B = lisCSV(R.brut), E = lisCSV(R.epsilon);
+  assert.deepEqual(Object.keys(E[0]), C.COL_EPS);
+  assert.equal(E.length, 3 * 2 * 2 * 3);
+  for (const e of E) {
+    const niveaux = ["age", "travail", "bouchons"].map(L => B.filter(b => b.valeur1 === L && b.valeur2 === e.autre_niveau && b.graine === e.graine)
+      .map(b => ({ x: nombreCSV(b[e.efficacite]), y: nombreCSV(b[e.equite]) })));
+    const r = C.epsilonAdditif(niveaux), l = ["age", "travail", "bouchons"].indexOf(e.niveau_compare);
+    assert.equal(nombreCSV(e.epsilon), r.eps[l].eps); assert.equal(+e.taille_front_global, r.tailleG);
+    assert.ok(nombreCSV(e.epsilon) >= 0);
+  }
+  // les politiques qui ne lisent pas u ont les mêmes mesures quel que soit le mode pilote (même instance)
+  const fifo = B.filter(b => b.politique === "fifo" && b.valeur2 === "réf" && b.graine === "7");
+  assert.equal(fifo.length, 3);
+  for (const k of camp.couples.map(c => c[1])) assert.ok(fifo.every(b => b[k] === fifo[0][k]), k);
+  assert.deepEqual([...new Set(B.map(b => b.mode_pilote))].sort(), ["age", "bouchons", "travail"]);
+  const F2 = F.figures(R.agregats, { lang: "fr", nGraines: 2 }).filter(f => /matrice/.test(f.nom));
+  assert.deepEqual(F2.map(f => f.nom), ["X-matrice-ref", "X-matrice-dur"]);
+  assert.equal((F2[0].svg.match(/stroke-width="1"\/>/g) || []).length >= 3, true, "diagonale marquée");
+});
+test("B3. analyse.csv : présence sur le front, paramètre au coude, politique la plus équitable", () => {
+  const camp = campMini(), R = C.executer(camp), A = lisCSV(R.analyse), S = lisCSV(R.synthese), B = lisCSV(R.brut);
+  assert.deepEqual(Object.keys(A[0]), C.COL_ANALYSE);
+  const fam = Object.fromEntries(C.politiques(camp).map(p => [p.id, p.famille]));
+  for (const [cx, cy] of camp.couples) {
+    // présence : recalculée depuis brut.csv
+    const inst = [...new Set(B.map(b => b.niveau + "|" + b.graine))];
+    for (const f of [...new Set(Object.values(fam))]) {
+      let n = 0;
+      for (const k of inst) {
+        const L = B.filter(b => b.niveau + "|" + b.graine === k), pts = L.map(b => ({ x: nombreCSV(b[cx]), y: nombreCSV(b[cy]), id: b.politique }));
+        const sur = C.surLeFront(pts);
+        if (pts.some((p, q) => sur[q] && fam[p.id] === f)) n++;
+      }
+      const a = A.find(a => a.tableau === "presence" && a.equite === cy && a.famille === f);
+      assert.equal(+a.valeur, n / inst.length, `${cy} ${f}`); assert.equal(+a.n, inst.length);
+    }
+    // plus équitable : une graine par instance et par niveau
+    const pe = A.filter(a => a.tableau === "plus_equitable" && a.equite === cy);
+    for (const nv of ["0.5", "2"]) {
+      const L = pe.filter(a => a.niveau === nv);
+      assert.equal(L.reduce((s, a) => s + +a.valeur, 0), 2);
+      for (const a of L) assert.equal(+a.valeur, S.filter(s => s.niveau === nv && s.equite === cy && fam[s.politique_prix_max] === a.famille).length);
+    }
+    // α au coude : les α des coudes atteints par SPT-α ou WSPT-α
+    const al = S.filter(s => s.equite === cy && /^h_w?spt:/.test(s.politique_coude)).map(s => +s.politique_coude.split(":")[1]).sort((a, b) => a - b);
+    const q = st => A.find(a => a.tableau === "parametre_coude" && a.equite === cy && a.famille === "h_spt+h_wspt" && a.statistique === st);
+    assert.equal(+q("coudes").valeur, al.length);
+    if (al.length) assert.equal(+q("mediane").valeur, C.quantile(al, 0.5));
   }
 });
 
 /* ---------- Figures ---------- */
-test("F1. Figures : boîtes par couple, carte de chaleur à deux facteurs, diagnostic ; SVG bien formés", () => {
+test("F1. Figures : boîtes gain maximal / prix à 90 %, deux cartes de chaleur, diagnostic, analyse par mesure ; SVG bien formés", () => {
   const o = { ...MINI, experiences: [
     { ...MINI.experiences[0], figures: ["boites", "diagnostic"] },
     { id: "M3", titre: "c", question: "Deux facteurs ?", facteurs: [{ nom: "concentration", niveaux: [1, 10] }, { nom: "correlation", niveaux: [0, 1] }], figures: ["boites", "chaleur"] }] };
   const camp = C.lire(o).camp, R = C.executer(camp), L = F.figures(R.agregats, { lang: "fr", nGraines: 2 });
   assert.deepEqual(L.map(f => f.nom), ["M1-sumF-attenteMax", "M1-sumF-partDueMax", "M1-diagnostic", "M3-sumF-attenteMax", "M3-sumF-partDueMax",
-    "M3-chaleur-sumF-attenteMax", "M3-chaleur-sumF-partDueMax"]);
+    "M3-chaleur-sumF-attenteMax", "M3-chaleur-sumF-partDueMax", "analyse-attenteMax", "analyse-partDueMax"]);
   for (const f of L) {
     assert.match(f.svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="\d+" height="\d+"/);
     assert.ok(!/NaN|undefined|Infinity/.test(f.svg), `${f.nom} : valeur non finie dans le SVG`);
@@ -436,9 +662,19 @@ test("F1. Figures : boîtes par couple, carte de chaleur à deux facteurs, diagn
   }
   const boites = L[0].svg;
   assert.ok(boites.includes("Le CV change-t-il les trois nombres ?"), "titre = la question");
-  for (const t of ["Gain gratuit", "Coût au coude", "Prix maximal", "CV des durées", "moustaches 10–90 %"]) assert.ok(boites.includes(t), t);
+  for (const t of ["Gain maximal", "Prix à 90 %", "prix maximal", "CV des durées", "moustaches 10–90 %"]) assert.ok(boites.includes(t), t);
+  assert.ok(!boites.includes("Coût au coude") && !boites.includes("Gain gratuit"), "deux rangées seulement");
+  // le prix maximal en points : un par graine et par niveau
+  assert.equal((boites.match(/<circle [^>]*r="1.8"/g) || []).length, 2 * 2);
+  // les deux rangées sont alignées : mêmes abscisses de boîtes
+  const xs = [...boites.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="[\d.]+" height="[\d.]+" rx="2" fill="#e7e0fc"/g)].map(m => m[1]);
+  assert.deepEqual(xs.slice(0, 2), xs.slice(2, 4));
+  const ch = L[5].svg;
+  for (const t of ["Gain maximal médian", "Prix à 90 % médian"]) assert.ok(ch.includes(t), t);
+  assert.equal((ch.match(/ %<\/text>/g) || []).length, 2 * 4, "une valeur écrite par case, deux cartes");
+  for (const t of ["α au coude", "Politique la plus équitable"]) assert.ok(L[7].svg.includes(t), t);
   const en = F.figures(R.agregats, { lang: "en", nGraines: 2 })[0].svg;
-  for (const t of ["Free gain", "Cost at the knee", "Maximal price"]) assert.ok(en.includes(t), t);
+  for (const t of ["Maximal gain", "Price at 90 %", "maximal price"]) assert.ok(en.includes(t), t);
 });
 
 /* ---------- Dans le navigateur ---------- */
@@ -468,14 +704,24 @@ test("W1. WebWorker et ligne de commande : même brut.csv (et même synthese.csv
     const r = await p.evaluate(() => ({ brut: CampagneUI.resultats.brut, synthese: CampagneUI.resultats.synthese }));
     assert.equal(sha(r.brut), sha(cli.brut), "brut.csv : Worker = ligne de commande");
     assert.equal(sha(r.synthese), sha(cli.synthese), "synthese.csv : Worker = ligne de commande");
-    assert.equal(await p.$$eval("#cpfigs .cpfig svg", L => L.length), 2);
+    assert.equal(await p.$$eval("#cpfigs .cpfig svg", L => L.length), 4);
+    // page « Résumé » : un tableau par couple, une ligne par niveau, médiane [q10 – q90]
+    await p.click('#cpvue button[data-v="resume"]');
+    assert.equal(await p.isVisible("#cpfigs"), false);
+    assert.equal(await p.$$eval("#cpresume table", L => L.length), 2);
+    assert.deepEqual(await p.$$eval("#cpresume .cptab:first-child thead th", L => L.map(e => e.textContent)), ["Expérience", "Niveau", "Gain maximal", "Prix à 90 %", "Gain gratuit"]);
+    assert.equal(await p.$$eval("#cpresume .cptab:first-child tbody tr", L => L.length), 2);
+    assert.match(await p.textContent("#cpresume .cptab:first-child tbody tr td:nth-child(3)"), /^[\d,]+ % \[[\d,]+ % – [\d,]+ %\]$/);
+    await p.click('#cpvue button[data-v="figures"]');
     // l'archive : les mêmes fichiers, PNG compris, et la même empreinte de code que la ligne de commande
     const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 60000 }), p.click("#cpdl")]);
     assert.match(dl.suggestedFilename(), /^campagne-\d{8}-\d{4}\.zip$/);
     const zf = path.join(d, "a.zip"); await dl.saveAs(zf);
     const z = lisZip(fs.readFileSync(zf));
-    assert.deepEqual(Object.keys(z).sort(), ["brut.csv", "campagne.json", "figures/M1-sumF-attenteMax.png", "figures/M1-sumF-attenteMax.svg",
-      "figures/M1-sumF-partDueMax.png", "figures/M1-sumF-partDueMax.svg", "synthese.csv"]);
+    assert.deepEqual(Object.keys(z).sort(), ["analyse.csv", "brut.csv", "campagne.json", "figures/M1-sumF-attenteMax.png", "figures/M1-sumF-attenteMax.svg",
+      "figures/M1-sumF-partDueMax.png", "figures/M1-sumF-partDueMax.svg", "figures/analyse-attenteMax.png", "figures/analyse-attenteMax.svg",
+      "figures/analyse-partDueMax.png", "figures/analyse-partDueMax.svg", "synthese.csv"]);
+    assert.equal(sha(z["analyse.csv"]), sha(fs.readFileSync(path.join(cli.dossier, "analyse.csv"))));
     assert.equal(sha(z["brut.csv"]), sha(cli.brut));
     const J = JSON.parse(z["campagne.json"].toString());
     assert.equal(J.code, cli.json.code, "même empreinte du code de calcul");
@@ -535,6 +781,14 @@ test("U1. Onglet Campagne : préréglage, estimation, essai, Annuler, import ref
     await p.uncheck("#cpessai");
     await p.waitForFunction(() => /^900 instances · une instance/.test(document.getElementById("cpest").textContent), null, { timeout: 30000 });
     await p.check("#cpessai");
+    // les préréglages C1 et C2
+    assert.deepEqual(await p.$$eval("#cpchoix option", L => L.map(o => o.value)), ["reference", "c1", "c2"]);
+    await p.selectOption("#cpchoix", "c1");
+    await p.waitForFunction(() => /^45 instances · une instance/.test(document.getElementById("cpest").textContent), null, { timeout: 30000 });
+    await p.selectOption("#cpchoix", "c2");
+    await p.waitForFunction(() => /^48 instances · une instance/.test(document.getElementById("cpest").textContent), null, { timeout: 60000 });
+    await p.selectOption("#cpchoix", "reference");
+    await p.waitForFunction(() => /^90 instances · une instance/.test(document.getElementById("cpest").textContent), null, { timeout: 30000 });
     // Lancer, puis Annuler
     await p.click("#cpgo"); await p.waitForTimeout(600);
     assert.equal(await p.isVisible("#cpstop"), true); assert.equal(await p.isVisible("#cpgo"), false);
