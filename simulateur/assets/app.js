@@ -1217,11 +1217,12 @@ function renderAll() {
   applyLang(); renderPresets(); renderPolicy(); renderKnobs(); renderSelects(); renderAgents(); renderBoosts(); renderPowers(); renderPlayers(); renderGSettings(); renderAbout();
   EqUI.renderStatic();
   TachesUI.renderStatic();
+  CampagneUI.renderStatic();
 }
 const SIM_TABS = ["sim", "ana", "eq"];                 // onglets qui suivent la simulation (réglages, lecture, lien)
 function setTab(t) {
   state.tab = t;
-  for (const k of ["sim", "ana", "eq", "tasks", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
+  for (const k of ["sim", "ana", "eq", "tasks", "camp", "play", "model", "about"]) { $("v-" + k).hidden = k !== t; $("tab-" + k).setAttribute("aria-selected", k === t); }
   const ed = SIM_TABS.includes(t);                       // réglages du scénario et barre de lecture : Simulation, Analyse, Équité
   $("editor").hidden = !ed; document.querySelector("main").classList.toggle("has-editor", ed);
   $("toolbar").hidden = !ed;
@@ -1229,6 +1230,7 @@ function setTab(t) {
   else { setGplay(false); $("gsettings").hidden = true; $("gsetbtn").setAttribute("aria-expanded", "false"); }
   if (t === "eq") EqUI.show();
   if (t === "tasks") TachesUI.show();                    // onglet autonome : sa propre instance, ses propres réglages
+  if (t === "camp") CampagneUI.show();
   lastT = -1; dirty = true; save(); syncURL();
 }
 
@@ -1277,7 +1279,7 @@ function restore(obj) {
   state.cfg = cfg;
   state.preset = obj.preset in PRESETS ? obj.preset : "custom";
   if (["fr", "en"].includes(obj.lang)) state.lang = obj.lang;
-  if (["sim", "ana", "eq", "tasks", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
+  if (["sim", "ana", "eq", "tasks", "camp", "play", "model", "about"].includes(obj.tab)) state.tab = obj.tab;
   const G = validGame(obj.game);
   if (G) state.game = G;
   for (const k of ["norm", "mean", "whole"]) if (typeof obj[k] === "boolean") state[k] = obj[k];
@@ -1602,6 +1604,7 @@ function wire() {
   wire();
   EqUI.init();
   TachesUI.init();
+  CampagneUI.init();
   renderAll();
   rebuild();
   gameBuild("jump");
@@ -1609,6 +1612,6 @@ function wire() {
   if (scene) showUrlWarn(scene.warnings);
   $("stopat").value = stopAt ?? "";
   setTab(state.tab);
-  setPlaying(!m && state.tab !== "play" && state.tab !== "eq" && state.tab !== "tasks" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  setPlaying(!m && state.tab !== "play" && state.tab !== "eq" && state.tab !== "tasks" && state.tab !== "camp" && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   requestAnimationFrame(frame);
 })();

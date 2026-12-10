@@ -25,6 +25,7 @@
       <button type="button" role="tab" data-tab="ana" id="tab-ana" aria-controls="v-ana" data-i18n="tab_ana">Analyse</button>
       <button type="button" role="tab" data-tab="eq" id="tab-eq" aria-controls="v-eq" data-i18n="tab_eq">Équité</button>
       <button type="button" role="tab" data-tab="tasks" id="tab-tasks" aria-controls="v-tasks" data-i18n="tab_tasks">Tâches</button>
+      <button type="button" role="tab" data-tab="camp" id="tab-camp" aria-controls="v-camp" data-i18n="tab_camp">Campagne</button>
       <button type="button" role="tab" data-tab="play" id="tab-play" aria-controls="v-play" data-i18n="tab_play">À vous de jouer</button>
       <button type="button" role="tab" data-tab="model" id="tab-model" aria-controls="v-model" data-i18n="tab_model">Modèle</button>
       <button type="button" role="tab" data-tab="about" id="tab-about" aria-controls="v-about" data-i18n="tab_about">À propos</button>
@@ -414,6 +415,7 @@
               <label class="tkf" data-loi="bimodale"><span data-i18n="tk_gen_part">Part des longues</span><input type="text" inputmode="decimal" id="tkg-partLongues" data-champ="partLongues"></label>
               <label class="tkf" data-loi="bimodale"><span data-i18n="tk_gen_rapport">Rapport long / court</span><input type="text" inputmode="decimal" id="tkg-rapport" data-champ="rapport"></label>
               <label class="tkf" data-loi="pareto"><span data-i18n="tk_gen_forme">Forme α</span><input type="text" inputmode="decimal" id="tkg-forme" data-champ="forme"></label>
+              <label class="tkf" data-loi="lognormale"><span data-i18n="tk_gen_cv">Dispersion (CV)</span><input type="text" inputmode="decimal" id="tkg-cvLog" data-champ="cvLog"></label>
               <p class="hint tkcv" id="tkg-cvinfo"></p>
             </fieldset>
             <fieldset class="tkgset">
@@ -422,7 +424,8 @@
                 <button type="button" data-v="poisson" data-i18n="tk_gen_poisson"></button><button type="button" data-v="rafales" data-i18n="tk_gen_rafales"></button></span></div>
               <label class="tkf" data-arr="rafales"><span data-i18n="tk_gen_rafale">Taille moyenne d'une rafale</span><input type="text" inputmode="decimal" id="tkg-rafale" data-champ="rafale"></label>
               <label class="tkf" data-arr="rafales"><span data-i18n="tk_gen_etalement">Étalement (instants)</span><input type="text" inputmode="decimal" id="tkg-etalement" data-champ="etalement"></label>
-              <div class="tkf tkmarge"><span data-i18n="tk_gen_marge">Marge des échéances</span><span class="tkpair"><input type="text" inputmode="decimal" id="tkg-margeMin" data-champ="margeMin" data-i18n-aria="tk_gen_margemin"><span>–</span><input type="text" inputmode="decimal" id="tkg-margeMax" data-champ="margeMax" data-i18n-aria="tk_gen_margemax"></span></div>
+              <label class="tkf tkcoche"><span data-i18n="tk_gen_echeances">Échéances</span><input type="checkbox" id="tkg-echeances" data-champ="echeances"></label>
+              <div class="tkf tkmarge" data-ech="1"><span data-i18n="tk_gen_marge">Marge des échéances</span><span class="tkpair"><input type="text" inputmode="decimal" id="tkg-margeMin" data-champ="margeMin" data-i18n-aria="tk_gen_margemin"><span>–</span><input type="text" inputmode="decimal" id="tkg-margeMax" data-champ="margeMax" data-i18n-aria="tk_gen_margemax"></span></div>
               <label class="tkf"><span data-i18n="tk_gen_poids">Poids w<sub>j</sub></span><select id="tkg-poids" data-champ="poids"></select></label>
               <label class="tkf" data-poids="1"><span data-i18n="tk_gen_poidsmax">K</span><input type="text" inputmode="decimal" id="tkg-poidsMax" data-champ="poidsMax"></label>
             </fieldset>
@@ -532,6 +535,27 @@
       </div>
     </section>
 
+    <!-- ============ Campagne : séries d'expériences reproductibles (campagne.js, campagne-figures.js, campagne-ui.js) ============ -->
+    <section class="view campagne" id="v-camp" role="tabpanel" aria-labelledby="tab-camp" hidden>
+      <div class="card cpcard">
+        <div class="chead cpbar">
+          <label class="inline"><span class="label" data-i18n="tab_camp">Campagne</span>
+            <select id="cpchoix" data-i18n-aria="tab_camp"></select></label>
+          <button class="btn ghost small" type="button" id="cpimp" data-i18n="cp_import">Importer un JSON</button>
+          <input type="file" id="cpfile" accept=".json,application/json" hidden>
+          <label class="inline cpessai"><input type="checkbox" id="cpessai"> <span data-i18n="cp_essai">Essai (3 graines)</span></label>
+          <span class="hint" id="cpest" role="status"></span>
+          <span class="spacer"></span>
+          <button class="btn primary small" type="button" id="cpgo" data-i18n="cp_go">Lancer</button>
+          <button class="btn small" type="button" id="cpstop" data-i18n="cp_annuler" hidden>Annuler</button>
+          <button class="btn small" type="button" id="cpdl" data-i18n="cp_dl" hidden>Télécharger</button>
+        </div>
+        <div class="msg" id="cpmsg" role="alert" hidden></div>
+        <div class="cpprog" id="cpprog" hidden><progress id="cpbarre" max="1" value="0" data-i18n-aria="cp_prog_aria"></progress><span class="hint" id="cpprogt"></span></div>
+      </div>
+      <div class="cpfigs" id="cpfigs"></div>
+    </section>
+
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
     <section class="view play" id="v-play" role="tabpanel" aria-labelledby="tab-play" hidden>
       <div class="gbar">
@@ -632,6 +656,9 @@
 <script src="assets/taches-vues.js"></script>
 <script src="assets/taches-graphes.js"></script>
 <script src="assets/taches-ui.js"></script>
+<script src="assets/campagne.js"></script>
+<script src="assets/campagne-figures.js"></script>
+<script src="assets/campagne-ui.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

@@ -338,12 +338,14 @@ function tachesModule() {
      3. Générateur global
      Réglages (tous globaux, aucun par agent) :
        n agents, m machines, N tâches, charge visée ρ ;
-       durées p_j : loi (constante, uniforme, exponentielle, bimodale, Pareto), moyenne μ (ou, à la place, le taux
-         d'arrivée ν : μ = m ρ / ν) et un paramètre de dispersion selon la loi ; p_j entier ≥ 1 (arrondi) ;
+       durées p_j : loi (constante, uniforme, exponentielle, bimodale, Pareto, lognormale), moyenne μ (ou, à la place,
+         le taux d'arrivée ν : μ = m ρ / ν) et un paramètre de dispersion selon la loi ; p_j entier ≥ 1 (arrondi) ;
+         exponentielle : décalée, CV ≤ 1 ; lognormale : ln p ~ N(ln μ − s²/2, s²), s² = ln(1 + CV²), tout CV > 0 ;
        horizon d'arrivée H = Σ p_j / (m ρ), calculé APRÈS le tirage des durées : la charge est atteinte exactement ;
        arrivées : Poisson (N dates uniformes sur [0, H), r_j = ⌊·⌋) ou par rafales (B ≈ N / taille dates de rafale
          uniformes sur [0, H), chaque tâche rejoint une rafale au hasard, étalée de 0 à « étalement » instants) ;
-       échéances d_j = r_j + round((1 + marge) p_j), marge uniforme sur [margeMin, margeMax] ;
+       échéances d_j = r_j + round((1 + marge) p_j), marge uniforme sur [margeMin, margeMax] ; sans échéances
+         (echeances = false) : d_j = LIM.d pour tous (aucune tâche en retard ; EDF se réduit à FIFO) ;
        poids : tous 1, entiers uniformes 1 … K, ou réels uniformes sur [1, K] (au centième) ;
        agents : parts de travail tirées dans une loi de Dirichlet de concentration κ (null : toutes égales ; κ petit :
          très inégales), et corrélation c ∈ [0, 1] entre agent et taille : les tâches sont rangées selon
@@ -352,7 +354,7 @@ function tachesModule() {
      Chaque étape tire dans son propre flux pseudo-aléatoire (graine, étape) : changer les poids ne change pas les
      durées. Les tâches sont rangées par r_j, puis agent, puis ordre de tirage, ce qui fixe leurs indices.
      ============================================================================= */
-  const LOIS = ["constante", "uniforme", "exponentielle", "bimodale", "pareto"];
+  const LOIS = ["constante", "uniforme", "exponentielle", "bimodale", "pareto", "lognormale"];
   const ARRIVEES = ["poisson", "rafales"];
   const POIDS = ["un", "entiers", "reels"];
   /** Familles prédéfinies : elles ne font que remplir ces réglages (pas n, m, N, ρ ni la graine) */
@@ -365,8 +367,8 @@ function tachesModule() {
   const NOMS_FAMILLES = Object.keys(FAMILLES);
   const GEN_DEF = {
     famille: "base", n: 3, m: 1, N: 60, charge: 0.9, reference: "moyenne", moyenne: 5, taux: 0.18,
-    loi: "exponentielle", etendue: 0.5, cv: 1, partLongues: 0.2, rapport: 10, forme: 1.5,
-    arrivees: "poisson", rafale: 8, etalement: 0, margeMin: 0, margeMax: 3, poids: "entiers", poidsMax: 3,
+    loi: "exponentielle", etendue: 0.5, cv: 1, partLongues: 0.2, rapport: 10, forme: 1.5, cvLog: 2,
+    arrivees: "poisson", rafale: 8, etalement: 0, echeances: true, margeMin: 0, margeMax: 3, poids: "entiers", poidsMax: 3,
     concentration: 2, correlation: 0.5, graine: 1,
   };
   /** Les réglages d'une famille appliqués à g (les autres réglages gardés) */
@@ -381,7 +383,7 @@ function tachesModule() {
   /** Bornes des réglages numériques du générateur : [min, max, entier ?] (l'interface s'en sert pour ses messages) */
   const BORNES_GEN = {
     n: [1, LIM.agents, true], m: [1, LIM.machines, true], N: [1, LIM.taches, true], charge: [0.01, 10], moyenne: [1, 1e5], taux: [1e-6, 1e6],
-    etendue: [0, 1], cv: [0, 1], partLongues: [0.001, 0.999], rapport: [1, 1000], forme: [1.01, 100], rafale: [1, 1e6], etalement: [0, 1e6],
+    etendue: [0, 1], cv: [0, 1], partLongues: [0.001, 0.999], rapport: [1, 1000], forme: [1.01, 100], cvLog: [0.05, 10], rafale: [1, 1e6], etalement: [0, 1e6],
     margeMin: [0, 100], margeMax: [0, 100], poidsMax: [1, 1000], concentration: [0.05, 1000],
   };
   const borne = k => v => (BORNES_GEN[k][2] ? entier : reel)(v, BORNES_GEN[k][0], BORNES_GEN[k][1]);
@@ -389,7 +391,7 @@ function tachesModule() {
     famille: v => v === "personnalisee" || NOMS_FAMILLES.includes(v),
     n: borne("n"), m: borne("m"), N: borne("N"), charge: borne("charge"), reference: v => v === "moyenne" || v === "taux", moyenne: borne("moyenne"), taux: borne("taux"),
     loi: v => LOIS.includes(v), etendue: borne("etendue"), cv: borne("cv"), partLongues: borne("partLongues"), rapport: borne("rapport"), forme: borne("forme"),
-    arrivees: v => ARRIVEES.includes(v), rafale: borne("rafale"), etalement: borne("etalement"),
+    cvLog: borne("cvLog"), arrivees: v => ARRIVEES.includes(v), rafale: borne("rafale"), etalement: borne("etalement"), echeances: v => v === true || v === false,
     margeMin: borne("margeMin"), margeMax: borne("margeMax"), poids: v => POIDS.includes(v), poidsMax: borne("poidsMax"),
     concentration: v => v === null || borne("concentration")(v), correlation: v => reel(v, 0, 1), graine: v => Number.isInteger(v) && Math.abs(v) <= 1e9,
   };
@@ -437,6 +439,7 @@ function tachesModule() {
       case "uniforme": { const [a, b] = bornesUniforme(mu, g.etendue), k = b - a + 1; return Math.sqrt((k * k - 1) / 12) / ((a + b) / 2); }
       case "exponentielle": return g.cv;
       case "bimodale": { const p = g.partLongues, K = g.rapport; return (Math.sqrt(p * (1 - p)) * (K - 1)) / (1 - p + p * K); }
+      case "lognormale": return g.cvLog;
       default: return g.forme > 2 ? 1 / Math.sqrt(g.forme * (g.forme - 2)) : Infinity;
     }
   }
@@ -446,6 +449,7 @@ function tachesModule() {
     else if (g.loi === "uniforme") { const [a, b] = bornesUniforme(mu, g.etendue); for (let j = 0; j < N; j++) P[j] = a + Math.floor(rnd() * (b - a + 1)); }
     else if (g.loi === "exponentielle") { const s = mu * (1 - g.cv), th = mu - s; for (let j = 0; j < N; j++) P[j] = arr(s - th * Math.log(1 - rnd())); }
     else if (g.loi === "bimodale") { const a = mu / (1 - g.partLongues + g.partLongues * g.rapport); for (let j = 0; j < N; j++) P[j] = arr(rnd() < g.partLongues ? g.rapport * a : a); }
+    else if (g.loi === "lognormale") { const s2 = Math.log(1 + g.cvLog * g.cvLog), s = Math.sqrt(s2), m = Math.log(mu) - s2 / 2; for (let j = 0; j < N; j++) P[j] = arr(Math.exp(m + s * normale(rnd))); }
     else { const al = g.forme, xm = (mu * (al - 1)) / al; for (let j = 0; j < N; j++) P[j] = arr(xm / Math.pow(1 - rnd(), 1 / al)); }
     return P;
   }
@@ -488,7 +492,7 @@ function tachesModule() {
     for (let j = 0; j < N; j++) {
       const marge = g.margeMin + (g.margeMax - g.margeMin) * rM();
       const w = g.poids === "un" ? 1 : g.poids === "entiers" ? 1 + Math.floor(rW() * g.poidsMax) : Math.round(100 * (1 + (g.poidsMax - 1) * rW())) / 100;
-      L.push({ a: Aj[j], r: R[j], p: P[j], d: R[j] + Math.round((1 + marge) * P[j]), w, k: j });
+      L.push({ a: Aj[j], r: R[j], p: P[j], d: g.echeances ? R[j] + Math.round((1 + marge) * P[j]) : LIM.d, w, k: j });
     }
     L.sort((x, y) => x.r - y.r || x.a - y.a || x.k - y.k);
     return { m, n, ids: Array.from({ length: n }, (_, i) => idDefaut(i)), agents: agentsDefaut(n),
@@ -1072,6 +1076,36 @@ function tachesModule() {
     return out;
   }
 
+  /* ---------- Mesures complémentaires (campagnes) ---------- */
+  /**
+   * Mesures d'un ordonnancement R qui ne sont pas dans efficacite() ni equite() (n_i : nombre de tâches de i ; les
+   * agents sans tâche sont ignorés dans les max sur les agents) :
+   *   sumWT            Σ_j w_j T_j, T_j = max(0, C_j − d_j)
+   *   attenteMax       max_j W_j, W_j = S_j − r_j
+   *   etirementMax     max_j F_j / p_j
+   *   etirementMoyMax  max_i (1/n_i) Σ_{j de i} F_j / p_j
+   *   aireParTacheMax  max_i Σ_t u_i(t) / n_i              (u du mode de R, sur t = 0 … C_max, comme aireMax)
+   *   partDueMax       max_{i,t} u_i(t) en mode « part due », rancunière (δ = 1), quel que soit le mode de R :
+   *                    le retard réel sur la part due (rejeu de l'ordonnancement)
+   *   fSurP            max_j F_j / max_j p_j               (diagnostic : 1 = le plus long séjour n'est que la plus longue tâche)
+   */
+  function complements(inst, R) {
+    const L = inst.taches, n = inst.n, nb = new Int32Array(n), et = new Float64Array(n);
+    let sumWT = 0, wmax = 0, emax = 0, fmax = 0, pmax = 0;
+    L.forEach((x, j) => {
+      const c = R.C[j], f = c - x.r, w = c - x.p - x.r, e = f / x.p;
+      sumWT += x.w * Math.max(0, c - x.d);
+      if (w > wmax) wmax = w; if (e > emax) emax = e; if (f > fmax) fmax = f; if (x.p > pmax) pmax = x.p;
+      nb[x.a]++; et[x.a] += e;
+    });
+    const aires = critEtat(R, 0).aires;
+    let emoy = 0, apt = 0;
+    for (let i = 0; i < n; i++) if (nb[i]) { emoy = Math.max(emoy, et[i] / nb[i]); apt = Math.max(apt, aires[i] / nb[i]); }
+    const G = R.regle || regle(R.mode, inst);
+    const Rp = G.mode === "partdue" && !G.mem ? R : rejouer(inst, R.C, regle("partdue", inst), null, machinesDe(inst) > 1 ? R.Mj : null, { garde: false });
+    return { sumWT, attenteMax: wmax, etirementMax: emax, etirementMoyMax: emoy, aireParTacheMax: apt, partDueMax: maxDe(critEtat(Rp, 0).umax), fSurP: fmax / pmax };
+  }
+
   /* ---------- Rejeu d'un agent sur un panier (notions de l'onglet Équité) ---------- */
   /**
    * Contexte réel d'un ordonnancement, pour les rejeux des modes relatifs : o[t] = machines occupées en t ;
@@ -1444,7 +1478,7 @@ function tachesModule() {
     idDefaut, agentsDefaut, constantes, idsDe, machinesDe, horizonDe, charge, resume, lireJSON, versJSON, texteJSON, valider,
     BORNES_GEN, normGen, appliqueFamille, familleDe, moyenneDe, cvTheorique, generer, preparer,
     Machine, mieux, choisir, ordonnancer, rejouer, simuler, morceau, valeurU, lecteurU, lamSigK, servis,
-    efficacite, borneCmax, normeP, sommeMorceau, critEtat, equite, prepRejeu, rejeuAgent, rejeuGeneral, contexte, paniers, marges, coutNotion, calcul,
+    efficacite, borneCmax, normeP, sommeMorceau, critEtat, equite, complements, prepRejeu, rejeuAgent, rejeuGeneral, contexte, paniers, marges, coutNotion, calcul,
     grilleDe, politiquesTestees, evaluer, moyenne, frontiere, prixEquite, exactRefus, evaluateur, exact, exactComplet };
 }
 const Taches = tachesModule();

@@ -205,7 +205,11 @@ const I18N = {
     about_source: "Code du simulateur",
 
     /* ---------- Onglet Tâches ---------- */
-    tab_tasks: "Tâches",
+    tab_tasks: "Tâches", tab_camp: "Campagne",
+    cp_ref: "Campagne de référence", cp_import: "Importer un JSON", cp_essai: "Essai (3 graines)", cp_go: "Lancer", cp_annuler: "Annuler", cp_dl: "Télécharger",
+    cp_est: "{n} instances · une instance ≈ {t} · total ≈ {total}", cp_est_calc: "{n} instances · estimation…",
+    cp_prog: "{fait} / {total} instances · reste ≈ {reste}", cp_prog_aria: "Progression de la campagne", cp_fini: "{n} instances en {t}",
+    cp_prep: "Archive en préparation…", cp_err: "Campagne refusée", cp_err_json: "{f} : ce n'est pas du JSON lisible.",
     tk_inst: "Instance de tâches",
     tk_pct: "{v} %",
     tk_json_imp: "Importer (JSON)", tk_json_exp: "Exporter (JSON)",
@@ -246,6 +250,7 @@ const I18N = {
     tk_gen_err_poidsmax: "Poids entiers : K doit être un entier.", tk_gen_err_graine: "La graine doit être un entier.", tk_gen_err_champ: "Réglage {c} refusé.",
     tk_fam_base: "base", tk_fam_contrastee: "contrastée", tk_fam_homogene: "homogène", tk_fam_queue_lourde: "queue lourde", tk_fam_personnalisee: "personnalisée",
     tk_loi_constante: "constante", tk_loi_uniforme: "uniforme", tk_loi_exponentielle: "exponentielle (décalée)", tk_loi_bimodale: "bimodale (courtes et longues)", tk_loi_pareto: "Pareto (queue lourde)",
+    tk_loi_lognormale: "lognormale", tk_gen_lib_cvLog: "Dispersion (CV)", tk_gen_echeances: "Échéances",
     tk_poids_un: "tous égaux à 1", tk_poids_entiers: "entiers de 1 à K", tk_poids_reels: "réels de 1 à K",
     /* résumé */
     tk_s_N: "tâches", tk_s_n: "agents", tk_s_m: "machines", tk_s_S: "Σ p<sub>j</sub>", tk_s_H: "horizon d'arrivée H",
@@ -656,7 +661,11 @@ const I18N = {
     about_source: "Simulator source code",
 
     /* ---------- Tasks tab ---------- */
-    tab_tasks: "Tasks",
+    tab_tasks: "Tasks", tab_camp: "Campaign",
+    cp_ref: "Reference campaign", cp_import: "Import a JSON", cp_essai: "Trial (3 seeds)", cp_go: "Run", cp_annuler: "Cancel", cp_dl: "Download",
+    cp_est: "{n} instances · one instance ≈ {t} · total ≈ {total}", cp_est_calc: "{n} instances · estimating…",
+    cp_prog: "{fait} / {total} instances · ≈ {reste} left", cp_prog_aria: "Campaign progress", cp_fini: "{n} instances in {t}",
+    cp_prep: "Preparing the archive…", cp_err: "Campaign rejected", cp_err_json: "{f}: not readable JSON.",
     tk_inst: "Task instance",
     tk_pct: "{v}%",
     tk_json_imp: "Import (JSON)", tk_json_exp: "Export (JSON)",
@@ -696,6 +705,7 @@ const I18N = {
     tk_gen_err_poidsmax: "Integer weights: K must be an integer.", tk_gen_err_graine: "The seed must be an integer.", tk_gen_err_champ: "Setting {c} rejected.",
     tk_fam_base: "base", tk_fam_contrastee: "contrasted", tk_fam_homogene: "homogeneous", tk_fam_queue_lourde: "heavy tail", tk_fam_personnalisee: "custom",
     tk_loi_constante: "constant", tk_loi_uniforme: "uniform", tk_loi_exponentielle: "exponential (shifted)", tk_loi_bimodale: "bimodal (short and long)", tk_loi_pareto: "Pareto (heavy tail)",
+    tk_loi_lognormale: "lognormal", tk_gen_lib_cvLog: "Dispersion (CV)", tk_gen_echeances: "Deadlines",
     tk_poids_un: "all equal to 1", tk_poids_entiers: "integers from 1 to K", tk_poids_reels: "reals from 1 to K",
     tk_s_N: "tasks", tk_s_n: "agents", tk_s_m: "machines", tk_s_S: "Σ p<sub>j</sub>", tk_s_H: "release horizon H",
     tk_s_H_gen: "Σ p / (m ρ), from the generator", tk_s_H_fichier: "read from the file", tk_s_H_r: "max r<sub>j</sub> + 1",

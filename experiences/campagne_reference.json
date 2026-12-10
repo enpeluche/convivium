@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "nom": "Campagne de référence",
+  "base": {
+    "n": 8,
+    "m": 1,
+    "N": 200,
+    "charge": 0.9,
+    "loi": "exponentielle",
+    "moyenne": 20,
+    "cv": 1,
+    "arrivees": "poisson",
+    "poids": "un",
+    "echeances": false,
+    "concentration": 3,
+    "correlation": 0,
+    "mode": "age",
+    "memoire": "rancuniere"
+  },
+  "graines": [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029],
+  "couples": [
+    ["sumF", "attenteMax"],
+    ["sumF", "etirementMax"],
+    ["sumF", "etirementMoyMax"],
+    ["sumF", "aireParTacheMax"],
+    ["sumF", "partDueMax"]
+  ],
+  "politiques": {
+    "familles": ["fifo", "spt", "lpt", "wspt", "edf", "hrrn", "rr", "alea", "maxetat", "h_spt", "h_wspt", "h_edf"],
+    "maxetat": ["u", "ulam"],
+    "alpha": {
+      "grille": "log",
+      "de": 0.01,
+      "a": 20,
+      "points": 40,
+      "zero": true
+    },
+    "beta": {
+      "grille": "lineaire",
+      "de": 0,
+      "a": 1,
+      "points": 9
+    },
+    "graineAlea": 1
+  },
+  "experiences": [
+    {
+      "id": "E0",
+      "titre": "Le plus long séjour est-il dégénéré ?",
+      "question": "Le plus long séjour est-il dégénéré ?",
+      "facteurs": [
+        {
+          "nom": "cv",
+          "niveaux": [0.25, 1, 2]
+        }
+      ],
+      "figures": ["boites", "diagnostic"]
+    },
+    {
+      "id": "E1",
+      "titre": "Effet de la charge",
+      "question": "Quel est l'effet de la charge ?",
+      "facteurs": [
+        {
+          "nom": "charge",
+          "niveaux": [0.5, 0.7, 0.9, 1, 1.1]
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "titre": "Effet de la dispersion",
+      "question": "Quel est l'effet de la dispersion des durées ?",
+      "facteurs": [
+        {
+          "nom": "cv",
+          "niveaux": [0.25, 1, 2, 3]
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "titre": "Désalignement agents–tailles",
+      "question": "Quel est l'effet du désalignement agents–tailles ?",
+      "facteurs": [
+        {
+          "nom": "concentration",
+          "niveaux": [1, 3, 10]
+        },
+        {
+          "nom": "correlation",
+          "niveaux": [0, 0.5, 1]
+        }
+      ],
+      "figures": ["boites", "chaleur"]
+    },
+    {
+      "id": "E4",
+      "titre": "Parallélisme",
+      "question": "Quel est l'effet du parallélisme, à charge fixée ?",
+      "facteurs": [
+        {
+          "nom": "m",
+          "niveaux": [1, 2, 4, 10]
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "titre": "Poids et échéances",
+      "question": "Que changent les poids et les échéances ?",
+      "fixes": {
+        "poids": "entiers",
+        "poidsMax": 10,
+        "echeances": true
+      },
+      "facteurs": [
+        {
+          "nom": "marge",
+          "niveaux": [
+            {
+              "etiquette": "serrée",
+              "reglages": {
+                "margeMin": 0,
+                "margeMax": 0.5
+              }
+            },
+            {
+              "etiquette": "large",
+              "reglages": {
+                "margeMin": 2,
+                "margeMax": 6
+              }
+            }
+          ]
+        }
+      ],
+      "couplesEnPlus": [
+        ["sumWT", "aireParTacheMax"]
+      ]
+    },
+    {
+      "id": "E6",
+      "titre": "Mémoire",
+      "question": "Quel est l'effet de la mémoire ?",
+      "fixes": {
+        "concentration": 10,
+        "correlation": 1
+      },
+      "facteurs": [
+        {
+          "nom": "memoire",
+          "niveaux": ["rancuniere", 500, 50]
+        }
+      ]
+    }
+  ]
+}
