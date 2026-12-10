@@ -25,7 +25,7 @@ const TachesUI = (() => {
   const STORE_MAX = 3e6;               // instance sauvegardée telle quelle si son JSON fait au plus ~3 Mo
   /** Concentrations de la loi de Dirichlet proposées par le curseur « parts de travail » (null : toutes égales) */
   const KAPPAS = [null, 100, 50, 20, 10, 5, 3, 2, 1.5, 1, 0.7, 0.5, 0.3, 0.2, 0.1];
-  const CHAMPS_NUM = ["n", "m", "N", "charge", "moyenne", "taux", "etendue", "cv", "partLongues", "rapport", "forme", "rafale", "etalement",
+  const CHAMPS_NUM = ["n", "m", "N", "charge", "moyenne", "taux", "etendue", "cv", "partLongues", "rapport", "forme", "cvLog", "rafale", "etalement",
     "margeMin", "margeMax", "poidsMax", "graine"];
   const DEF = {
     mode: "constant", memoire: "rancuniere", h: 10, parAgent: false, gamma: 2, pol: "fifo", alpha: 1, beta: 0.5, norm: "u", graineAlea: 1, p: 2,
@@ -218,6 +218,8 @@ const TachesUI = (() => {
     document.querySelectorAll("#tkgen [data-loi]").forEach(el => { el.hidden = el.dataset.loi !== g.loi; });
     document.querySelectorAll("#tkgen [data-arr]").forEach(el => { el.hidden = el.dataset.arr !== g.arrivees; });
     document.querySelectorAll("#tkgen [data-poids]").forEach(el => { el.hidden = g.poids === "un"; });
+    $("tkg-echeances").checked = g.echeances;
+    document.querySelectorAll("#tkgen [data-ech]").forEach(el => { el.hidden = !g.echeances; });
     $("tkg-concentration").max = String(KAPPAS.length - 1);
     $("tkg-concentration").value = String(kappaIdx(g.concentration));
     $("tkg-correlation").value = String(g.correlation);
@@ -1125,10 +1127,12 @@ const TachesUI = (() => {
         if (regleGen(k, v)) { $("tkg-famille").value = T.familleDe(st.gen); renderGenInfo(); }
         return;
       }
-      if (el.tagName === "INPUT" && essaieChamp(el)) { $("tkg-famille").value = T.familleDe(st.gen); renderGenInfo(); }
+      if (el.tagName === "INPUT" && el.type !== "checkbox" && essaieChamp(el)) { $("tkg-famille").value = T.familleDe(st.gen); renderGenInfo(); }
     });
     form.addEventListener("change", e => {
-      const el = e.target, k = el.dataset.champ; if (!k || el.tagName !== "SELECT") return;
+      const el = e.target, k = el.dataset.champ;
+      if (k && el.type === "checkbox") { if (regleGen(k, el.checked)) renderGen(); return; }
+      if (!k || el.tagName !== "SELECT") return;
       if (k === "famille") { st.gen = T.appliqueFamille(st.gen, el.value); save(); msgGenVoir(""); renderGen(); return; }
       if (regleGen(k, el.value)) renderGen();
     });
