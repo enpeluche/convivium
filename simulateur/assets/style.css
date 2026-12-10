@@ -733,9 +733,16 @@ table.res.eqindtab td.num, table.res.eqidtab td.num, table.res.eqsyn td.num { fo
 .tkzoom { flex: none; }
 .tkzoom button { flex: none; min-width: 2rem; white-space: nowrap; }   /* pas de parts égales : « Tout voir » est plus long que − et + */
 #tkinfo { flex: 1 1 18rem; }
-/* réglages : trois colonnes */
-.tkset { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 18px; }
-@container tkv (max-width: 899px) { .tkset { grid-template-columns: minmax(0, 1fr); } }
+/* réglages : mode, mémoire, politique, paramètres (quatre colonnes ; deux, puis une, quand c'est étroit) */
+.tkset { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 18px; }
+@container tkv (max-width: 1199px) { .tkset { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container tkv (max-width: 699px) { .tkset { grid-template-columns: minmax(0, 1fr); } }
+.tkset [hidden] { display: none; }
+.tkhag { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.tkhi { display: inline-flex; gap: 5px; align-items: center; font-size: 0.82rem; color: var(--muted); }
+.tkhi input { width: 64px; padding: 3px 6px; font-size: 0.86rem; }
+.tkhi input::placeholder { color: var(--muted); opacity: 0.55; }   /* vide : la demi-vie commune */
+.tkhi input[aria-invalid="true"] { border-color: var(--minus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--minus) 25%, transparent); }
 .tkset .eqopt .seg button { white-space: nowrap; }
 .tknorm { display: grid; gap: 6px; }
 .taches .policy .tex { overflow-x: auto; overflow-y: hidden; }

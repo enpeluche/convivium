@@ -167,7 +167,7 @@ test("2. Travail restant : u_i ≥ 0, retour à 0 quand l'agent n'a plus de tâc
 test("5. Hybrides : α = 0 donne exactement SPT et WSPT, β = 0 exactement EDF (tous les modes)", () => {
   for (let g = 0; g < 60; g++) {
     const inst = aleatoire(4000 + g, 14, 1 + (g % 5), { wReel: g % 2 === 1, H: 15 + g % 20 });
-    for (const mode of Tc.MODES) for (const [h, c, k] of [["h_spt", "spt", "alpha"], ["h_wspt", "wspt", "alpha"], ["h_edf", "edf", "beta"]]) {
+    for (const mode of Tc.MODES_EVT) for (const [h, c, k] of [["h_spt", "spt", "alpha"], ["h_wspt", "wspt", "alpha"], ["h_edf", "edf", "beta"]]) {
       const A = Tc.ordonnancer(inst, { pol: h, [k]: 0 }, mode), B = Tc.ordonnancer(inst, { pol: c }, mode);
       assert.deepEqual(A.ordre, B.ordre, `${g} ${mode} ${h}`);
       assert.deepEqual(A.C, B.C); assert.deepEqual(A.u, B.u);
@@ -192,7 +192,7 @@ test("6. Mode constant : la trajectoire est celle du simulateur actuel (Model.Si
 test("Rejouer un ordonnancement par ses dates de fin redonne la même trajectoire (tous les modes)", () => {
   for (let g = 0; g < 20; g++) {
     const inst = aleatoire(6000 + g, 11, 3, { wReel: true });
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const A = Tc.ordonnancer(inst, spec, mode), B = Tc.rejouer(inst, A.C, mode);
       for (const k of ["T", "C", "S", "s", "job", "u", "lam", "sig"]) assert.deepEqual(B[k], A[k], `${g} ${mode} ${spec.pol} ${k}`);
     }
@@ -248,7 +248,7 @@ test("Évaluateur de l'énumération exacte : identique bit à bit à efficacite
   for (let g = 0; g < 25; g++) {
     const inst = aleatoire(8000 + g, 8, 1 + (g % 3), { H: 10, wReel: true });
     inst.agents = Tc.agentsDefaut(inst.n).map((a, i) => ({ ...a, u0: i }));
-    for (const mode of Tc.MODES) {
+    for (const mode of Tc.MODES_EVT) {
       const Ev = Tc.evaluateur(inst, mode, 3);
       for (const spec of SPECS) {
         const R = Tc.ordonnancer(inst, spec, mode), e = Tc.efficacite(inst, R.C), q = Tc.equite(inst, R, { p: 3 });
@@ -274,7 +274,7 @@ test("7. Option « exact » : sur 20 petites instances, aucun point de politique
   let nbExact = 0;
   for (let g = 0; g < 20; g++) {
     const inst = aleatoire(9000 + g, 5 + (g % 5), 2 + (g % 3), { H: 6 + g % 7, wReel: g % 3 === 0 });
-    const mode = Tc.MODES[g % 3], [kx, ky] = paires[g % paires.length], opts = { p: 3 };
+    const mode = Tc.MODES_EVT[g % 3], [kx, ky] = paires[g % paires.length], opts = { p: 3 };
     const X = Tc.exactComplet(inst, mode, kx, ky, opts);
     nbExact += X.nb;
     for (const P of Tc.politiquesTestees({ alpha: Tc.grilleDe(3, 7), beta: Tc.grilleDe(2, 5) })) {

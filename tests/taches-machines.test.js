@@ -104,7 +104,7 @@ test("2. JSON : exporter puis importer redonne exactement la même instance et l
     assert.equal(JSON.stringify(Tc.versJSON(J), null, 1), txt, "deuxième export identique, octet pour octet");
     assert.deepEqual(J.taches.map(({ id, a, r, p, d, w }) => ({ id, a, r, p, d, w })), I.taches.map((x, j) => ({ id: x.id ?? j, a: x.a, r: x.r, p: x.p, d: x.d, w: x.w })));
     assert.equal(J.m, I.m); assert.equal(J.horizon, I.horizon ?? null);
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const A = Tc.simuler(I, spec, mode), B = Tc.simuler(J, spec, mode);
       memes(A.C, B.C, "C"); memes(A.Mj, B.Mj, "machines"); memes(A.traj.u, B.traj.u, "u");
       const ea = Tc.equite(I, A, { p: 3 }), eb = Tc.equite(J, B, { p: 3 });
@@ -121,7 +121,7 @@ test("3. m = 1 : non-régression complète contre l'ancien moteur (ordonnancemen
   for (let g = 0; g < 40; g++) for (const wReel of [false, true]) {
     const inst = aleatoire(20 + g, 9 + (g % 8), 1 + (g % 4), { wReel, H: 25 });
     inst.agents = Tc.agentsDefaut(inst.n).map((a, i) => ({ lam: 1 + (i % 2), sig: inst.n + 2 + i, u0: (g + i) % 3 }));
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const A = Old.ordonnancer(inst, spec, mode), B = Tc.ordonnancer(inst, spec, mode), E = Tc.simuler(inst, spec, mode), msg = `${g} ${mode} ${spec.pol}`;
       // moteur de référence : identique bit à bit
       assert.equal(B.T, A.T); assert.deepEqual(B.ordre, Array.from(A.ordre));
@@ -144,9 +144,9 @@ test("3. m = 1 : non-régression complète contre l'ancien moteur (ordonnancemen
       nb++;
     }
     // notions de l'onglet Équité : mêmes marges
-    const R = Old.ordonnancer(inst, { pol: "spt" }, Tc.MODES[g % 3]), E = Tc.simuler(inst, { pol: "spt" }, Tc.MODES[g % 3]);
+    const R = Old.ordonnancer(inst, { pol: "spt" }, Tc.MODES_EVT[g % 3]), E = Tc.simuler(inst, { pol: "spt" }, Tc.MODES_EVT[g % 3]);
     for (const val of Tc.VALS) for (const k of Tc.NOTIONS) {
-      const a = Old.marges(inst, R, val, k), b = Tc.marges(inst, Tc.ordonnancer(inst, { pol: "spt" }, Tc.MODES[g % 3]), val, k), e = Tc.marges(inst, E, val, k);
+      const a = Old.marges(inst, R, val, k), b = Tc.marges(inst, Tc.ordonnancer(inst, { pol: "spt" }, Tc.MODES_EVT[g % 3]), val, k), e = Tc.marges(inst, E, val, k);
       memes(Array.from(b.m), Array.from(a.m), `${g} ${val} ${k}`);
       for (let i = 0; i < inst.n; i++) proche(e.m[i], a.m[i], `${g} ${val} ${k} (événements)`);
     }
@@ -154,7 +154,7 @@ test("3. m = 1 : non-régression complète contre l'ancien moteur (ordonnancemen
   assert.ok(nb > 3000);
   // vue Pareto (evaluer) et énumération exacte
   for (let g = 0; g < 8; g++) {
-    const inst = aleatoire(900 + g, 7, 2 + (g % 2), { H: 8 }), mode = Tc.MODES[g % 3];
+    const inst = aleatoire(900 + g, 7, 2 + (g % 2), { H: 8 }), mode = Tc.MODES_EVT[g % 3];
     for (const P of Tc.politiquesTestees()) {
       const a = Old.evaluer(inst, P.spec, mode, { p: 2 }), b = Tc.evaluer(inst, P.spec, mode, { p: 2 });
       for (const k of Object.keys(a)) assert.ok(Object.is(a[k], b[k]), `${g} ${P.id} ${k}`);
@@ -196,7 +196,7 @@ function verifieListe(inst, R, msg) {
 test("4. Plusieurs machines : une tâche à la fois par machine, aucune machine inactive quand une tâche attend, pas de préemption", () => {
   for (let g = 0; g < 60; g++) {
     const m = 2 + (g % 4), inst = aleatoire(3000 + g, 10 + (g % 25), 1 + (g % 5), { H: 10 + (g % 30), m, wReel: g % 2 === 1 });
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const msg = `${g} m=${m} ${mode} ${spec.pol}`;
       verifieListe(inst, Tc.simuler(inst, spec, mode), msg + " (événements)");
       if (mode === "age") verifieListe(inst, Tc.ordonnancer(inst, spec, mode), msg + " (référence)");
@@ -211,7 +211,7 @@ test("4 bis. Dynamique avec k_i(t) : u_i(t+1) = max(0, u_i(t) + λ_i(t) − k_i(
   for (let g = 0; g < 30; g++) {
     const m = 1 + (g % 4), inst = aleatoire(4000 + g, 14, 1 + (g % 3), { H: 8, m, wReel: g % 2 === 1 });
     inst.agents = Tc.agentsDefaut(inst.n).map((a, i) => ({ lam: 1 + i, sig: 3 + 2 * i, u0: i }));
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const R = Tc.ordonnancer(inst, spec, mode), n = inst.n;
       for (let t = 0; t < R.T; t++) {
         const k = new Array(n).fill(0);
@@ -232,7 +232,7 @@ test("5. Bornes : C_max ≥ max(Σ p_j / m, max_j (r_j + p_j)) pour toutes les p
     const m = 1 + (g % 5), inst = aleatoire(5000 + g, 6 + (g % 30), 1 + (g % 4), { H: g % 3 === 0 ? 0 : 5 + g, m, pmax: 2 + (g % 9) });
     let S = 0, b = 0; for (const x of inst.taches) { S += x.p; b = Math.max(b, x.r + x.p); }
     assert.equal(Tc.borneCmax(inst), Math.max(S / m, b));
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const c = Tc.efficacite(inst, Tc.simuler(inst, spec, mode).C).cmax;
       assert.ok(c >= Math.max(S / m, b), `${g} m=${m} ${spec.pol} : C_max = ${c} < ${Math.max(S / m, b)}`);
     }
@@ -280,7 +280,7 @@ test("7. Simulation par événements : mêmes résultats, à 10⁻⁹ près, que
   for (let g = 0; g < 50; g++) {
     const m = 1 + (g % 4), inst = aleatoire(7000 + g, 8 + (g % 20), 1 + (g % 5), { H: 6 + (g % 25), m, wReel: g % 2 === 0, pmax: 2 + (g % 8) });
     inst.agents = Tc.agentsDefaut(inst.n).map((a, i) => ({ lam: 1 + (i % 3), sig: 4 + i, u0: (i * g) % 5 }));
-    for (const mode of Tc.MODES) for (const spec of SPECS) {
+    for (const mode of Tc.MODES_EVT) for (const spec of SPECS) {
       const A = Tc.ordonnancer(inst, spec, mode), B = Tc.simuler(inst, spec, mode), n = inst.n, msg = `${g} m=${m} ${mode} ${spec.pol}`;
       assert.equal(B.T, A.T, msg);
       memes(Array.from(B.C), Array.from(A.C), msg + " C"); memes(Array.from(B.S), Array.from(A.S), msg + " S");
