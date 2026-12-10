@@ -2,7 +2,7 @@
    Onglet « Tâches » : géométrie des graphiques « Efficacité vs équité » et « Prix de l'équité ».
    Présentation seulement : aucun critère n'est calculé ici (les valeurs, la frontière et le prix de l'équité
    viennent de taches.js, inchangé). Cadrage, marqueurs de bord, regroupement des points confondus, placement
-   d'étiquettes sans collision, gain et surcoût du prix de l'équité, tuiles. Fonctions pures, sans DOM : se charge
+   d'étiquettes sans collision, gain et surcoût du prix de l'équité, zoom et déplacement. Fonctions pures, sans DOM : se charge
    aussi dans Node, pour les tests.
    ============================================================================= */
 "use strict";
@@ -114,30 +114,16 @@ function tachesGraphesModule() {
    * Référence : F[0], la politique la plus efficace (à efficacité égale, la plus équitable), d'équité U_ref.
    * Pour chaque point q de la frontière : gain g = (U_ref − q.y) / U_ref (absolu U_ref − q.y si U_ref ≤ 0),
    * surcoût s = q.x / F[0].x − 1 = PoF(q.y) − 1. memes : les points de tous de mêmes coordonnées (SPT et WSPT confondus).
-   * Tuiles : gratuit = plus grand gain de surcoût < seuil (1 %) ; max = point le plus équitable (dernier de F) ;
-   * coude = méthode du coude (Satopää et al., « Kneedle ») : les deux axes ramenés à [0, 1] entre les extrémités de la
-   * courbe, le point intérieur le plus éloigné de la droite qui les joint (null s'il y a moins de 3 points ou si tous
-   * sont alignés). null si F est vide ou si la meilleure efficacité n'est pas > 0 (PoF non défini).
+   * null si F est vide ou si la meilleure efficacité n'est pas > 0 (PoF non défini).
    */
-  function vuePrix(F, tous = F, seuil = 0.01) {
+  function vuePrix(F, tous = F) {
     if (!F || !F.length || !(F[0].x > 0)) return null;
     const ref = F[0], U = ref.y, relatif = U > 0;
     const pts = F.map(q => {
       const memes = tous.filter(p => egal(p.x, q.x) && egal(p.y, q.y));
       return { q, memes: memes.length ? memes : [q], g: relatif ? (U - q.y) / U : U - q.y, s: q.x / ref.x - 1 };
     });
-    const k = pts.length - 1;
-    let gratuit = pts[0];
-    for (const p of pts) if (p.s < seuil && p.g > gratuit.g) gratuit = p;
-    let coude = null;
-    if (k >= 2 && pts[k].g > 0 && pts[k].s > 0) {
-      let best = 1e-12;
-      for (let i = 1; i < k; i++) {
-        const d = Math.abs(pts[i].g / pts[k].g - pts[i].s / pts[k].s) / Math.SQRT2;
-        if (d > best) { best = d; coude = { ...pts[i], d }; }
-      }
-    }
-    return { ref, relatif, pts, escalier: escalierPrix(pts), tuiles: { gratuit, coude, max: pts[k] } };
+    return { ref, relatif, pts, escalier: escalierPrix(pts) };
   }
   /**
    * Sommets de l'escalier gain → surcoût : un gain dans ]g_{i−1}, g_i] coûte s_i (le point le moins cher qui l'atteint),
@@ -150,6 +136,36 @@ function tachesGraphesModule() {
     return S;
   }
 
+  /* ---------- Zoom et déplacement dans un cadre (prix de l'équité) ---------- */
+  /**
+   * Vue v = { x0, x1, y0, y1 } ramenée dans le cadre complet c : sur chaque axe, une étendue entre min (min.x, min.y)
+   * et celle du cadre, puis décalée pour ne pas en sortir. Une étendue au moins égale à celle du cadre donne le cadre exact.
+   */
+  function borneVue(v, c, min = { x: 0, y: 0 }) {
+    const axe = (a0, a1, c0, c1, m) => {
+      const W = c1 - c0, w = Math.max(Math.min(m, W), a1 - a0);
+      if (!(w < W)) return [c0, c1];
+      const lo = Math.min(c1 - w, Math.max(c0, a0));
+      return [lo, lo + w];
+    };
+    const [x0, x1] = axe(v.x0, v.x1, c.x0, c.x1, min.x), [y0, y1] = axe(v.y0, v.y1, c.y0, c.y1, min.y);
+    return { x0, x1, y0, y1 };
+  }
+  /**
+   * Zoom de facteur f (< 1 : on s'approche) autour du point (ax, ay) : ce point reste à la même place à l'écran,
+   * sauf quand l'étendue touche ses bornes (min, cadre) ou que la vue sort du cadre (borneVue la ramène dedans).
+   */
+  function zoomVue(v, c, f, ax, ay, min = { x: 0, y: 0 }) {
+    const axe = (a0, a1, a, c0, c1, m) => {
+      const w = a1 - a0, w2 = Math.min(c1 - c0, Math.max(Math.min(m, c1 - c0), w * f)), lo = a - (a - a0) * (w2 / w);
+      return [lo, lo + w2];
+    };
+    const [x0, x1] = axe(v.x0, v.x1, ax, c.x0, c.x1, min.x), [y0, y1] = axe(v.y0, v.y1, ay, c.y0, c.y1, min.y);
+    return borneVue({ x0, x1, y0, y1 }, c, min);
+  }
+  /** La vue est-elle le cadre complet ? */
+  const vueComplete = (v, c) => v.x0 === c.x0 && v.x1 === c.x1 && v.y0 === c.y0 && v.y1 === c.y1;
+
   /* ---------- Axes en écart relatif au meilleur ---------- */
   /** Point idéal (meilleure valeur de chaque critère) ; null si l'une des deux n'est pas > 0 (écart relatif non défini) */
   function ideal(L) {
@@ -160,7 +176,7 @@ function tachesGraphesModule() {
   const ecart = (v, meilleur) => (100 * (v - meilleur)) / meilleur;
 
   return { egal, boite, cadrage, horsCadre, fleche, texteBord, positionsBord, regroupe, POSITIONS, boiteEtiquette, coupe, dedans,
-    placeEtiquettes, chevauchements, vuePrix, escalierPrix, ideal, ecart };
+    placeEtiquettes, chevauchements, vuePrix, escalierPrix, borneVue, zoomVue, vueComplete, ideal, ecart };
 }
 const TachesGraphes = tachesGraphesModule();
 if (typeof module === "object" && module && module.exports) module.exports = TachesGraphes;   // Node (tests) ; sans effet dans la page

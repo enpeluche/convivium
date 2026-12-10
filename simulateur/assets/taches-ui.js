@@ -945,10 +945,6 @@ const TachesUI = (() => {
   /** Titres courts des axes, horizontaux : la formule pour l'efficacité (Σ wⱼFⱼ), un nom court pour l'équité (frustration max) */
   const titreX = () => tr("tk_k_" + st.px);
   const titreY = () => tr("tk_ax_" + st.py) + (st.py === "lp" ? ` (p = ${fmt(st.p)})` : "");
-  /** Nom court d'un point dans une étiquette : « SPT », « WSPT-α 0,25 » */
-  const nomCourt = q => (q.famille ? `${court(q.famille)} ${fmt(q.param)}` : court(q.id));
-  /** Noms de points confondus, en court : SPT seul plutôt que « SPT · SPT-α 0,00 » (le premier point d'une famille est la politique de base) */
-  const nomsMemes = L => { const c = L.filter(q => !q.famille); return (c.length ? c : L).map(nomCourt).join(" · "); };
   const fini = q => Number.isFinite(q.x) && Number.isFinite(q.y);
   const borne = (v, a, b) => Math.min(b, Math.max(a, v));
   /** Points d'un tracé (pixels), tous les ~7 px : obstacles « doux » pour les étiquettes (éviter de couvrir une courbe) */
@@ -976,7 +972,7 @@ const TachesUI = (() => {
   }
   /** Le point est-il sur la frontière ? (par ses coordonnées : SPT et WSPT confondus le sont tous les deux) */
   const surFront = (F, q) => F.some(p => TG.egal(p.x, q.x) && TG.egal(p.y, q.y));
-  let etqPar = [], etqPof = [];        // étiquettes dessinées (vérification des chevauchements par les tests)
+  let etqPar = [];                     // étiquettes dessinées (vérification des chevauchements par les tests)
 
   function drawPareto() {
     if (rafPar || !visible()) return;
@@ -1203,93 +1199,116 @@ const TachesUI = (() => {
   }
   /**
    * Prix de l'équité (présentation seulement : la frontière vient de T.frontiere, le surcoût est PoF − 1).
-   * Abscisse : gain d'équité g = (U_réf − U) / U_réf ; ordonnée : surcoût d'efficacité. Trois tuiles au-dessus.
+   * Abscisse : gain d'équité g = (U_réf − U) / U_réf ; ordonnée : surcoût d'efficacité. Pas d'étiquette : la carte au
+   * survol nomme chaque point. Molette : zoom autour du pointeur ; glisser : déplacer ; double-clic ou « Tout voir » : le
+   * cadre complet. La vue zoomée (en unités affichées : % ou absolu) est oubliée dès que les points changent.
    */
+  let zPof = null, dragPof = null, rafPof = 0;
+  /** Résolution de fmt (Equite.format) à la grandeur a : 2 décimales sous 10, 1 sous 100, aucune au-delà */
+  const pasFmt = a => (a < 10 ? 0.01 : a < 100 ? 0.1 : 1);
+  /** Graduation que fmt écrit exactement (sinon « 15,1 » s'afficherait sous 15,05) */
+  const exactFmt = v => { const r = pasFmt(Math.abs(v)); return Math.abs(v / r - Math.round(v / r)) < 1e-6; };
+  /** Étendue minimale d'un axe zoomé : 1/1000 du cadre, et deux pas de fmt (au moins deux graduations écrites) */
+  const minPof = (v, c) => ({
+    x: Math.max((c.x1 - c.x0) / 1000, 2 * pasFmt(Math.max(Math.abs(v.x0), Math.abs(v.x1)))),
+    y: Math.max((c.y1 - c.y0) / 1000, 2 * pasFmt(Math.max(Math.abs(v.y0), Math.abs(v.y1)))),
+  });
+  function drawPof() {
+    if (rafPof) return;
+    rafPof = requestAnimationFrame(() => { rafPof = 0; dessinePof(); });
+  }
   function dessinePof() {
     const cv = $("c-tkpof"), [g, W0, H] = setup(cv), font = Charts.css("--font"), css = Charts.css;
     const pts = points().filter(fini), F = T.frontiere(pts), vt = F.length ? TG.vuePrix(F, pts) : null;
     let ve = X && X.res && X.res.front.length ? TG.vuePrix(X.res.front) : null;
     if (ve && vt && ve.relatif !== vt.relatif) ve = null;   // gains de natures différentes (relatif, absolu) : pas sur le même axe
-    geoPof = null; etqPof = [];
+    geoPof = null;
     const nd = F.length > 0 && !vt, msg = $("tkpofmsg");
     msg.hidden = !nd; msg.innerHTML = nd ? tr("tk_pof_nd", { k: titreX() }) : "";
     $("tkpofexact").hidden = !(ve && vt); $("tkpofexact").textContent = tr("tk_pof_exact");
-    const v0 = vt || ve, relatif = !v0 || v0.relatif;
-    $("tkpofaide").innerHTML = `<p>${tr("tk_pof_aide", { x: tr("tk_k_" + st.px), y: tr("tk_k_" + st.py) })}</p>` + (relatif ? "" : `<p>${tr("tk_pof_aide_abs")}</p>`);
-    renderTuilesPof(vt);
+    const v0 = vt || ve, relatif = !v0 || v0.relatif, S = [vt, ve].filter(Boolean);
+    const cle = S.map(v => v.pts.map(p => p.g + ":" + p.s).join(" ")).join("|") + relatif;
+    if (zPof && zPof.cle !== cle) zPof = null;
+    majZoomPof();
     if (!v0) return;
     // en % : gain (s'il est relatif) et surcoût
-    const kx = relatif ? 100 : 1, S = [vt, ve].filter(Boolean), tous = S.flatMap(v => v.pts);
+    const kx = relatif ? 100 : 1, tous = S.flatMap(v => v.pts);
     const gmax = Math.max(...tous.map(p => kx * p.g)), gmin = Math.min(0, ...tous.map(p => kx * p.g)), smax = Math.max(...tous.map(p => 100 * p.s));
     const R = 12, T0 = 22, B = 24, ph = H - T0 - B, fx = relatif ? v => tr("tk_pct", { v: fmt(v) }) : fmt, fy = v => tr("tk_pct", { v: fmt(v) });
     if (ph < 70) return;
     const gr = gmax - gmin || (relatif ? 10 : 1), sr = smax || 1, ky = (ph - 44) / sr;   // 22 px sous la ligne 0 %, 22 px au-dessus du plus haut
     const c = { x0: gmin - 0.04 * gr, x1: gmax + 0.06 * gr, y0: -22 / ky, y1: sr + 22 / ky };
+    if (zPof) { zPof.v = TG.borneVue(zPof.v, c, minPof(zPof.v, c)); if (TG.vueComplete(zPof.v, c)) zPof = null; majZoomPof(); }
+    const v = zPof ? zPof.v : c;
     g.font = `11px ${font}`;
-    const gy = graduations(0, sr, Math.max(2, Math.floor(ph / 40)));
-    const lw = Math.ceil(Math.max(...gy.map(v => g.measureText(fy(v)).width))), L = lw + 10, pw = W0 - L - R;
+    const ng = Math.max(2, Math.floor(ph / 40)), gy = graduations(Math.max(0, v.y0), v.y1, ng).filter(exactFmt);
+    // marge gauche : la plus large des graduations du cadre complet et de la vue (le tracé ne bouge pas en zoomant)
+    const lw = Math.ceil(Math.max(...graduations(0, sr, ng).concat(gy).map(y => g.measureText(fy(y)).width))), L = lw + 10, pw = W0 - L - R;
     if (pw < 60) return;
-    const Xp = v => L + ((v - c.x0) / (c.x1 - c.x0)) * pw, Yp = v => T0 + (1 - (v - c.y0) / (c.y1 - c.y0)) * ph;
+    const Xp = x => L + ((x - v.x0) / (v.x1 - v.x0)) * pw, Yp = y => T0 + (1 - (y - v.y0) / (v.y1 - v.y0)) * ph;
     // grille horizontale très discrète ; la ligne 0 % un peu marquée
     g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle";
     let prec = null;
-    for (const v of gy) {
-      const y = Math.round(Yp(v)) + 0.5, s = fy(v);
-      g.strokeStyle = css(v === 0 ? "--line-strong" : "--grid"); g.beginPath(); g.moveTo(L, y); g.lineTo(L + pw, y); g.stroke();
-      if (s !== prec) { g.fillStyle = css("--muted"); g.fillText(s, L - 6, Yp(v)); prec = s; }
+    for (const y of gy) {
+      const yp = Math.round(Yp(y)) + 0.5, s = fy(y);
+      g.strokeStyle = css(y === 0 ? "--line-strong" : "--grid"); g.beginPath(); g.moveTo(L, yp); g.lineTo(L + pw, yp); g.stroke();
+      if (s !== prec && Yp(y) >= T0 + 6) { g.fillStyle = css("--muted"); g.fillText(s, L - 6, Yp(y)); prec = s; }   // pas contre le titre
     }
     g.fillStyle = css("--muted"); g.textBaseline = "alphabetic";
     rich(g, tr("tk_pof_surcout"), 4, T0 - 9, "left", 11, "600 ");
     g.textBaseline = "top";
     const wx = rich(g, tr(relatif ? "tk_pof_gain" : "tk_pof_gain_abs"), L + pw, T0 + ph + 6, "right", 11, "600 ");
     g.font = `11px ${font}`; g.textAlign = "center"; prec = null;
-    for (const v of graduations(c.x0, c.x1, Math.min(Math.max(3, Math.floor(pw / 70)), nGrad(g, c.x0, c.x1, pw, relatif ? 30 : 18)))) {
-      const s = fx(v), w = g.measureText(s).width, x = Xp(v);
-      if (s === prec || x + w / 2 > L + pw - wx - 12 || x - w / 2 < 2) continue;
-      g.fillStyle = css("--muted"); g.fillText(s, x, T0 + ph + 6); prec = s;
+    for (const x of graduations(v.x0, v.x1, Math.min(Math.max(3, Math.floor(pw / 70)), nGrad(g, v.x0, v.x1, pw, relatif ? 30 : 18))).filter(exactFmt)) {
+      const s = fx(x), w = g.measureText(s).width, xp = Xp(x);
+      if (s === prec || xp + w / 2 > L + pw - wx - 12 || xp - w / 2 < 2) continue;
+      g.fillStyle = css("--muted"); g.fillText(s, xp, T0 + ph + 6); prec = s;
     }
-    const obst = [], geo = [];
-    const P2 = p => [Xp(kx * p.g), Yp(100 * p.s)];
+    // escaliers et points, coupés au cadre du tracé ; seuls les points visibles répondent au survol
+    const geo = [], P2 = p => [Xp(kx * p.g), Yp(100 * p.s)];
+    const vu = (px, py) => px >= L - 0.5 && px <= L + pw + 0.5 && py >= T0 - 0.5 && py <= T0 + ph + 0.5;
+    g.save(); g.beginPath(); g.rect(L, T0, pw, ph); g.clip();
     // escaliers : exact (trait plein violet), politiques testées (trait plein ; pointillés si l'exact est affiché)
     if (ve) {
-      const Sx = ve.escalier.map(P2);
-      g.strokeStyle = css("--accent"); g.lineWidth = 2; trace(g, Sx); jalons(Sx, obst);
+      g.strokeStyle = css("--accent"); g.lineWidth = 2; trace(g, ve.escalier.map(P2));
       g.fillStyle = css("--accent");
       for (const p of ve.pts) {
-        const [px, py] = P2(p); g.beginPath(); g.arc(px, py, 2.4, 0, 7); g.fill(); geo.push({ px, py, p, exact: true });
-        obst.push({ x: px - 3.5, y: py - 3.5, w: 7, h: 7 });
+        const [px, py] = P2(p); g.beginPath(); g.arc(px, py, 2.4, 0, 7); g.fill();
+        if (vu(px, py)) geo.push({ px, py, p, exact: true });
       }
     }
     if (vt) {
-      const St = vt.escalier.map(P2);
-      g.strokeStyle = css("--fg"); g.lineWidth = 1.6; g.setLineDash(ve ? [5, 4] : []); trace(g, St); g.setLineDash([]); jalons(St, obst);
+      g.strokeStyle = css("--fg"); g.lineWidth = 1.6; g.setLineDash(ve ? [5, 4] : []); trace(g, vt.escalier.map(P2)); g.setLineDash([]);
       for (const p of vt.pts) {
         const [px, py] = P2(p);
         g.fillStyle = css("--fg"); g.strokeStyle = css("--panel"); g.lineWidth = 1.2; g.beginPath(); g.arc(px, py, 3.6, 0, 7); g.fill(); g.stroke();
-        geo.push({ px, py, p });
-        obst.push({ x: px - 4.6, y: py - 4.6, w: 9.2, h: 9.2 });
+        if (vu(px, py)) geo.push({ px, py, p });
       }
-      // une étiquette par point (les points à moins de 6 px partagent la leur)
-      const E = TG.regroupe(geo.filter(o => !o.exact), 6).map(G => ({
-        s: G.membres.map(o => nomsMemes(o.p.memes)).join(" · "), ax: G.px, ay: G.py, r: 3.6, font: `11px ${font}`, col: css("--fg"),
-      }));
-      etqPof = etiquettes(g, E, obst, { x: L, y: T0, w: pw, h: ph });
     }
-    geoPof = { L, T0, pw, ph, geo, relatif };
-    if (hovPof) tipPof();
+    g.restore();
+    geoPof = { L, T0, pw, ph, geo, relatif, cle, c, v };
+    if (hovPof && !dragPof) tipPof();
   }
-  /** Les trois tuiles du prix de l'équité, chacune avec sa politique */
-  function renderTuilesPof(v) {
-    const el = $("tkpoftuiles");
-    el.hidden = !v;
-    if (!v) { el.innerHTML = ""; return; }
-    const { gratuit, coude, max } = v.tuiles, gain = x => (v.relatif ? pct(x) : fmt(x));
-    const tuile = (k, val, p) => `<div class="tkstat" title="${esc(plain(tr(k + "_t")))}"><dt>${tr(k)}</dt><dd>${val}<small>${p ? esc(nomsMemes(p.memes)) : tr("tk_pof_pas_coude")}</small></dd></div>`;
-    el.innerHTML = tuile("tk_pof_t_gratuit", gain(gratuit.g), gratuit) + tuile("tk_pof_t_coude", coude ? pct(coude.s) : "—", coude) + tuile("tk_pof_t_max", pct(max.s), max);
+  /** Boutons de zoom : « − » et « Tout voir » inactifs quand tout est déjà visible */
+  function majZoomPof() { $("tkpzmoins").disabled = $("tkpz0").disabled = !zPof; }
+  /** Nouvelle vue (bornée au cadre complet) ; le cadre complet efface le zoom */
+  function reglePof(v) {
+    const G = geoPof; if (!G) return;
+    const w = TG.borneVue(v, G.c, minPof(v, G.c));
+    zPof = TG.vueComplete(w, G.c) ? null : { cle: G.cle, v: w };
+    majZoomPof(); drawPof();
   }
+  /** Zoom de facteur f autour d'un point (en unités affichées) ; sans point, autour du centre de la vue */
+  function zoomPof(f, a) {
+    const G = geoPof; if (!G) return;
+    const v = G.v, ax = a ? a.x : (v.x0 + v.x1) / 2, ay = a ? a.y : (v.y0 + v.y1) / 2;
+    reglePof(TG.zoomVue(v, G.c, f, ax, ay, minPof(TG.zoomVue(v, G.c, f, ax, ay), G.c)));
+  }
+  function toutPof() { zPof = null; majZoomPof(); drawPof(); }
   /** Infobulle du prix de l'équité : politique, efficacité, équité, gain, surcoût */
   function tipPof() {
     const cv = $("c-tkpof"), el = tipEl(cv), o = geoPof ? proche(geoPof.geo, hovPof) : null;
+    cv.style.cursor = geoPof ? (o ? "default" : "grab") : "";
     if (!o) { el.hidden = true; return; }
     const p = o.p, ligne = (k, v) => `<div><span>${k}</span><span class="v">${v}</span></div>`;
     el.innerHTML = `<b>${o.exact ? tr("tk_tip_exact") : esc(p.memes.map(nomPoint).join(" · "))}</b>` +
@@ -1441,8 +1460,44 @@ const TachesUI = (() => {
     cp.addEventListener("pointerleave", () => { hovPar = null; tipEl(cp).hidden = true; cp.style.cursor = ""; });
     cp.addEventListener("click", cliquePar);
     const cf = $("c-tkpof");
-    cf.addEventListener("pointermove", e => { const r = cf.getBoundingClientRect(); hovPof = { x: e.clientX - r.left, y: e.clientY - r.top }; tipPof(); });
+    // prix de l'équité : survol (la carte), molette (zoom autour du pointeur), glisser (déplacer), double-clic (tout voir)
+    const versDonnees = (G, x, y) => ({
+      x: G.v.x0 + ((borne(x, G.L, G.L + G.pw) - G.L) / G.pw) * (G.v.x1 - G.v.x0),
+      y: G.v.y0 + (1 - (borne(y, G.T0, G.T0 + G.ph) - G.T0) / G.ph) * (G.v.y1 - G.v.y0),
+    });
+    cf.addEventListener("wheel", e => {
+      if (!geoPof) return;
+      e.preventDefault();
+      const r = cf.getBoundingClientRect();
+      zoomPof(Math.exp(Math.sign(e.deltaY) * Math.min(0.5, Math.abs(e.deltaY) / 300)), versDonnees(geoPof, e.clientX - r.left, e.clientY - r.top));
+    }, { passive: false });
+    cf.addEventListener("pointerdown", e => {
+      if (!geoPof || e.button !== 0) return;
+      dragPof = { x: e.clientX, y: e.clientY, v: geoPof.v };
+      cf.setPointerCapture(e.pointerId); cf.style.cursor = "grabbing"; tipEl(cf).hidden = true;
+    });
+    cf.addEventListener("pointermove", e => {
+      const r = cf.getBoundingClientRect(); hovPof = { x: e.clientX - r.left, y: e.clientY - r.top };
+      if (dragPof && geoPof) {
+        const d = dragPof, G = geoPof, dx = -((e.clientX - d.x) / G.pw) * (d.v.x1 - d.v.x0), dy = ((e.clientY - d.y) / G.ph) * (d.v.y1 - d.v.y0);
+        reglePof({ x0: d.v.x0 + dx, x1: d.v.x1 + dx, y0: d.v.y0 + dy, y1: d.v.y1 + dy });
+        return;
+      }
+      tipPof();
+    });
+    const lachePof = e => {
+      if (!dragPof) return;
+      dragPof = null;
+      try { cf.releasePointerCapture(e.pointerId); } catch (x) { /* déjà relâché */ }
+      tipPof();
+    };
+    cf.addEventListener("pointerup", lachePof);
+    cf.addEventListener("pointercancel", lachePof);
     cf.addEventListener("pointerleave", () => { hovPof = null; tipEl(cf).hidden = true; });
+    cf.addEventListener("dblclick", toutPof);
+    $("tkpzmoins").addEventListener("click", () => zoomPof(1.6));
+    $("tkpzplus").addEventListener("click", () => zoomPof(1 / 1.6));
+    $("tkpz0").addEventListener("click", toutPof);
     $("tkpngpar").addEventListener("click", () => exportPng(cp, `${tr("tk_par_title")} · ${tr("tk_k_" + st.px)} / ${tr("tk_k_" + st.py)} · ${tr("tk_mode_" + st.mode).toLowerCase()}`, `taches_pareto_${st.px}_${st.py}_${st.mode}.png`));
     // redimensionnement et thème
     const ro = new ResizeObserver(() => { if (visible()) { drawCourbes(); drawPareto(); charts.hp.draw(); charts.hr.draw(); charts.ha.draw(); gantt.draw(); table.rendu(true); } });
@@ -1452,6 +1507,6 @@ const TachesUI = (() => {
 
   return { init, show, renderStatic, get state() { return st; }, get instance() { return inst; }, get calc() { return C; },
     get occupe() { return !!enCours; }, get pareto() { return P; }, get exact() { return X; }, get worker() { return workerOk; },
-    get graphes() { return { pareto: geoPar, pof: geoPof, etiquettes: { pareto: etqPar, pof: etqPof } }; },
+    get graphes() { return { pareto: geoPar, pof: geoPof, etiquettes: { pareto: etqPar } }; },
     get vue() { return { table, gantt, charts }; } };
 })();
