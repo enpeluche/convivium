@@ -1,5 +1,5 @@
 /* =============================================================================
-   Onglet « Tâches » : géométrie des graphiques « Efficacité vs équité » et « Prix de l'équité ».
+   Onglet « Tâches » : géométrie des deux graphiques « Frontière de Pareto » et « Prix de l'équité ».
    Présentation seulement : aucun critère n'est calculé ici (les valeurs, la frontière et le prix de l'équité
    viennent de taches.js, inchangé). Cadrage, marqueurs de bord, regroupement des points confondus, placement
    d'étiquettes sans collision, gain et surcoût du prix de l'équité, zoom et déplacement. Fonctions pures, sans DOM : se charge
@@ -166,17 +166,8 @@ function tachesGraphesModule() {
   /** La vue est-elle le cadre complet ? */
   const vueComplete = (v, c) => v.x0 === c.x0 && v.x1 === c.x1 && v.y0 === c.y0 && v.y1 === c.y1;
 
-  /* ---------- Axes en écart relatif au meilleur ---------- */
-  /** Point idéal (meilleure valeur de chaque critère) ; null si l'une des deux n'est pas > 0 (écart relatif non défini) */
-  function ideal(L) {
-    const b = boite(L);
-    return b && b.x0 > 0 && b.y0 > 0 ? { x: b.x0, y: b.y0 } : null;
-  }
-  /** Écart relatif au meilleur, en % : 100 (v − meilleur) / meilleur */
-  const ecart = (v, meilleur) => (100 * (v - meilleur)) / meilleur;
-
   return { egal, boite, cadrage, horsCadre, fleche, texteBord, positionsBord, regroupe, POSITIONS, boiteEtiquette, coupe, dedans,
-    placeEtiquettes, chevauchements, vuePrix, escalierPrix, borneVue, zoomVue, vueComplete, ideal, ecart };
+    placeEtiquettes, chevauchements, vuePrix, escalierPrix, borneVue, zoomVue, vueComplete };
 }
 const TachesGraphes = tachesGraphesModule();
 if (typeof module === "object" && module && module.exports) module.exports = TachesGraphes;   // Node (tests) ; sans effet dans la page
