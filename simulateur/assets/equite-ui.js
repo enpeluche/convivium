@@ -64,7 +64,8 @@ const EqUI = (() => {
   const plain = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
 
   /* ---------- Calculs ----------
-     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, moy, imoy, fen, ifen, win, pas, courbe: [{ win, pas, idx }], tailles }
+     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, moy, imoy, fen, ifen, win, pas, exactes, courbe: [{ win, pas, idx }], tailles }
+     exactes : fenêtres exactes du mot de services (EF pondérée d-périodique, lue à l'instant t par E.dPeriodique).
      ipre, imoy, ifen : index de synthèse (E.indexSynthese), lus à l'instant t par E.syntheseJusqua. moy : échelle « en moyenne ». */
   function droitsCourants(n) {
     if (st.droits === "contrat" && !E.contratValide(st.contrat, n)) st.contrat = Array(n).fill(1);
@@ -81,7 +82,8 @@ const EqUI = (() => {
     let fen = preOk && C.win === win ? C.fen : null, pas = fen ? C.pas : 1, ifen = fen ? C.ifen : null;
     if (!fen) { pas = E.pasFenetres(traj, st.val, win, BUDGET); fen = E.fenetres(traj, st.val, w, win, pas); ifen = E.indexSynthese(fen); }
     const courbe = preOk ? C.courbe : null;
-    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, moy, imoy, fen, ifen, win, pas,
+    const exactes = same && C.wkey === wkey ? C.exactes : E.fenetresExactes(traj.s, w, T);
+    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, moy, imoy, fen, ifen, win, pas, exactes,
       courbe: courbe || [], tailles: preOk ? C.tailles : E.taillesFenetres(T) };
     if (!courbe) lanceCourbe();
     viewsStale = true;
@@ -518,7 +520,9 @@ const EqUI = (() => {
     for (let i = 0; i < n; i++) h += `<tr data-agent="${i}" class="${i === st.agent ? "sel" : ""}" tabindex="0"><th>${chipName(i)}</th>` +
       `<td class="num">${fmt(I.v[i])}</td><td class="num">${fmt(I.v[i] / C.w[i])}</td><td class="num">${fmt(rtv[i])}</td></tr>`;
     const tot = (lab, v) => `<tr class="tot"><th colspan="3">${lab}</th><td class="num">${fmt(v)}</td></tr>`;
-    h += "</tbody><tfoot>" + tot(tr("eq_ind_util"), I.util) + tot(tr("eq_ind_egal"), I.egal) + tot(tr("eq_ind_nash"), I.nash) + "</tfoot>";
+    const dp = E.dPeriodique(C.exactes, t);
+    h += "</tbody><tfoot>" + tot(tr("eq_ind_util"), I.util) + tot(tr("eq_ind_egal"), I.egal) + tot(tr("eq_ind_nash"), I.nash) +
+      `<tr class="tot" id="eqdper"><th colspan="3">${tr("eq_ind_dper")}<small>${tr("eq_ind_dper_h")}</small></th><td class="num">${dp === null ? tr("eq_ind_dper_aucun") : dp}</td></tr></tfoot>`;
     $("eqind").innerHTML = h;
     $("eqind").querySelectorAll("tr[data-agent]").forEach(r => {
       const pick = () => { st.agent = +r.dataset.agent; save(); renderIndicateurs(); };

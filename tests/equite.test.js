@@ -252,3 +252,72 @@ test("Échantillonnage : le pas des fenêtres respecte le budget et la dernière
   assert.equal(F.times[F.times.length - 1], 1000);
   assert.deepEqual(E.taillesFenetres(10), [1, 2, 3, 4, 6, 8, 10]);
 });
+
+/* ---------------------------------------------------------------------------------------------------------------
+   EF pondérée d-périodique : L(t) = plus petite longueur L telle que [t, t + L) donne N_i = L·w_i pour tout i ;
+   d* = max_t L(t) − 1 (null : « aucun »).
+   --------------------------------------------------------------------------------------------------------------- */
+/** L(t) par force brute, en rationnels exacts (w_i = p_i / Q) */
+/** (Q > T : X.L = null, aucune fenêtre possible, puisque L·w_i entier impose Q | L) */
+const fenetresBrutes = (s, p, Q) => s.map((_, t) => {
+  const N = p.map(() => 0);
+  for (let L = 1; t + L <= s.length; L++) { N[s[t + L - 1]]++; if (N.every((c, i) => c * Q === L * p[i])) return L; }
+  return 0;
+});
+/** Tijdeman en flottants (même définition que tests/tijdeman.test.js), pour des droits irrationnels */
+function tijdemanReel(w, T) {
+  const k = w.length, N = Array(k).fill(0), del = 1 / (2 * k - 2), out = [];
+  for (let t = 0; t < T; t++) {
+    let best = -1, bestD = Infinity;
+    for (let i = 0; i < k; i++) {
+      if (w[i] * (t + 1) - N[i] < del) continue;
+      let d = t + 1; while (w[i] * d - N[i] < 1 - del) d++;
+      if (d < bestD) { best = i; bestD = d; }
+    }
+    out.push(best); N[best]++;
+  }
+  return out;
+}
+
+test("d-périodique : le mot ABAC (w = 1/2, 1/4, 1/4) donne d* = 3", () => {
+  const s = Array.from({ length: 40 }, (_, k) => [0, 1, 0, 2][k % 4]), X = E.fenetresExactes(s, [1 / 2, 1 / 4, 1 / 4]);
+  assert.deepEqual(Array.from(X.L), [...Array(37).fill(4), 0, 0, 0]);
+  assert.equal(E.dPeriodique(X), 3);
+  assert.equal(E.dPeriodique(X, 4), 3, "horizon [0, 4) : seul t = 0 a sa fenêtre, et c'est le premier");
+  assert.equal(E.dPeriodique(X, 3), null, "horizon [0, 3) : aucune fenêtre");
+});
+
+test("d-périodique : droits irrationnels (√2 − 1, 2 − √2) et politique de Tijdeman donnent « aucun »", () => {
+  const w = [Math.SQRT2 - 1, 2 - Math.SQRT2], s = tijdemanReel(w, 2000);
+  for (let t = 1; t <= 2000; t++) {                        // la suite est bien celle de Tijdeman : |N_i(t) − w_i t| ≤ 1 − δ = 1/2
+    const N0 = s.slice(0, t).filter(i => i === 0).length;
+    assert.ok(Math.abs(N0 - w[0] * t) <= 0.5 + 1e-12, `t = ${t}`);
+  }
+  const X = E.fenetresExactes(s, w);
+  assert.equal(X.L, null, "L·w_i n'est jamais entier");
+  assert.equal(E.dPeriodique(X), null);
+});
+
+test("d-périodique : le calcul en un passage coïncide avec la force brute (300 mots aléatoires)", () => {
+  const rnd = Model.mulberry(20261210);
+  for (let c = 0; c < 300; c++) {
+    const n = 2 + (c % 3), Q = [2, 3, 4, 6, 8, 12][c % 6];
+    const p = Array(n).fill(1); for (let r = Q - n; r > 0; r--) p[Math.floor(rnd() * n)]++;   // p_i ≥ 1, Σ p_i = Q (Q ≥ n)
+    if (p.reduce((a, b) => a + b, 0) !== Q) continue;
+    const T = 5 + Math.floor(rnd() * 60);
+    const s = Array.from({ length: T }, () => { let x = rnd() * Q, i = 0; while (x >= p[i]) x -= p[i++]; return i; });
+    const X = E.fenetresExactes(s, p.map(v => v / Q));
+    assert.deepEqual(X.L ? Array.from(X.L) : Array(T).fill(0), fenetresBrutes(s, p, Q), `cas ${c} : p = ${p}, Q = ${Q}, s = ${s.join("")}`);
+    const L = fenetresBrutes(s, p, Q), der = L.findLastIndex(v => v > 0);
+    const attendu = der < 0 || L.slice(0, der).some(v => v === 0) ? null : Math.max(...L) - 1;
+    assert.equal(E.dPeriodique(X), attendu, `cas ${c}`);
+  }
+});
+
+test("d-périodique : Tijdeman avec des droits rationnels (contrat 2, 1, 1) est périodique ; d* fini", () => {
+  const agents = [[0, 1, 2], [0, 1, 4], [0, 1, 4]];
+  const cfg = mk(agents, { policy: "tijdeman", tij: { droits: "contrat", contrat: [2, 1, 1] } });
+  const S = new Model.Sim(cfg); S.ensure(200);
+  const s = Array.from({ length: 200 }, (_, t) => S.served(t)), d = E.dPeriodique(E.fenetresExactes(s, [1 / 2, 1 / 4, 1 / 4]));
+  assert.ok(Number.isInteger(d) && d >= 3 && d <= 7, `d* = ${d}`);
+});

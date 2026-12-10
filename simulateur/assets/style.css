@@ -637,6 +637,7 @@ table.res.eqindtab tbody tr { cursor: pointer; }
 table.res.eqindtab tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 table.res.eqindtab tfoot th { font-weight: 450; color: var(--muted); text-align: left; }
 table.res.eqindtab tfoot td { font-weight: 600; }
+table.res.eqindtab tfoot th small { display: block; font-size: 11px; opacity: .75; }
 table.res.eqindtab tfoot tr:first-child > * { border-top: 1px solid var(--line-strong); }
 .eqid { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .eqidagents { display: flex; flex-wrap: wrap; gap: 4px; }

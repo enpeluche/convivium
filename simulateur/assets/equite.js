@@ -548,6 +548,56 @@ const Equite = (() => {
     return [...new Set(L)].sort((a, b) => a - b);
   }
 
+  /* ---------- EF pondérée d-périodique (sur le mot de services) ---------- */
+  /** Fraction p/q égale à x (à 1e-12 près), de dénominateur q ≤ qmax (fractions continues) ; null s'il n'y en a pas */
+  function fraction(x, qmax) {
+    let h0 = 0, h1 = 1, k0 = 1, k1 = 0, y = x;
+    for (let it = 0; it < 64; it++) {
+      const a = Math.floor(y), h2 = a * h1 + h0, k2 = a * k1 + k0;
+      if (k2 > qmax) return null;
+      h0 = h1; h1 = h2; k0 = k1; k1 = k2;
+      if (Math.abs(x - h1 / k1) <= 1e-12 * Math.max(1, Math.abs(x))) return { p: h1, q: k1 };
+      const r = y - a;
+      if (!(r > 0)) return null;
+      y = 1 / r;
+    }
+    return null;
+  }
+  const pgcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+  /**
+   * Fenêtres exactes du mot s(0 … T−1) pour les droits w : L[t] = la plus petite longueur L telle que [t, t + L) donne à
+   * chaque agent exactement L·w_i services (0 : aucune avant T). Avec w_i = p_i / Q (entiers), [t, t + L) est exacte si et
+   * seulement si D(t + L) = D(t), D_i(k) = Q N_i(k) − k p_i : un seul passage. L·w_i entier pour tout i impose Q | L :
+   * si les droits ne s'écrivent pas avec Q ≤ T (irrationnels, ou dénominateurs trop grands), aucune fenêtre (L = null).
+   */
+  function fenetresExactes(s, w, T = s.length) {
+    const n = w.length, F = [];
+    for (const x of w) { const f = fraction(x, Math.max(1, T)); if (!f) return { T, L: null }; F.push(f); }
+    let Q = 1;
+    for (const f of F) { Q = (Q / pgcd(Q, f.q)) * f.q; if (Q > T) return { T, L: null }; }
+    const p = F.map(f => f.p * (Q / f.q));
+    if (p.reduce((a, b) => a + b, 0) !== Q) return { T, L: null };
+    const cnt = new Float64Array(n), cle = new Array(T + 1);
+    for (let k = 0; k <= T; k++) { let c = ""; for (let i = 0; i < n; i++) c += (Q * cnt[i] - k * p[i]) + ","; cle[k] = c; if (k < T && s[k] < n) cnt[s[k]]++; }
+    const L = new Int32Array(T), vu = new Map();
+    for (let k = T; k >= 0; k--) { const nx = vu.get(cle[k]); if (k < T && nx !== undefined) L[k] = nx - k; vu.set(cle[k], k); }
+    return { T, L };
+  }
+  /**
+   * d* de l'EF pondérée d-périodique sur l'horizon [0, tc) : max_t L(t) − 1 sur les t qui ont une fenêtre exacte finie
+   * avant tc. Les derniers t, sans fenêtre avant tc, ne comptent pas (l'horizon les coupe) ; null (« aucun ») si aucun t
+   * n'a de fenêtre, ou si un t sans fenêtre précède un t qui en a une.
+   */
+  function dPeriodique(X, tc = X.T) {
+    if (!X.L) return null;
+    const L = X.L, ok = t => L[t] > 0 && t + L[t] <= tc;
+    let dernier = -1, d = 0;
+    for (let t = 0; t < Math.min(tc, X.T); t++) if (ok(t)) { dernier = t; if (L[t] > d) d = L[t]; }
+    if (dernier < 0) return null;
+    for (let t = 0; t < dernier; t++) if (!ok(t)) return null;
+    return d - 1;
+  }
+
   /* ---------- Indicateurs, sans verdict ---------- */
   /**
    * Indicateurs globaux d'un instant, à partir des valeurs P (v_i(B_j), gain pour un coût) et des droits w :
@@ -662,6 +712,6 @@ const Equite = (() => {
 
   return { VALUATIONS, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, format, notionsPour, pourquoiPas, violee, droits, contratValide,
     trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
-    coutFenetre, taillesFenetres, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
+    coutFenetre, taillesFenetres, fraction, fenetresExactes, dPeriodique, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Equite;   // Node (tests) ; sans effet dans la page
