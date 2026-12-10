@@ -1,7 +1,8 @@
 /* =============================================================================
-   Onglet « Campagne » : choix du préréglage (ou import d'un JSON), case « essai », Lancer (dans un Web Worker,
-   avec progression, temps restant et Annuler), puis les figures en grille et Télécharger (une archive .zip :
-   brut.csv, synthese.csv, campagne.json, figures/*.svg et *.png). Le calcul est celui de campagne.js, le même
+   Onglet « Campagne » : choix du préréglage (référence, C1, C2) ou import d'un JSON, case « essai », Lancer (dans
+   un Web Worker, avec progression, temps restant et Annuler), puis les figures en grille ou la page « Résumé » (un
+   tableau par couple), et Télécharger (une archive .zip : brut.csv, synthese.csv, analyse.csv, epsilon.csv s'il y
+   a un indicateur ε, campagne.json, figures/*.svg et *.png). Le calcul est celui de campagne.js, le même
    que la ligne de commande (experiences/campagne.js). Avant de lancer, une instance de chaque expérience est
    mesurée et le temps total estimé.
    ============================================================================= */
@@ -10,7 +11,8 @@
 const CampagneUI = (() => {
   const C = Campagne, F = CampagneFigures;
   const STORE = "convivium-simulateur-campagne-v1";
-  const st = { choix: "reference", essai: true, importe: null };      // importe : { nom, o } (le JSON importé, valide)
+  const st = { choix: "reference", essai: true, importe: null, vue: "figures" };   // importe : { nom, o } (le JSON importé, valide)
+  const PRESETS = [["reference", "cp_ref"], ["c1", "cp_c1"], ["c2", "cp_c2"]];
   let camp = null;                       // campagne choisie (normalisée par Campagne.lire)
   let estimation = null;                 // { cle, parInstance, total, n } ou { cle, calcul: true }
   let run = null;                        // calcul en cours : { t0, fait, total, camp, essai }
@@ -31,13 +33,15 @@ const CampagneUI = (() => {
       const o = JSON.parse(localStorage.getItem(STORE));
       if (o && typeof o === "object") {
         st.essai = o.essai !== false;
+        if (PRESETS.some(p => p[0] === o.choix)) st.choix = o.choix;
+        if (o.vue === "resume") st.vue = "resume";
         if (o.importe && o.importe.o && C.lire(o.importe.o).camp) { st.importe = { nom: String(o.importe.nom || ""), o: o.importe.o }; if (o.choix === "importe") st.choix = "importe"; }
       }
     } catch (e) { /* rien de sauvegardé */ }
   }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(st)); } catch (e) { /* stockage indisponible ou plein */ } }
   function choisir() {
-    const L = C.lire(st.choix === "importe" && st.importe ? st.importe.o : C.REFERENCE);
+    const L = C.lire(st.choix === "importe" && st.importe ? st.importe.o : C.PRESETS[st.choix] || C.REFERENCE);
     camp = L.camp || null;
   }
 
@@ -148,7 +152,8 @@ const CampagneUI = (() => {
   async function fichiers(avecPng = true) {
     const R = res, desc = C.descriptif(R.camp, { date: R.date.toISOString(), git: null, code: empreinteCode(), essai: R.essai });
     desc.execution = { environnement: "navigateur", duree_ms: Math.round(R.ms), instances: R.r.n, instances_calculees: R.r.uniques };
-    const L = [{ nom: "brut.csv", donnees: R.r.brut }, { nom: "synthese.csv", donnees: R.r.synthese }, { nom: "campagne.json", donnees: C.texteJSON(desc) + "\n" }];
+    const L = [{ nom: "brut.csv", donnees: R.r.brut }, { nom: "synthese.csv", donnees: R.r.synthese }, { nom: "analyse.csv", donnees: R.r.analyse },
+      ...(R.r.epsilon ? [{ nom: "epsilon.csv", donnees: R.r.epsilon }] : []), { nom: "campagne.json", donnees: C.texteJSON(desc) + "\n" }];
     const figs = F.figures(R.r.agregats, { lang: state.lang, nGraines: nGraines(R) });
     for (const f of figs) L.push({ nom: `figures/${f.nom}.svg`, donnees: f.svg });
     if (avecPng) for (const f of figs) L.push({ nom: `figures/${f.nom}.png`, donnees: await png(f.svg) });
@@ -169,7 +174,7 @@ const CampagneUI = (() => {
   function msg(h) { const m = $("cpmsg"); m.innerHTML = h; m.hidden = !h; }
   function renderChoix() {
     const s = $("cpchoix");
-    s.innerHTML = `<option value="reference">${esc(tr("cp_ref"))}</option>` + (st.importe ? `<option value="importe">${esc(st.importe.nom)}</option>` : "");
+    s.innerHTML = PRESETS.map(([v, k]) => `<option value="${v}">${esc(tr(k))}</option>`).join("") + (st.importe ? `<option value="importe">${esc(st.importe.nom)}</option>` : "");
     s.value = st.choix;
     $("cpessai").checked = st.essai;
   }
@@ -192,10 +197,30 @@ const CampagneUI = (() => {
     } else if (res) { $("cpbarre").value = 1; $("cpprogt").textContent = tr("cp_fini", { n: res.r.n, t: duree(res.ms) }); }
   }
   function renderFigures() {
-    const box = $("cpfigs");
-    if (!res) { box.innerHTML = ""; return; }
+    const box = $("cpfigs"), tab = $("cpresume"), vue = $("cpvue");
+    vue.hidden = !res;
+    vue.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.vue));
+    if (!res) { box.innerHTML = ""; tab.innerHTML = ""; return; }
+    box.hidden = st.vue !== "figures"; tab.hidden = st.vue !== "resume";
+    if (st.vue === "resume") { tab.innerHTML = htmlResume(res); return; }
     if (res.lang !== state.lang) { res.figs = F.figures(res.r.agregats, { lang: state.lang, nGraines: nGraines(res) }); res.lang = state.lang; }
     box.innerHTML = res.figs.map(f => `<figure class="cpfig" data-nom="${esc(f.nom)}">${f.svg}</figure>`).join("");
+  }
+  /** Page « Résumé » : un tableau par couple ; lignes : expériences et niveaux ; médiane [q10 – q90] */
+  function htmlResume(R) {
+    const p = v => (Number.isFinite(v) ? `${Equite.format(100 * v, state.lang)} %` : "—");
+    const cel = S => (S.n ? `${p(S.med)} <span class="cpq">[${p(S.q10)} – ${p(S.q90)}]</span>` : "—");
+    const et = new Map(R.r.agregats.map(A => [A.id, F.etiquettesCases(A, state.lang)]));
+    return C.resume(R.r.agregats).map(T => {
+      let prec = "";
+      const lignes = T.lignes.map(l => {
+        const e = l.experience !== prec ? esc(l.experience) : ""; prec = l.experience;
+        return `<tr${e ? ' class="cpnouv"' : ""}><th scope="row">${e}</th><td>${esc(et.get(l.experience)[l.k])}</td><td>${cel(l.gainMax)}</td><td>${cel(l.prix90)}</td><td>${cel(l.gainGratuit)}</td></tr>`;
+      }).join("");
+      return `<div class="card cptab"><h3>${esc(F.nomMesure(T.couple[0], state.lang))} × ${esc(F.nomMesure(T.couple[1], state.lang))}</h3>` +
+        `<table><thead><tr><th scope="col">${esc(tr("cp_exp"))}</th><th scope="col">${esc(tr("cp_niveau"))}</th><th scope="col">${esc(tr("cp_gainmax"))}</th>` +
+        `<th scope="col">${esc(tr("cp_prix90"))}</th><th scope="col">${esc(tr("cp_gratuit"))}</th></tr></thead><tbody>${lignes}</tbody></table></div>`;
+    }).join("");
   }
   function renderAll() { renderChoix(); renderEtat(); renderFigures(); }
   function show() { if (camp) estimer(); renderAll(); }
@@ -218,7 +243,11 @@ const CampagneUI = (() => {
 
   function init() {
     load(); choisir();
-    $("cpchoix").addEventListener("change", e => { st.choix = e.target.value === "importe" && st.importe ? "importe" : "reference"; save(); choisir(); msg(""); estimer(); renderEtat(); });
+    $("cpchoix").addEventListener("change", e => {
+      const v = e.target.value;
+      st.choix = v === "importe" && st.importe ? "importe" : PRESETS.some(p => p[0] === v) ? v : "reference"; save(); choisir(); msg(""); estimer(); renderEtat();
+    });
+    $("cpvue").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { st.vue = b.dataset.v === "resume" ? "resume" : "figures"; save(); renderFigures(); } });
     $("cpessai").addEventListener("change", e => { st.essai = e.target.checked; save(); estimer(); renderEtat(); });
     $("cpimp").addEventListener("click", () => $("cpfile").click());
     $("cpfile").addEventListener("change", e => { const f = e.target.files[0]; if (f) importe(f); e.target.value = ""; });

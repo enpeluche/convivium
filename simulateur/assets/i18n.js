@@ -206,7 +206,9 @@ const I18N = {
 
     /* ---------- Onglet Tâches ---------- */
     tab_tasks: "Tâches", tab_camp: "Campagne",
-    cp_ref: "Campagne de référence", cp_import: "Importer un JSON", cp_essai: "Essai (3 graines)", cp_go: "Lancer", cp_annuler: "Annuler", cp_dl: "Télécharger",
+    cp_ref: "Campagne de référence", cp_c1: "C1 : désalignement × charge", cp_c2: "C2 : matrice croisée", cp_figures: "Figures", cp_resume: "Résumé",
+    cp_exp: "Expérience", cp_niveau: "Niveau", cp_gainmax: "Gain maximal", cp_prix90: "Prix à 90 %", cp_gratuit: "Gain gratuit",
+    cp_import: "Importer un JSON", cp_essai: "Essai (3 graines)", cp_go: "Lancer", cp_annuler: "Annuler", cp_dl: "Télécharger",
     cp_est: "{n} instances · une instance ≈ {t} · total ≈ {total}", cp_est_calc: "{n} instances · estimation…",
     cp_prog: "{fait} / {total} instances · reste ≈ {reste}", cp_prog_aria: "Progression de la campagne", cp_fini: "{n} instances en {t}",
     cp_prep: "Archive en préparation…", cp_err: "Campagne refusée", cp_err_json: "{f} : ce n'est pas du JSON lisible.",
@@ -662,7 +664,9 @@ const I18N = {
 
     /* ---------- Tasks tab ---------- */
     tab_tasks: "Tasks", tab_camp: "Campaign",
-    cp_ref: "Reference campaign", cp_import: "Import a JSON", cp_essai: "Trial (3 seeds)", cp_go: "Run", cp_annuler: "Cancel", cp_dl: "Download",
+    cp_ref: "Reference campaign", cp_c1: "C1: misalignment × load", cp_c2: "C2: cross matrix", cp_figures: "Figures", cp_resume: "Summary",
+    cp_exp: "Experiment", cp_niveau: "Level", cp_gainmax: "Maximal gain", cp_prix90: "Price at 90 %", cp_gratuit: "Free gain",
+    cp_import: "Import a JSON", cp_essai: "Trial (3 seeds)", cp_go: "Run", cp_annuler: "Cancel", cp_dl: "Download",
     cp_est: "{n} instances · one instance ≈ {t} · total ≈ {total}", cp_est_calc: "{n} instances · estimating…",
     cp_prog: "{fait} / {total} instances · ≈ {reste} left", cp_prog_aria: "Campaign progress", cp_fini: "{n} instances in {t}",
     cp_prep: "Preparing the archive…", cp_err: "Campaign rejected", cp_err_json: "{f}: not readable JSON.",

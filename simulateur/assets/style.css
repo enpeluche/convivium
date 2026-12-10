@@ -786,13 +786,23 @@ table.res.tkpts td.c, table.res.tkpts th:last-child { text-align: center; }
 #tknorm .katex { font-size: 1em; }
 
 /* ---------- Campagne ---------- */
-.campagne { overflow-y: auto; display: grid; gap: 12px; align-content: start; }
+.campagne { overflow-y: auto; display: grid; gap: 12px; align-content: start; grid-auto-rows: max-content; }
 .cpbar .inline { gap: 8px; }
 .cpbar select { min-width: 14rem; }
 .cpessai input { accent-color: var(--accent); margin: 0; }
 .cpprog { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
 .cpprog progress { flex: 1; height: 8px; accent-color: var(--accent); }
 .cpprog[hidden], .campagne [hidden] { display: none; }
+.cpvue { width: max-content; }
+.cpresume { display: grid; gap: 12px; align-content: start; }
+.cptab h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.cptab table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.86rem; }
+.cptab th, .cptab td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cptab td:nth-child(n+3) { text-align: right; }
+.cptab thead th { color: var(--muted); font-weight: 600; }
+.cptab thead th:nth-child(n+3) { text-align: right; }
+.cptab tr.cpnouv th, .cptab tr.cpnouv td { border-top: 2px solid var(--line); }
+.cpq { color: var(--muted); }
 .cpfigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
 .cpfig { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px; min-width: 0; }
 .cpfig svg { display: block; width: 100%; height: auto; }

@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "nom": "C2 : matrice croisée",
+  "base": {
+    "n": 8,
+    "m": 1,
+    "N": 200,
+    "charge": 0.9,
+    "loi": "exponentielle",
+    "moyenne": 20,
+    "cv": 1,
+    "arrivees": "poisson",
+    "poids": "un",
+    "echeances": true,
+    "concentration": 3,
+    "correlation": 0,
+    "mode": "age",
+    "memoire": "rancuniere",
+    "memoire_mesure": "rancuniere"
+  },
+  "graines": [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029],
+  "couples": [
+    ["sumF", "aireParTache_constant"],
+    ["sumF", "aireParTache_age"],
+    ["sumF", "aireParTache_puissance"],
+    ["sumF", "aireParTache_etirement"],
+    ["sumF", "aireParTache_echeance"],
+    ["sumF", "aireParTache_travail"],
+    ["sumF", "aireParTache_partdue"],
+    ["sumF", "aireParTache_bouchons"]
+  ],
+  "politiques": {
+    "familles": ["fifo", "spt", "lpt", "wspt", "edf", "hrrn", "rr", "alea", "maxetat", "h_spt", "h_wspt", "h_edf"],
+    "maxetat": ["u", "ulam"],
+    "alpha": {
+      "grille": "log",
+      "de": 0.01,
+      "a": 20,
+      "points": 40,
+      "zero": true
+    },
+    "beta": {
+      "grille": "lineaire",
+      "de": 0,
+      "a": 1,
+      "points": 9
+    },
+    "graineAlea": 1
+  },
+  "experiences": [
+    {
+      "id": "C2",
+      "titre": "Matrice croisée",
+      "question": "Piloter avec un mode atteint-il le front mesuré dans un autre ?",
+      "facteurs": [
+        {
+          "nom": "mode_pilote",
+          "niveaux": ["constant", "age", "puissance", "etirement", "echeance", "travail", "partdue", "bouchons"]
+        },
+        {
+          "nom": "configuration",
+          "niveaux": [
+            {
+              "etiquette": "référence",
+              "reglages": {}
+            },
+            {
+              "etiquette": "difficile",
+              "reglages": {
+                "concentration": 10,
+                "correlation": 1
+              }
+            }
+          ]
+        }
+      ],
+      "epsilon": "mode_pilote",
+      "figures": ["matrice"]
+    }
+  ]
+}
