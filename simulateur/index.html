@@ -272,21 +272,27 @@
     <section class="view equite" id="v-eq" role="tabpanel" aria-labelledby="tab-eq" hidden>
       <div class="card wide eqset">
         <div class="eqopt">
-          <label class="label" for="eqval" data-i18n="eq_val">Valuation</label>
-          <select id="eqval">
-            <option value="comptage" data-i18n="eq_val_comptage"></option>
-            <option value="part" data-i18n="eq_val_part"></option>
-            <option value="aire_n" data-i18n="eq_val_aire_n"></option>
-            <option value="utiles" data-i18n="eq_val_utiles"></option>
-            <option value="delai" data-i18n="eq_val_delai"></option>
-          </select>
+          <div class="label-row">
+            <label class="label" for="eqval" data-i18n="eq_val">Valuation</label>
+            <label class="toggle small eqparagent" id="eqparagentbox"><input type="checkbox" id="eqparagent"><span data-i18n="eq_paragent">par agent</span></label>
+          </div>
+          <!-- valuation par agent : l'agent dont on règle la valuation -->
+          <div class="eqidagents" id="eqvalagents" hidden></div>
+          <!-- groupes (valuations.js) : additives, sous-modulaires, XOS, non monotones ; rempli par equite-ui.js -->
+          <select id="eqval"></select>
           <div class="policy formula" id="eqvalbox"><span class="tex" id="eqvaltex"></span></div>
+          <div class="eqclasse"><span class="eqbadge" id="eqbadge"></span><button type="button" class="link" id="eqverif" data-i18n="eq_verif">vérifier</button></div>
           <!-- délai : moyen sur l'échelle, ou cumulé (aire sous u) -->
           <div class="seg eqdelai" id="eqdelai" role="group" hidden>
             <button type="button" data-v="delai" data-i18n="eq_delai_moyen"></button>
             <button type="button" data-v="delai_cumul" data-i18n="eq_delai_cumul"></button>
           </div>
+          <!-- réglages : seulement ceux de la valuation choisie -->
+          <div class="eqparams" id="eqparams"></div>
           <p class="hint eqnote" id="eqvalnote"></p>
+          <p class="msg" id="eqvalmsg" role="status" hidden></p>
+          <!-- vérification de classe (bouton « vérifier ») -->
+          <div class="eqverifbox" id="eqverifbox" hidden></div>
         </div>
         <div class="eqopt">
           <label class="label" for="eqnotion" data-i18n="eq_notion">Notion</label>
@@ -343,6 +349,7 @@
         <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
         <p class="hint" id="eqsynnote"></p>
         <p class="hint" id="eqsynabs"></p>
+        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
       </div>
 
       <div class="card">
@@ -353,6 +360,7 @@
         <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
         <div class="legend" id="eqlegend"></div>
         <p class="hint"><span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
+        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
       </div>
 
       <div class="card">
@@ -367,6 +375,7 @@
       <div class="card eqind">
         <div class="chead"><span class="label" id="eqindtitle"></span><span class="hint" id="eqindwhere"></span></div>
         <div class="tablewrap"><table class="res eqindtab" id="eqind"></table></div>
+        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
         <!-- identité des aires, pour l'agent choisi (clic sur une ligne du tableau) -->
         <div class="eqid" id="eqid">
           <div class="chead"><span class="label" id="eqidtitle"></span><span class="eqidagents" id="eqidagents"></span></div>
@@ -654,6 +663,7 @@
 <script src="assets/model-text.js"></script>
 <script src="assets/model.js"></script>
 <script src="assets/charts.js"></script>
+<script src="assets/valuations.js"></script>
 <script src="assets/equite.js"></script>
 <script src="assets/equite-ui.js"></script>
 <script src="assets/taches.js"></script>

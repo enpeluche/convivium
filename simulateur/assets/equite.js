@@ -19,6 +19,10 @@
                     Pour les notions, un coût devient un gain : délai évité G_i(B) = c_i(∅) − c_i(B) (≥ 0, G(∅) = 0).
                     EF reste « c_i(B_i) ≤ c_i(B_j) » ; les autres notions portent sur G.
      Comptage, part et aire sous N sont « directes » (calculées sans rejeu) et comparables entre agents.
+   Les autres valuations (agrégateurs temporels : comptage pondéré, récence, écarts, pertes, déficit, pic, discrépance,
+   RTV, périodes sèches, et les services utiles et le délai avec une mémoire δ < 1) sont dans valuations.js ; la
+   valuation demandée peut être un nom, une spécification { id, réglages } ou un tableau (une par agent) : chacun juge
+   alors avec la sienne. Une valuation existante, à δ = 1, est calculée ici exactement comme avant.
 
    Le rejeu suit la dynamique exacte du simulateur : σ_i(k) = F(k)·σ_i (puissance) et apports ponctuels q_i(k).
    L'apport s'applique avant le service : b = max(0, u + λ − q), puis, si i est servi, il retire min(σ, b) ;
@@ -57,7 +61,9 @@
 
 const Equite = (() => {
   const Mdl = typeof Model === "object" && Model ? Model : typeof require === "function" ? require("./model.js") : null;
+  const Val = typeof Valuations === "object" && Valuations ? Valuations : typeof require === "function" ? require("./valuations.js") : null;
   const VALUATIONS = ["comptage", "part", "aire_n", "utiles", "delai", "delai_cumul"];
+  const TOUTES = Val.IDS;                            // toutes les valuations (le sélecteur), les existantes comprises
   const DIRECTES = ["comptage", "part", "aire_n"];   // sans rejeu, et comparables entre agents
   const COUTS = ["delai", "delai_cumul"];            // des coûts : les notions portent sur le délai évité
   const DROITS = ["egaux", "besoin", "rationne", "contrat", "reference"];
@@ -69,18 +75,38 @@ const Equite = (() => {
   const PAIRES = ["ef", "ef1", "wef", "efx", "wef1", "eq", "eq1"];   // notions entre deux agents : la marge de i est la pire sur j
   const EPS = 1e-9;                             // tolérance d'arrondi sur les marges
 
-  /**
-   * Notions disponibles pour une valuation : le quota en comptage ; MMS et couverture des besoins en comptage et part
-   * (MMS : forme close ⌊L/n⌋ ; ailleurs, problème NP-difficile en général) ; EQ et EQ1 pour les valuations comparables
-   * entre agents (directes).
-   */
-  function notionsPour(val) {
-    return NOTIONS.filter(k => (k === "quota" ? val === "comptage" : k === "mms" || k === "couverture" ? val === "comptage" || val === "part"
-      : k === "eq" || k === "eq1" ? DIRECTES.includes(val) : true));
+  /* ---------- La valuation demandée : un nom, une spécification { id, réglages } (valuations.js), ou un tableau ----------
+     (une par agent). descr(val) → { s : la spécification, si tous les agents ont la même (sinon null) ; specs : une par
+     agent, sinon null ; ex : le nom d'une valuation existante calculée ici à l'identique (δ = 1), sinon null ;
+     quota, part, eq : notions propres ; notions : les notions disponibles }. Mise en cache (nom, ou objet). */
+  const DESCR = new Map(), DESCR_O = new WeakMap();
+  function descr(val) {
+    const cache = typeof val === "string" ? DESCR : DESCR_O;
+    let d = cache.get(val);
+    if (!d) {
+      let s = null, specs = null;
+      if (Array.isArray(val)) { specs = val.map(Val.spec); if (specs.every(x => x.cle === specs[0].cle)) { s = specs[0]; specs = null; } }
+      else s = Val.spec(val);
+      const id = s ? s.id : null;
+      d = { s, specs, ex: s && s.existante ? id : null, quota: id === "comptage", part: id === "part", eq: !!(s && s.commune) };
+      /* Notions disponibles : le quota en comptage ; MMS et couverture des besoins en comptage et part (MMS : forme close
+         ⌊L/n⌋ ; ailleurs, problème NP-difficile en général) ; EQ et EQ1 pour une valuation commune à tous les agents. */
+      d.notions = NOTIONS.filter(k => (k === "quota" ? d.quota : k === "mms" || k === "couverture" ? id === "comptage" || id === "part"
+        : k === "eq" || k === "eq1" ? d.eq : true));
+      cache.set(val, d);
+    }
+    return d;
   }
+  /** Notions disponibles pour une valuation (voir descr) */
+  const notionsPour = val => descr(val).notions;
+  /** Valuations différentes selon les agents ? */
+  const heterogene = val => !descr(val).s;
+  /** Horizon conseillé pour une valuation (Infinity : aucun plafond ; voir Valuations.horizonMax) */
+  const horizonMax = val => { const D = descr(val); return Math.min(...(D.s ? [D.s] : D.specs).map(Val.horizonMax)); };
   /** Raison pour laquelle une notion n'est pas disponible avec une valuation (clé de texte), ou null */
   function pourquoiPas(val, k) {
     if (notionsPour(val).includes(k)) return null;
+    if (heterogene(val)) return "eq_only_mixte";
     return k === "quota" ? "eq_only_quota" : k === "mms" ? "eq_only_mms" : k === "couverture" ? "eq_only_couv" : "eq_only_eq";
   }
   /** Marge violée ? Le quota est une inégalité stricte (|N − wL| < 1) : une marge nulle le viole. */
@@ -333,12 +359,12 @@ const Equite = (() => {
     const put = (k, i, v) => { if (out) out[k][i] = v; else res.m[k][t * n + i] = v; };
     const putj = (k, i, j) => { if (!out) res.jpire[k][t * n + i] = j; };
     const has = k => (out ? !!out[k] : !!res.m[k]);
-    const direct = DIRECTES.includes(val), part = val === "part";
+    const D = descr(val), direct = D.eq, part = D.part;
     for (let i = 0; i < n; i++) {
       const pii = V.P[i * n + i];
       put("wprop", i, pii - w[i] * V.PM[i]);
       put("wprop1", i, V.P1a[i] - w[i] * V.PM[i]);
-      if (val === "comptage") put("quota", i, 1 - Math.abs(pii - w[i] * V.PM[i]));
+      if (D.quota) put("quota", i, 1 - Math.abs(pii - w[i] * V.PM[i]));
       let ef = Infinity, ef1 = Infinity, wef = Infinity, jef = -1, jef1 = -1, jwef = -1;
       for (let j = 0; j < n; j++) {
         if (j === i) continue;
@@ -375,9 +401,20 @@ const Equite = (() => {
 
   /* ---------- Échelle « pour tout t » : incrémental, O(n²) rejeux d'un pas par instant ---------- */
   function prefixe(tr, val, w, garderP = false) {
+    const D = descr(val);
+    if (D.ex) val = D.ex;                             // valuation existante : le calcul d'avant, à l'identique
     const n = tr.n, T = tr.T, res = resultat(n, T, val, "prefixe"), V = tampons(n, tr.x);
     // garderP : valeurs v_i(B_j) de chaque instant, res.P[t·n² + i·n + j], pour la matrice d'envie sans rejeu (envie(res, t))
     const PP = res.P = garderP ? new Float64Array((T + 1) * n * n).fill(NaN) : null;
+    if (!D.ex) {                                      // nouvelles valuations, ou une par agent : un moteur, un pas par instant
+      const M = moteurDe(tr, D);
+      M.reset(0);
+      for (let k = 0; k < T; k++) {
+        M.step(k); M.lire(V, k + 1); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
+        if (PP) PP.set(V.P, (k + 1) * n * n);
+      }
+      return res;
+    }
     if (DIRECTES.includes(val)) {
       for (let t = 1; t <= T; t++) {
         valeursDirectes(tr, val, 0, t, V); marges(n, V, w, val, res, t); res.times.push(t);
@@ -408,6 +445,46 @@ const Equite = (() => {
     return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => P[o + i * n + j] - P[o + i * n + i]));
   }
 
+  /* ---------- Moteurs : { reset(a), step(k), lire(V, b) }, comme ceux de valuations.js ---------- */
+  /** Une valuation existante (δ = 1), par les calculs d'avant : directes en forme close, rejouées par Rejeu */
+  function moteurExistant(tr, val) {
+    const n = tr.n;
+    if (DIRECTES.includes(val)) { let a = 0; return { reset(a0) { a = a0; }, step() {}, lire(V, b) { valeursDirectes(tr, val, a, b, V); } }; }
+    const { R, RM, R0 } = rejeux(tr, val), dl = COUTS.includes(val);
+    return {
+      reset(a) {
+        for (let i = 0; i < n; i++) { const u0 = tr.u[a * n + i]; for (let j = 0; j < n; j++) R[i * n + j].reset(u0); RM[i].reset(u0); R0[i].reset(u0); }
+      },
+      step(k) {
+        const s = tr.s[k];
+        for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) R[i * n + j].step(k, s === j); RM[i].step(k, true); if (dl) R0[i].step(k, false); }
+      },
+      lire(V) { valeursRejeu(tr, val, R, RM, R0, V); },
+    };
+  }
+  /** Le moteur d'une valuation décrite par descr : commune (existante ou nouvelle), ou une par agent (un moteur par
+      valuation distincte, sur ses lignes ; chaque agent juge avec la sienne) */
+  function moteurDe(tr, D) {
+    if (D.s) return D.s.existante ? moteurExistant(tr, D.s.id) : Val.moteur(tr, D.s);
+    const n = tr.n, G = new Map();
+    D.specs.forEach((s, i) => { const g = G.get(s.cle); if (g) g.rows.push(i); else G.set(s.cle, { s, rows: [i] }); });
+    const parts = [...G.values()].map(g => ({ rows: g.rows, V: tampons(n, tr.x), M: g.s.existante ? moteurExistant(tr, g.s.id) : Val.moteur(tr, g.s, g.rows) }));
+    return {
+      reset(a) { for (const p of parts) p.M.reset(a); },
+      step(k) { for (const p of parts) p.M.step(k); },
+      lire(V, b) {
+        for (const p of parts) {
+          p.M.lire(p.V, b);
+          for (const i of p.rows) {
+            for (let j = 0; j < n; j++) { const o = i * n + j; V.P[o] = p.V.P[o]; V.P1r[o] = p.V.P1r[o]; V.PXr[o] = p.V.PXr[o]; }
+            V.PM[i] = p.V.PM[i]; V.P1a[i] = p.V.P1a[i];
+          }
+        }
+        V.L = parts[0].V.L;
+      },
+    };
+  }
+
   /* ---------- Biens de [a, t) : rejeu depuis l'état réel u_i(a) ---------- */
   function rejeux(tr, val) {
     const n = tr.n, R = [], RM = [], R0 = [];
@@ -419,7 +496,13 @@ const Equite = (() => {
   }
   /** Remplit V pour les biens de [a, t) ; Z = rejeux(tr, val) réutilisables (pour les valuations rejouées) */
   function valeursIntervalle(tr, val, a, t, V, Z) {
-    const n = tr.n;
+    const n = tr.n, D = descr(val);
+    if (!D.ex) {                                      // Z : le moteur, réutilisé d'une fenêtre à l'autre
+      const M = Z || moteurDe(tr, D);
+      M.reset(a); for (let k = a; k < t; k++) M.step(k); M.lire(V, t);
+      return;
+    }
+    val = D.ex;
     if (DIRECTES.includes(val)) { valeursDirectes(tr, val, a, t, V); return; }
     const dl = COUTS.includes(val), { R, RM, R0 } = Z || rejeux(tr, val);
     for (let i = 0; i < n; i++) {
@@ -436,8 +519,14 @@ const Equite = (() => {
     }
     valeursRejeu(tr, val, R, RM, R0, V);
   }
-  /** Coût d'une fenêtre, en pas de rejeu */
-  const coutFenetre = (tr, val, win) => (DIRECTES.includes(val) ? tr.n * tr.n : win * (tr.n * tr.n + 2 * tr.n));
+  /** Coût d'une fenêtre, en pas de rejeu (valuations par agent : la somme des valuations distinctes) */
+  const coutExistant = (tr, val, win) => (DIRECTES.includes(val) ? tr.n * tr.n : win * (tr.n * tr.n + 2 * tr.n));
+  function coutFenetre(tr, val, win) {
+    const D = descr(val);
+    if (D.ex) return coutExistant(tr, D.ex, win);
+    const L = D.s ? [D.s] : [...new Map(D.specs.map(s => [s.cle, s])).values()];
+    return L.reduce((c, s) => c + (s.existante ? coutExistant(tr, s.id, win) : Val.coutFenetre(tr, s, win)), 0);
+  }
   /** Pas d'échantillonnage des fins de fenêtre pour rester sous budget (en pas de rejeu) */
   function pasFenetres(tr, val, win, budget) {
     const nb = tr.T - win + 1;
@@ -453,7 +542,8 @@ const Equite = (() => {
   }
   /** Échelle « fenêtres glissantes de taille win » ; pas : une fin de fenêtre sur pas (échantillonnage) */
   function fenetres(tr, val, w, win, pas = 1) {
-    const n = tr.n, res = resultat(n, tr.T, val, "fenetre", win), V = tampons(n, tr.x), Z = DIRECTES.includes(val) ? null : rejeux(tr, val);
+    const D = descr(val), n = tr.n, res = resultat(n, tr.T, val, "fenetre", win), V = tampons(n, tr.x);
+    const Z = D.ex ? (DIRECTES.includes(D.ex) ? null : rejeux(tr, D.ex)) : moteurDe(tr, D);
     res.pas = pas;
     for (const t of finsFenetres(tr.T, win, pas)) { valeursIntervalle(tr, val, t - win, t, V, Z); marges(n, V, w, val, res, t); res.times.push(t); }
     return res;
@@ -710,7 +800,8 @@ const Equite = (() => {
     return (a > 0 && v < 0 ? "−" : "") + (lang === "en" ? s : s.replace(".", ","));
   }
 
-  return { VALUATIONS, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, format, notionsPour, pourquoiPas, violee, droits, contratValide,
+  return { VALUATIONS, TOUTES, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, format, notionsPour, pourquoiPas, violee, droits, contratValide,
+    descr, heterogene, horizonMax,
     trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
     coutFenetre, taillesFenetres, fraction, fenetresExactes, dPeriodique, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
 })();

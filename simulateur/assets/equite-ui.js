@@ -8,6 +8,11 @@
    temps de la simulation (horizon, ou « tout »). Synthèse, matrice et courbe : au plus 4 fois par seconde pendant la
    lecture. L'onglet lit la simulation (sim.ensure la prolonge, à l'identique) et ne la modifie pas.
 
+   Valuations (valuations.js) : un menu groupé par classe (additives, sous-modulaires, XOS, non monotones), la formule
+   dessous, un badge de classe et « vérifier » (tous les paquets sur T ≤ 10 instants, pour un agent) ; seuls les réglages
+   de la valuation choisie sont affichés. « Par agent » : chaque agent a sa valuation (et ses réglages) et juge avec elle.
+   Rejeu à mémoire δ < 1 de l'aire ou du pic (plus coûteux) : l'horizon analysé est plafonné, et on le dit.
+
    Chargé avant app.js : il n'utilise les globales d'app.js (sim, state, tr, fmt, $, esc, avar, acol, aname, chipName,
    NAMES, fracStr, download, stamp, windowRange, jump, Charts, TEX_MACROS) qu'une fois la page démarrée.
    Réglages sauvegardés à part (localStorage EQ_STORE) : la sauvegarde et les liens du simulateur sont inchangés.
@@ -15,17 +20,19 @@
 "use strict";
 
 const EqUI = (() => {
-  const E = Equite;
+  const E = Equite, V = Valuations;
   const EQ_STORE = "convivium-simulateur-equite-v1";
   const MAX_T = 20000;                 // instant maximal analysé
   const MIN_H = 256;                   // horizon de calcul minimal
   const BUDGET = 2e6;                  // pas de rejeu au plus pour l'échelle « fenêtres » (≈ 0,1 s)
   const BUDGET_W = 1e6;                // idem pour chaque point de la courbe « marge minimale selon w »
   const VIEWS_MS = 250;                // synthèse, matrice : au plus 4 fois par seconde pendant la lecture
-  const DEF = { val: "comptage", droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop", agent: 0 };
-  const st = { ...DEF };
+  // val, params : la valuation globale et ses réglages ; parAgent, vals : une valuation { val, params } par agent
+  const DEF = { val: "comptage", params: {}, parAgent: false, vals: [], droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop",
+    agent: 0, verifT: 7 };
+  const st = { ...DEF, params: {}, vals: [] };
   let C = null;                        // calculs, voir calcule()
-  let tCur = 0;                        // instant affiché : ⌊t⌋ de la lecture, plafonné à MAX_T
+  let tCur = 0;                        // instant affiché : ⌊t⌋ de la lecture, plafonné à maxT()
   let job = 0;                         // jeton du calcul de la courbe (par morceaux, interrompu si les calculs changent)
   let recalc = 0;                      // recalcul différé après un changement de scénario (curseurs, saisies rapides)
   let viewsT = -1, viewsAt = 0, viewsStale = true;
@@ -36,8 +43,8 @@ const EqUI = (() => {
   /** Le seul format des nombres de l'onglet (voir Equite.format) : il remplace ici celui du reste du simulateur */
   const fmt = v => E.format(v, state.lang);
   const pctTxt = f => (Number.isFinite(f) ? fmt(100 * f) + "\u00a0%" : "—");
-  /** Largeur réservée aux nombres, selon la valuation (les grandes valeurs de l'aire sous N et du délai cumulé) */
-  const LARGES = ["aire_n", "delai_cumul"];
+  /** Largeur réservée aux nombres, selon la valuation (les grandes valeurs : aires, sommes de carrés, pertes) */
+  const LARGES = ["aire_n", "delai_cumul", "pertes", "ecarts", "rtv", "comptage_pondere"];
   /** Famille de la notion k (graphique de la marge minimale selon w : la famille de la notion choisie) */
   const famille = k => Object.keys(E.FAMILLES).find(f => E.FAMILLES[f].includes(k));
 
@@ -46,7 +53,11 @@ const EqUI = (() => {
     try {
       const o = JSON.parse(localStorage.getItem(EQ_STORE));
       if (!o || typeof o !== "object") return;
-      if (E.VALUATIONS.includes(o.val)) st.val = o.val;
+      if (E.TOUTES.includes(o.val)) st.val = o.val;
+      st.params = reglages(o.params);
+      st.parAgent = o.parAgent === true;
+      if (Array.isArray(o.vals)) st.vals = o.vals.slice(0, 64).map(v => (v && E.TOUTES.includes(v.val) ? { val: v.val, params: reglages(v.params) } : null));
+      if (Number.isInteger(o.verifT) && o.verifT >= 3 && o.verifT <= 10) st.verifT = o.verifT;
       if (E.DROITS.includes(o.droits)) st.droits = o.droits;
       if (Array.isArray(o.contrat)) st.contrat = o.contrat;
       if (E.ECHELLES.includes(o.echelle)) st.echelle = o.echelle;
@@ -55,35 +66,80 @@ const EqUI = (() => {
       if (Number.isInteger(o.agent) && o.agent >= 0) st.agent = o.agent;
     } catch (e) { /* stockage indisponible */ }
   }
+  /** Réglages valides seulement (les autres prennent leur valeur par défaut, voir Valuations.spec) */
+  function reglages(p) {
+    const out = {};
+    if (p && typeof p === "object") for (const k of Object.keys(V.PARAMS)) {
+      const v = p[k];
+      if ((v === null && k === "d") || (typeof v === "number" && V.PARAMS[k].ok(v))) out[k] = v;
+    }
+    return out;
+  }
   function save() {
     try { localStorage.setItem(EQ_STORE, JSON.stringify(st)); } catch (e) { /* stockage indisponible */ }
   }
   const visible = () => state.tab === "eq";
-  const unite = () => tr("eq_unit_" + st.val);
   /** Texte brut d'un libellé HTML (pour une infobulle) */
   const plain = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
 
+  /* ---------- Valuation : la globale, ou une par agent ---------- */
+  /** Valuation de l'agent i (par agent) : la sienne, sinon une copie de la globale */
+  function valAgent(i) {
+    if (!st.vals[i]) st.vals[i] = { val: st.val, params: { ...st.params } };
+    return st.vals[i];
+  }
+  /** Agent dont on règle la valuation (par agent) ; c'est aussi celui de la vérification de classe */
+  const agentVal = () => Math.max(0, Math.min(st.agent, sim.n - 1));
+  /** Ce que règlent le menu et les champs : la valuation globale, ou celle de l'agent choisi */
+  const cible = () => (st.parAgent ? valAgent(agentVal()) : st);
+  const specDe = c => V.spec({ ...c.params, id: c.val });
+  let memo = { cle: null, v: null };
+  /** Valuation passée aux calculs : une spécification, ou une par agent (le même objet tant qu'elle ne change pas) */
+  function valE() {
+    const L = st.parAgent ? Array.from({ length: sim.n }, (_, i) => specDe(valAgent(i))) : null;
+    const cle = L ? L.map(x => x.cle).join("|") : specDe(st).cle;
+    if (memo.cle !== cle) memo = { cle, v: L || specDe(st) };
+    return memo.v;
+  }
+  /** Spécifications distinctes de la valuation des calculs */
+  const specsE = () => { const D = E.descr(valE()); return D.s ? [D.s] : [...new Map(D.specs.map(x => [x.cle, x])).values()]; };
+  const hetero = () => E.heterogene(valE());
+  const estCout = () => specsE().some(x => V.INFO[x.id].cout);
+  /** Unité d'une valuation ; les écarts convexes sont en instants à la puissance p */
+  function uniteDe(x) {
+    const u = tr("eq_unit_" + x.id);
+    return x.id !== "ecarts" || x.p === 1 ? u : u + ({ 2: "²", 3: "³" }[x.p] || "^" + fmt(x.p));
+  }
+  /** Unité de l'agent i (chacun la sienne, valuation par agent) */
+  const uniteI = i => { const D = E.descr(valE()); return uniteDe(D.s || D.specs[i]); };
+  const unite = () => { const U = [...new Set(specsE().map(uniteDe))]; return U.length === 1 ? U[0] : tr("eq_unit_mixte"); };
+  /** Nom de la valuation, pour les titres (minuscule initiale, sauf un sigle : RTV) */
+  const nomVal = () => (hetero() ? tr("eq_val_mixte") : tr("eq_val_" + specsE()[0].id));
+  const bas = t => (t.length > 1 && t[1] !== t[1].toUpperCase() ? t[0].toLowerCase() + t.slice(1) : t);
+  /** Instant maximal analysé : MAX_T ; moins pour un rejeu à mémoire δ proche de 1 de l'aire ou du pic (plus coûteux) */
+  const maxT = () => Math.min(MAX_T, E.horizonMax(valE()));
+
   /* ---------- Calculs ----------
-     C = { sim, T, val, wkey, traj, w, pre (avec les valeurs P), ipre, moy, imoy, fen, ifen, win, pas, exactes, courbe: [{ win, pas, idx }], tailles }
+     C = { sim, T, v (la valuation des calculs), vcle (sa clé), wkey, traj, w, pre (avec les valeurs P), ipre, moy, imoy, fen, ifen, win, pas, exactes, courbe: [{ win, pas, idx }], tailles }
      exactes : fenêtres exactes du mot de services (EF pondérée d-périodique, lue à l'instant t par E.dPeriodique).
      ipre, imoy, ifen : index de synthèse (E.indexSynthese), lus à l'instant t par E.syntheseJusqua. moy : échelle « en moyenne ». */
   function droitsCourants(n) {
     if (st.droits === "contrat" && !E.contratValide(st.contrat, n)) st.contrat = Array(n).fill(1);
     return E.droits(st.droits, sim.lam.map((l, i) => ({ lam: l, sig: sim.sig[i] })), st.contrat);
   }
-  const horizon = t => Math.min(MAX_T, Math.max(MIN_H, 2 * t));
+  const horizon = t => Math.min(maxT(), Math.max(MIN_H, 2 * t));
   function calcule(T) {
-    const w = droitsCourants(sim.n), wkey = Array.from(w).join(","), win = Math.max(1, Math.min(st.w, T));
+    const v = valE(), vcle = memo.cle, w = droitsCourants(sim.n), wkey = Array.from(w).join(","), win = Math.max(1, Math.min(st.w, T));
     const same = C && C.sim === sim && C.T === T;
     const traj = same ? C.traj : E.trajectoire(sim, T);
-    const preOk = same && C.val === st.val && C.wkey === wkey;
-    const pre = preOk ? C.pre : E.prefixe(traj, st.val, w, true);
+    const preOk = same && C.vcle === vcle && C.wkey === wkey;
+    const pre = preOk ? C.pre : E.prefixe(traj, v, w, true);
     const ipre = preOk ? C.ipre : E.indexSynthese(pre), moy = preOk ? C.moy : E.moyenne(pre), imoy = preOk ? C.imoy : E.indexSynthese(moy);
     let fen = preOk && C.win === win ? C.fen : null, pas = fen ? C.pas : 1, ifen = fen ? C.ifen : null;
-    if (!fen) { pas = E.pasFenetres(traj, st.val, win, BUDGET); fen = E.fenetres(traj, st.val, w, win, pas); ifen = E.indexSynthese(fen); }
+    if (!fen) { pas = E.pasFenetres(traj, v, win, BUDGET); fen = E.fenetres(traj, v, w, win, pas); ifen = E.indexSynthese(fen); }
     const courbe = preOk ? C.courbe : null;
     const exactes = same && C.wkey === wkey ? C.exactes : E.fenetresExactes(traj.s, w, T);
-    C = { sim, T, val: st.val, wkey, traj, w, pre, ipre, moy, imoy, fen, ifen, win, pas, exactes,
+    C = { sim, T, v, vcle, wkey, traj, w, pre, ipre, moy, imoy, fen, ifen, win, pas, exactes,
       courbe: courbe || [], tailles: preOk ? C.tailles : E.taillesFenetres(T) };
     if (!courbe) lanceCourbe();
     viewsStale = true;
@@ -97,7 +153,7 @@ const EqUI = (() => {
       if (!recalc) recalc = setTimeout(() => { recalc = 0; if (visible()) { calcule(horizon(tCur)); renderAll(); } }, 120);
       return false;
     }
-    if (!C || (t > C.T && C.T < MAX_T)) calcule(horizon(t));
+    if (!C || (t > C.T && C.T < maxT())) calcule(horizon(t));
     return true;
   }
   /** Courbe « marge minimale selon w » : une taille de fenêtre par morceau, sans bloquer la page */
@@ -108,8 +164,8 @@ const EqUI = (() => {
       if (my !== job || K !== C) return;
       const t0 = performance.now();
       while (k < K.tailles.length && performance.now() - t0 < 40) {
-        const win = K.tailles[k++], pas = E.pasFenetres(K.traj, K.val, win, BUDGET_W);
-        K.courbe.push({ win, pas, idx: E.indexSynthese(E.fenetres(K.traj, K.val, K.w, win, pas)) });
+        const win = K.tailles[k++], pas = E.pasFenetres(K.traj, K.v, win, BUDGET_W);
+        K.courbe.push({ win, pas, idx: E.indexSynthese(E.fenetres(K.traj, K.v, K.w, win, pas)) });
       }
       if (visible()) { drawCourbe(); renderLegendeCourbe(); renderStatus(); }
       if (k < K.tailles.length) setTimeout(morceau, 0);
@@ -120,8 +176,9 @@ const EqUI = (() => {
   const echelle = () => (st.echelle === "fenetre" ? { res: C.fen, idx: C.ifen } : st.echelle === "moyenne" ? { res: C.moy, idx: C.imoy } : { res: C.pre, idx: C.ipre });
   /** La notion choisie n'est pas disponible avec la valuation : WPROP, et on le dit */
   function notionOk() {
-    if (E.notionsPour(st.val).includes(st.notion)) return;
-    if ($("eqnotionnote")) flash(tr("eq_switched", { k: nom(st.notion) }) + " " + tr(E.pourquoiPas(st.val, st.notion)), "eqnotionnote");
+    const v = valE();
+    if (E.notionsPour(v).includes(st.notion)) return;
+    if ($("eqnotionnote")) flash(tr("eq_switched", { k: nom(st.notion) }) + " " + tr(E.pourquoiPas(v, st.notion)), "eqnotionnote");
     st.notion = "wprop";
   }
 
@@ -222,7 +279,7 @@ const EqUI = (() => {
       for (let i = 0; i < n; i++) {
         const m = times.length ? M[t * n + i] : NaN, col = couleur(m, k, sc, P);
         if (col) { g.fillStyle = col; g.fillRect(L, T0 + i * rh + 1, pw, rh - 2); }
-        g.fillStyle = Charts.css("--fg"); g.fillText(Number.isFinite(m) ? `${fmt(m)} ${unite()}` : "—", L + pw / 2, T0 + (i + 0.5) * rh);
+        g.fillStyle = Charts.css("--fg"); g.fillText(Number.isFinite(m) ? `${fmt(m)} ${uniteI(i)}` : "—", L + pw / 2, T0 + (i + 0.5) * rh);
       }
     } else if (pw / Math.max(1, x1 - x0) >= 3) {             // assez de place : une case par instant évalué
       for (let j = 0; j < times.length; j++) {
@@ -307,7 +364,7 @@ const EqUI = (() => {
      2. Tableau de synthèse à l'instant t : notion × échelle
      ============================================================================= */
   function renderSynthese() {
-    const n = C.traj.n, t = tCur, K = E.notionsPour(st.val), pct = pctTxt;
+    const n = C.traj.n, t = tCur, K = E.notionsPour(C.v), pct = pctTxt;
     const Sp = E.syntheseJusqua(C.ipre, t), Sf = E.syntheseJusqua(C.ifen, t);
     // où est la pire marge : dans l'infobulle de la case (la case garde une largeur fixe)
     const ou = (s, fen) => (s.agent < 0 ? "" : `${aname(s.agent)}, ${fen ? `[${s.t - C.win}, ${s.t})` : `t = ${s.t}`}`);
@@ -333,7 +390,7 @@ const EqUI = (() => {
     if (!K.includes("quota")) abs.push(tr("eq_abs_quota"));
     if (!K.includes("couverture")) abs.push(tr("eq_abs_couv"));
     $("eqsynabs").textContent = abs.length ? tr("eq_syn_absentes", { L: abs.join(" ; ") }) + "." : "";
-    $("eqsyntitle").textContent = tr("eq_syn_title", { val: tr("eq_val_" + st.val).toLowerCase(), u: unite() });
+    $("eqsyntitle").textContent = tr("eq_syn_title", { val: bas(nomVal()), u: unite() });
     $("eqsynnote").textContent = C.pas > 1 ? tr("eq_syn_pas", { w: C.win, p: C.pas }) : "";
     $("eqsyn").querySelectorAll("tr[data-notion]").forEach(r => {
       const pick = () => choisirNotion(r.dataset.notion);
@@ -348,7 +405,7 @@ const EqUI = (() => {
   function renderMatrice() {
     const n = C.traj.n, t = tCur, fen = st.echelle === "fenetre", a = fen ? Math.max(0, t - C.win) : 0;
     // préfixe : les valeurs gardées par le calcul (sans rejeu) ; fenêtre : rejeu des seuls biens de [a, t)
-    const env = t < 1 ? Array.from({ length: n }, () => Array(n).fill(0)) : fen ? E.instant(C.traj, st.val, C.w, a, t).envie : E.envie(C.pre, t);
+    const env = t < 1 ? Array.from({ length: n }, () => Array(n).fill(0)) : fen ? E.instant(C.traj, C.v, C.w, a, t).envie : E.envie(C.pre, t);
     const P = palette();
     let mx = 0; for (const row of env) for (const v of row) mx = Math.max(mx, Math.abs(v));
     const sc = { neg: mx || 1, pos: mx || 1 };
@@ -366,7 +423,7 @@ const EqUI = (() => {
     }
     $("eqmat").innerHTML = h + "</tbody>";
     $("eqmat").style.setProperty("--n", n);
-    $("eqmat").title = plain(tr(E.COUTS.includes(st.val) ? "eq_mat_hint_c" : "eq_mat_hint_v"));
+    $("eqmat").title = plain(tr(estCout() ? "eq_mat_hint_c" : "eq_mat_hint_v"));
     $("eqmattitle").textContent = tr("eq_mat_title", { t });
     $("eqmatwhere").textContent = fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t });
   }
@@ -376,7 +433,7 @@ const EqUI = (() => {
      ============================================================================= */
   let G = null;
   /** Notions tracées : la famille de la notion choisie (6 au plus), parmi celles de la valuation */
-  const notionsCourbe = () => E.FAMILLES[famille(st.notion)].filter(k => E.notionsPour(st.val).includes(k));
+  const notionsCourbe = () => E.FAMILLES[famille(st.notion)].filter(k => E.notionsPour(C.v).includes(k));
   const serieCol = k => Charts.css("--eqs" + (E.FAMILLES[famille(k)].indexOf(k) + 1));
   /** Points de la courbe à l'instant t : les tailles w ≤ t, chacune avec sa synthèse jusqu'à t */
   const pointsCourbe = t => C.courbe.filter(d => d.win <= t).map(d => ({ win: d.win, pas: d.pas, syn: E.syntheseJusqua(d.idx, t) }))
@@ -506,13 +563,13 @@ const EqUI = (() => {
   /** Valeurs v_i(B_j) à l'instant t sur les biens de l'échelle : [a, t) pour les fenêtres, [0, t) sinon */
   function valeursA(t) {
     const n = C.traj.n;
-    if (st.echelle === "fenetre") { const a = Math.max(0, t - C.win); return { a, P: E.instant(C.traj, st.val, C.w, a, t).P }; }
+    if (st.echelle === "fenetre") { const a = Math.max(0, t - C.win); return { a, P: E.instant(C.traj, C.v, C.w, a, t).P }; }
     return { a: 0, P: C.pre.P.subarray(t * n * n, (t + 1) * n * n) };
   }
   function renderIndicateurs() {
     const n = C.traj.n, t = tCur, cols = tr("eq_ind_cols");
     $("eqindtitle").textContent = tr("eq_ind_title", { t });
-    $("eqind").title = plain(tr("eq_ind_hint") + (E.COUTS.includes(st.val) ? " " + tr("eq_ind_hint_cout") : ""));
+    $("eqind").title = plain(tr("eq_ind_hint") + (estCout() ? " " + tr("eq_ind_hint_cout") : ""));
     if (t < 1) { $("eqind").innerHTML = ""; $("eqindwhere").textContent = ""; return; }
     const { a, P } = valeursA(t), I = E.indicateurs(P, n, C.w), rtv = E.rtvAgents(C.traj, a, t);
     $("eqindwhere").textContent = st.echelle === "fenetre" ? tr("eq_ind_where_fen", { a, t }) : tr("eq_ind_where_pre", { t });
@@ -565,7 +622,22 @@ const EqUI = (() => {
     utiles: "v_i(B) = |B| - \\sum_{k \\in B} \\gamma_i^B(k)",
     delai: "c_i(B) = \\frac{1}{L} \\sum_{k} \\frac{u_i^B(k)}{\\lambda_i}",
     delai_cumul: "c_i(B) = \\sum_{k} \\frac{u_i^B(k)}{\\lambda_i}",
+    // nouvelles valuations (valuations.js) ; F : une gêne, v_i(B) = F(∅) − F(B)
+    comptage_pondere: "v_i(B) = \\sigma_i\\,|B|",
+    recence: "v_i(B) = \\sum_{k \\in B} \\delta_r^{\\,b-1-k}",
+    ecarts: "F(B) = \\sum_{g} g^{\\,p}",
+    exces: "F(B) = \\sum_{g} (g - d)^+",
+    pertes: "F_i(B) = \\sum_{t} \\alpha\\,(x_i t - N)^+ - \\beta\\,(N - x_i t)^+",
+    deficit: "F_i(B) = \\max_{t}\\, \\bigl(x_i t - N(t)\\bigr)^+",
+    pic: "F_i(B) = \\max_{k}\\, u_i^B(k)",
+    trou: "F(B) = \\max_{g}\\, g",
+    pic_fin: "F_i(B) = \\tfrac{1}{2}\\bigl(\\max_{k} u_i^B(k) + u_i^B(b)\\bigr)",
+    discrepance: "F_i(B) = \\max_{t}\\, \\bigl|N(t) - x_i t\\bigr|",
+    rtv: "F_i(B) = \\sum_{g} \\bigl(g + 1 - 1/x_i\\bigr)^2",
+    seches: "F(B) = \\#\\{g > d\\}",
   };
+  /** Formule d'une valuation : les services utiles à mémoire δ < 1 s'écrivent par l'état final */
+  const texVal = x => (x.id === "utiles" && x.delta !== 1 ? "v_i(B) = \\frac{u_i^{\\varnothing}(b) - u_i^{B}(b)}{\\sigma_i}" : VAL_TEX[x.id]);
   const ECH_TEX = {
     prefixe: "\\forall \\tau \\le t,\\; m_i\\bigl(B_i(\\tau)\\bigr) \\ge 0",
     fenetre: "\\forall \\tau \\le t,\\; m_i\\bigl([\\tau - w, \\tau)\\bigr) \\ge 0",
@@ -618,35 +690,110 @@ const EqUI = (() => {
     $("eqnotion").innerHTML = Object.keys(E.FAMILLES).map(f => `<optgroup label="${esc(tr("eq_fam_" + f))}">` +
       E.FAMILLES[f].map(k => `<option value="${k}">${esc(nom(k))}</option>`).join("") + "</optgroup>").join("");
   }
+  /** Menu des valuations, groupées par classe (valuations.js) ; le délai couvre le délai moyen et le délai cumulé */
+  function renderVals() {
+    $("eqval").innerHTML = Object.keys(V.GROUPES).map(g => `<optgroup label="${esc(tr("eq_grp_" + g))}">` +
+      V.GROUPES[g].map(id => `<option value="${id}">${esc(plain(tr("eq_val_" + id)))}</option>`).join("") + "</optgroup>").join("");
+  }
+  /** Réglages de la valuation choisie : seulement ceux qu'elle utilise */
+  function renderParams(c) {
+    const box = $("eqparams"), x = specDe(c), keys = V.INFO[x.id].params, sig = keys.join(",") + "|" + state.lang;
+    if (box.dataset.k !== sig) {
+      box.dataset.k = sig;
+      box.innerHTML = keys.map(k => `<label title="${esc(plain(tr("eq_par_hint_" + k)))}"><span>${tr("eq_par_" + k)}</span>` +
+        `<input type="number" id="eqp-${k}" ${k === "d" ? `min="0" step="1" placeholder="${esc(tr("eq_par_auto"))}"` : 'step="any"'}></label>`).join("");
+      box.querySelectorAll("input").forEach(inp => {
+        inp.addEventListener("change", () => setParam(inp.id.slice(4), inp));
+        inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+      });
+    }
+    for (const k of keys) { const inp = $("eqp-" + k); if (document.activeElement !== inp) inp.value = x[k] === null ? "" : x[k]; }
+  }
+  /** Un réglage saisi : refusé (et remis) s'il sort de son domaine, avec α ≥ β */
+  function setParam(k, inp) {
+    const c = cible(), x = specDe(c), raw = inp.value.trim(), v = raw === "" ? (k === "d" ? null : NaN) : Number(raw.replace(",", "."));
+    const ok = (v === null || Number.isFinite(v)) && V.PARAMS[k].ok(v) && !(k === "beta" && v > x.alpha) && !(k === "alpha" && v < x.beta);
+    if (!ok) { flash(tr("eq_par_err", { dom: tr("eq_par_dom")[k] }), "eqvalmsg"); inp.value = x[k] === null ? "" : x[k]; return; }
+    if (v === x[k]) return;
+    c.params = { ...c.params, [k]: v };
+    notionOk(); changed();
+  }
+  /* ---------- Vérification de classe : tous les paquets de [0, T), T ≤ 10, pour un agent et ses paramètres ---------- */
+  let verif = null;
+  function renderVerif() {
+    const box = $("eqverifbox");
+    $("eqverif").setAttribute("aria-expanded", !box.hidden);
+    if (box.hidden) return;
+    const n = sim.n, i = agentVal(), x = specDe(st.parAgent ? valAgent(i) : st), T = st.verifT;
+    const ag = { u0: sim.U(0, i), lam: sim.lam[i], sig: sim.sig[i] }, key = [x.cle, ag.u0, ag.lam, ag.sig, T].join("|");
+    if (!verif || verif.key !== key) verif = { key, r: V.classe(x, ag, T) };
+    const r = verif.r, P = tr("eq_verif_props"), e = A => (A.length ? `{${A.join(", ")}}` : "∅");
+    let h = `<div class="eqvhead"><select id="eqvagent" aria-label="${esc(tr("eq_verif_agent"))}">` +
+      Array.from({ length: n }, (_, j) => `<option value="${j}"${j === i ? " selected" : ""}>${esc(tr("eq_verif_agent"))} ${esc(aname(j))}</option>`).join("") + "</select>" +
+      `<select id="eqvT" aria-label="T">${[4, 5, 6, 7, 8, 9, 10].map(t => `<option value="${t}"${t === T ? " selected" : ""}>T = ${t}</option>`).join("")}</select>` +
+      `<span>${tr("eq_verif_head", { k: r.paquets })}</span></div><table><tbody>`;
+    for (const k of ["mono", "add", "sousmod", "sousadd"]) {
+      const v = r.viol[k];
+      h += `<tr><th>${P[k]}</th><td class="${v ? "no" : "ok"}"${v ? ` title="${esc(tr("eq_verif_non_t", { v, e: r.essais[k] }))}"` : ""}>` +
+        `${v ? tr("eq_verif_non", { v, e: r.essais[k] }) : tr("eq_verif_oui")}</td></tr>`;
+    }
+    h += "</tbody></table>";
+    // un contre-exemple : la première propriété violée (monotonie, sous-modularité, sous-additivité, additivité)
+    const k = ["mono", "sousmod", "sousadd", "add"].find(q => r.viol[q]), c = k && r.ex[k];
+    if (c) {
+      const ex = k === "mono" ? `A = ${e(c.A)}, g = ${c.g} : v(A) = ${fmt(c.vA)} > v(A ∪ {g}) = ${fmt(c.vAg)}`
+        : k === "sousmod" ? `A = ${e(c.A)} ⊂ B = ${e(c.B)}, g = ${c.g} : v(A ∪ {g}) − v(A) = ${fmt(c.mA)} < v(B ∪ {g}) − v(B) = ${fmt(c.mB)}`
+          : k === "sousadd" ? `A = ${e(c.A)}, B = ${e(c.B)} : v(A ∪ B) = ${fmt(c.vAB)} > v(A) + v(B) = ${fmt(c.vA + c.vB)}`
+            : `A = ${e(c.A)} : v(A) = ${fmt(c.vA)} ≠ Σ<sub>k ∈ A</sub> v({k}) = ${fmt(c.somme)}`;
+      h += `<p class="eqvex"><b>${tr("eq_verif_ex", { p: P[k] })}</b><br>${ex}</p>`;
+    }
+    box.innerHTML = h;
+    $("eqvagent").addEventListener("change", ev => { st.agent = +ev.target.value; save(); renderControls(); if (C && C.sim === sim) renderIndicateurs(); });
+    $("eqvT").addEventListener("change", ev => { st.verifT = +ev.target.value; save(); renderVerif(); });
+  }
   function renderControls() {
     notionOk();
-    const cout = E.COUTS.includes(st.val);
-    $("eqval").value = cout ? "delai" : st.val;
-    $("v-eq").classList.toggle("eqlarge", LARGES.includes(st.val));
+    const c = cible(), x = specDe(c), cout = E.COUTS.includes(c.val), v = valE(), n = sim.n;
+    // valuation par agent : la case, puis l'agent dont on règle la valuation
+    $("eqparagent").checked = st.parAgent;
+    $("eqparagentbox").title = plain(tr("eq_paragent_hint"));
+    const va = $("eqvalagents"), a = agentVal();
+    va.hidden = !st.parAgent;
+    va.innerHTML = !st.parAgent ? "" : Array.from({ length: n }, (_, j) => `<button type="button" class="chip${j === a ? " on" : ""}" data-agent="${j}" ` +
+      `style="background:${avar(j)}" aria-pressed="${j === a}" title="${esc(tr("eq_valagent", { a: aname(j) }) + " : " + plain(tr("eq_val_" + valAgent(j).val)))}">${NAMES[j]}</button>`).join("");
+    va.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { st.agent = +b.dataset.agent; save(); renderControls(); if (C && C.sim === sim) renderIndicateurs(); }));
+    $("eqval").value = cout ? "delai" : c.val;
+    $("v-eq").classList.toggle("eqlarge", specsE().some(y => LARGES.includes(y.id)));
     $("eqdelai").hidden = !cout;
-    $("eqdelai").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.val));
-    const vn = "eq_valnote_" + st.val, vt = tr(vn);
+    $("eqdelai").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === c.val));
+    const vn = "eq_valnote_" + c.val, vt = tr(vn);
     $("eqvalnote").innerHTML = vt === vn ? "" : vt;
-    tex($("eqvaltex"), VAL_TEX[st.val]); $("eqvalbox").title = plain(tr("eq_val_hint_" + st.val));
+    const t = texVal(x);
+    tex($("eqvaltex"), t); $("eqvalbox").title = plain(tr("eq_val_hint_" + c.val) + (t[0] === "F" ? " " + tr("eq_val_gene") : ""));
+    const k = V.classeDe(x), bd = $("eqbadge");
+    bd.className = "eqbadge " + k; bd.textContent = tr("eq_cls_" + k); bd.title = plain(tr("eq_cls_hint_" + k));
+    $("eqverif").title = plain(tr("eq_verif_hint"));
+    renderParams(c); renderVerif();
     $("eqnotion").querySelectorAll("option").forEach(o => {
-      const why = E.pourquoiPas(st.val, o.value);
+      const why = E.pourquoiPas(v, o.value);
       o.disabled = !!why; o.title = why ? plain(tr(why)) : "";
     });
     $("eqnotion").value = st.notion;
-    tex($("eqnotiontex"), st.notion === "mms" && st.val === "part" ? "y_i(B_i) \\ge \\lfloor L/n \\rfloor / L" : NOTION_TEX[st.notion]);
-    $("eqnotionbox").title = plain(tr("eq_def_" + st.notion) + (cout && st.notion !== "ef" ? " " + tr("eq_def_delai") : ""));
+    tex($("eqnotiontex"), st.notion === "mms" && E.descr(v).part ? "y_i(B_i) \\ge \\lfloor L/n \\rfloor / L" : NOTION_TEX[st.notion]);
+    $("eqnotionbox").title = plain(tr("eq_def_" + st.notion) + (estCout() && st.notion !== "ef" ? " " + tr("eq_def_delai") : ""));
     $("eqnotiondef").innerHTML = st.notion === "couverture" ? tr("eq_couv_note") : "";
     $("eqech").value = st.echelle; $("eqech").title = plain(tr("eq_ech_hint_" + st.echelle));
     tex($("eqechtex"), ECH_TEX[st.echelle]); $("eqechbox").title = plain(tr("eq_ech_hint_" + st.echelle));
     $("eqw").value = st.w; $("eqw").max = MAX_T;
     $("eqwbox").classList.toggle("dim", st.echelle !== "fenetre");
-    $("eqfrisetitle").innerHTML = tr("eq_frise_title", { notion: nom(st.notion), val: tr("eq_val_" + st.val).toLowerCase() });
+    $("eqfrisetitle").innerHTML = tr("eq_frise_title", { notion: nom(st.notion), val: bas(nomVal()) });
   }
   function renderStatus() {
     if (!C) return;
     const L = [];                                         // seulement les avertissements ; rien sinon
     if (C.pas > 1) L.push(tr("eq_status_pas", { w: C.win, p: C.pas }));
-    if (Math.floor(tc) > MAX_T) L.push(tr("eq_cap", { max: MAX_T }));
+    const cap = maxT();
+    if (Math.floor(tc) > cap) L.push(cap < MAX_T ? tr("eq_cap_lent", { max: cap }) : tr("eq_cap", { max: MAX_T }));
     $("eqstatus").textContent = L.join(" ");
   }
   function flash(html, id) {
@@ -657,6 +804,8 @@ const EqUI = (() => {
   /* ---------- Mises à jour ---------- */
   /** Synthèse, matrice, courbe et état, à l'instant tCur */
   function renderViews() {
+    const het = hetero();
+    document.querySelectorAll("#v-eq .eqhetero").forEach(p => { p.hidden = !het; });
     renderSynthese(); renderMatrice(); drawCourbe(); renderLegendeCourbe(); drawMoyenne(); renderIndicateurs(); renderStatus();
     viewsT = tCur; viewsAt = performance.now(); viewsStale = false;
   }
@@ -664,8 +813,13 @@ const EqUI = (() => {
     if (!visible() || !C || C.sim !== sim) return;
     renderControls(); renderDroits(); drawFrise(); renderViews();
   }
-  /** Après un changement de réglage qui touche aux calculs : même horizon */
-  function changed() { save(); calcule(C && C.sim === sim ? C.T : horizon(tCur)); renderAll(); }
+  /** Après un changement de réglage qui touche aux calculs : même horizon (dans la limite de maxT(), qui dépend de la valuation) */
+  function changed() {
+    save();
+    tCur = Math.min(maxT(), Math.max(0, Math.floor(tc)));
+    calcule(Math.min(maxT(), C && C.sim === sim && C.T >= tCur ? C.T : horizon(tCur)));
+    renderAll();
+  }
   function choisirNotion(k) { st.notion = k; save(); renderControls(); drawFrise(); renderViews(); }
   /**
    * Une image de la lecture (appelée par le rendu d'app.js quand l'onglet est ouvert) : frise à chaque image ;
@@ -674,7 +828,7 @@ const EqUI = (() => {
    */
   function frame(t, live) {
     if (!visible()) return false;
-    tCur = Math.min(MAX_T, Math.max(0, Math.floor(t)));
+    tCur = Math.min(maxT(), Math.max(0, Math.floor(t)));
     if (!pret(tCur)) return false;
     drawFrise();
     if (viewsStale || tCur !== viewsT) {
@@ -688,7 +842,7 @@ const EqUI = (() => {
     if (st.droits === "contrat" && !E.contratValide(st.contrat, sim.n)) st.contrat = null;
     clearTimeout(recalc); recalc = 0;
     if (C && C.sim !== sim) C = null;
-    tCur = Math.min(MAX_T, Math.max(0, Math.floor(tc)));
+    tCur = Math.min(maxT(), Math.max(0, Math.floor(tc)));
     pret(tCur); renderAll();
   }
   /** Textes de l'onglet (langue) */
@@ -696,7 +850,7 @@ const EqUI = (() => {
     const o = tr("eq_droits_opts");
     $("eqdroits").innerHTML = E.DROITS.map(k => `<option value="${k}">${o[k]}</option>`).join("");
     $("eqdroits").value = st.droits;
-    renderNotions(); delete $("eqidtex").dataset.ok;
+    renderVals(); renderNotions(); delete $("eqidtex").dataset.ok;
     renderAll();
   }
 
@@ -750,14 +904,21 @@ const EqUI = (() => {
 
   function init() {
     load();
-    renderNotions();
+    renderVals(); renderNotions();
     // le délai : un seul choix du menu, moyen ou cumulé selon le bouton (on garde le dernier mode choisi)
     let modeDelai = st.val === "delai_cumul" ? "delai_cumul" : "delai";
-    $("eqval").addEventListener("change", e => { st.val = e.target.value === "delai" ? modeDelai : e.target.value; notionOk(); changed(); });
+    $("eqval").addEventListener("change", e => { const c = cible(); c.val = e.target.value === "delai" ? modeDelai : e.target.value; notionOk(); changed(); });
     $("eqdelai").addEventListener("click", e => {
-      const b = e.target.closest("button"); if (!b || b.dataset.v === st.val) return;
-      modeDelai = st.val = b.dataset.v; changed();
+      const b = e.target.closest("button"), c = cible(); if (!b || b.dataset.v === c.val) return;
+      modeDelai = c.val = b.dataset.v; changed();
     });
+    // valuation par agent : chacun part de la valuation globale (ou de la sienne, gardée)
+    $("eqparagent").addEventListener("change", e => {
+      st.parAgent = e.target.checked;
+      if (st.parAgent) for (let i = 0; i < sim.n; i++) valAgent(i);
+      notionOk(); changed();
+    });
+    $("eqverif").addEventListener("click", () => { $("eqverifbox").hidden = !$("eqverifbox").hidden; renderVerif(); });
     $("eqnotion").addEventListener("change", e => choisirNotion(e.target.value));
     $("eqech").addEventListener("change", e => { st.echelle = e.target.value; save(); renderControls(); drawFrise(); renderViews(); });
     $("eqdroits").addEventListener("change", e => { st.droits = e.target.value; changed(); });
@@ -780,8 +941,8 @@ const EqUI = (() => {
     cc.addEventListener("pointerleave", () => { hovC = null; tip(cc).hidden = true; drawCourbe(); });
     cc.addEventListener("click", () => { if (hovC && hovC.d) { st.w = hovC.d.win; st.echelle = "fenetre"; changed(); } });
     $("eqpngfrise").addEventListener("click", exportFrise);
-    $("eqpngcourbe").addEventListener("click", () => exportPng("c-eqcourbe", `${tr("eq_courbe_title")} · ${tr("eq_val_" + st.val)} · t = ${tCur}`, "equite_marge_w"));
-    $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${tr("eq_val_" + st.val)} · t = ${tCur}`, "equite_moyenne"));
+    $("eqpngcourbe").addEventListener("click", () => exportPng("c-eqcourbe", `${tr("eq_courbe_title")} · ${nomVal()} · t = ${tCur}`, "equite_marge_w"));
+    $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${nomVal()} · t = ${tCur}`, "equite_moyenne"));
   }
 
   return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; } };
