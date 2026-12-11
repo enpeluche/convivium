@@ -404,21 +404,24 @@ const Equite = (() => {
     const D = descr(val);
     if (D.ex) val = D.ex;                             // valuation existante : le calcul d'avant, à l'identique
     const n = tr.n, T = tr.T, res = resultat(n, T, val, "prefixe"), V = tampons(n, tr.x);
-    // garderP : valeurs v_i(B_j) de chaque instant, res.P[t·n² + i·n + j], pour la matrice d'envie sans rejeu (envie(res, t))
+    // garderP : valeurs de chaque instant, pour la matrice d'envie sans rejeu (envie(res, t), valeursEnT(res, t)) :
+    // v_i(B_j) dans res.P[t·n² + i·n + j], les retraits d'EF1 et d'EFX dans res.P1r et res.PXr (même place), S1 dans res.S1[t·n + j]
     const PP = res.P = garderP ? new Float64Array((T + 1) * n * n).fill(NaN) : null;
+    if (PP) { res.P1r = new Float64Array((T + 1) * n * n).fill(NaN); res.PXr = new Float64Array((T + 1) * n * n).fill(NaN); res.S1 = new Float64Array((T + 1) * n).fill(NaN); }
+    const garde = (t) => { PP.set(V.P, t * n * n); res.P1r.set(V.P1r, t * n * n); res.PXr.set(V.PXr, t * n * n); res.S1.set(V.S1, t * n); };
     if (!D.ex) {                                      // nouvelles valuations, ou une par agent : un moteur, un pas par instant
       const M = moteurDe(tr, D);
       M.reset(0);
       for (let k = 0; k < T; k++) {
         M.step(k); M.lire(V, k + 1); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
-        if (PP) PP.set(V.P, (k + 1) * n * n);
+        if (PP) garde(k + 1);
       }
       return res;
     }
     if (DIRECTES.includes(val)) {
       for (let t = 1; t <= T; t++) {
         valeursDirectes(tr, val, 0, t, V); marges(n, V, w, val, res, t); res.times.push(t);
-        if (PP) PP.set(V.P, t * n * n);
+        if (PP) garde(t);
       }
       return res;
     }
@@ -435,7 +438,7 @@ const Equite = (() => {
         RM[i].step(k, true); if (dl) R0[i].step(k, false);
       }
       valeursRejeu(tr, val, R, RM, R0, V); marges(n, V, w, val, res, k + 1); res.times.push(k + 1);
-      if (PP) PP.set(V.P, (k + 1) * n * n);
+      if (PP) garde(k + 1);
     }
     return res;
   }
@@ -443,6 +446,35 @@ const Equite = (() => {
   function envie(res, t) {
     const n = res.n, o = t * n * n, P = res.P;
     return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => P[o + i * n + j] - P[o + i * n + i]));
+  }
+  /** Valeurs gardées par un préfixe (garderP) à l'instant t : { P, P1r, PXr, S1 }, comme les tampons de marges() */
+  function valeursEnT(res, t) {
+    const n = res.n, a = t * n * n, b = a + n * n;
+    return { P: res.P.subarray(a, b), P1r: res.P1r.subarray(a, b), PXr: res.PXr.subarray(a, b), S1: res.S1.subarray(t * n, (t + 1) * n) };
+  }
+  /**
+   * Matrice d'une notion entre deux agents (PAIRES), à partir des valeurs V d'un instant (valeursEnT, ou instant()) :
+   * M[i][j] est l'opposé du terme en j de la marge de i (voir marges()), écrit avec les mêmes opérations, de sorte que
+   * max_j M[i][j] = −m_i exactement : la case la plus défavorable de la ligne i est l'opposée de la marge de la frise.
+   *   EF   v_i(B_j) − v_i(B_i)                    EF1  min_g v_i(B_j ∖ g) − v_i(B_i)    EFX  max_g v_i(B_j ∖ g) − v_i(B_i)
+   *   WEF  (w_i/w_j) v_i(B_j) − v_i(B_i) = w_i [v_i(B_j)/w_j − v_i(B_i)/w_i] : l'envie pondérée, dans l'unité de v_i
+   *   WEF1 (w_i/w_j) min_g v_i(B_j ∖ g) − v_i(B_i)
+   *   EQ   v_j(B_j) − v_i(B_i)                    EQ1  min_g v_j(B_j ∖ g) − v_i(B_i)   (valuations directes)
+   * k = null : l'envie brute v_i(B_j) − v_i(B_i), quelle que soit la notion. Diagonale : NaN (pas de comparaison).
+   */
+  function matricePaires(k, V, w, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const pii = V.P[i * n + i], L = [];
+      for (let j = 0; j < n; j++) {
+        if (j === i) { L.push(NaN); continue; }
+        const q = i * n + j, r = w[i] / w[j];
+        L.push(k === "ef1" ? V.P1r[q] - pii : k === "efx" ? V.PXr[q] - pii : k === "wef" ? r * V.P[q] - pii : k === "wef1" ? r * V.P1r[q] - pii
+          : k === "eq" ? V.P[j * n + j] - pii : k === "eq1" ? V.S1[j] - pii : V.P[q] - pii);
+      }
+      out.push(L);
+    }
+    return out;
   }
 
   /* ---------- Moteurs : { reset(a), step(k), lire(V, b) }, comme ceux de valuations.js ---------- */
@@ -554,7 +586,7 @@ const Equite = (() => {
     const n = tr.n, V = tampons(n, tr.x);
     valeursIntervalle(tr, val, a, t, V, null);
     const env = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => V.P[i * n + j] - V.P[i * n + i]));
-    return { a, t, P: V.P, PM: V.PM, P1a: V.P1a, P1r: V.P1r, PXr: V.PXr, marges: marges(n, V, w, val, null, t), envie: env };
+    return { a, t, P: V.P, PM: V.PM, P1a: V.P1a, P1r: V.P1r, PXr: V.PXr, S1: V.S1, marges: marges(n, V, w, val, null, t), envie: env };
   }
 
   /* ---------- Échelle « en moyenne » : moyenne cumulée des marges des préfixes ----------
@@ -802,7 +834,7 @@ const Equite = (() => {
 
   return { VALUATIONS, TOUTES, DIRECTES, COUTS, DROITS, ECHELLES, NOTIONS, FAMILLES, PAIRES, EPS, format, notionsPour, pourquoiPas, violee, droits, contratValide,
     descr, heterogene, horizonMax,
-    trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
+    trajectoire, Rejeu, prefixe, fenetres, instant, moyenne, envie, valeursEnT, matricePaires, synthese, indexSynthese, syntheseJusqua, nbJusqua, pasFenetres, finsFenetres,
     coutFenetre, taillesFenetres, fraction, fenetresExactes, dPeriodique, indicateurs, rtv, rtvAgents, aireN, airesIdentite, rejouer, utilesFormuleClose };
 })();
 if (typeof module === "object" && module && module.exports) module.exports = Equite;   // Node (tests) ; sans effet dans la page

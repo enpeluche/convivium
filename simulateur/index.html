@@ -336,6 +336,8 @@
           </div>
           <div class="chead eqmhead">
             <span class="eqtl"><span class="ctitle" id="eqmattitle"></span><span class="eqinfo" id="eqmatinfo" role="img" tabindex="0" hidden>i</span></span>
+            <!-- l'ancien affichage : v_i(B_j) − v_i(B_i), quelle que soit la notion -->
+            <label class="toggle small eqbrute" id="eqbrutebox"><input type="checkbox" id="eqbrute"><span data-i18n="eq_brute">envie brute</span></label>
           </div>
           <!-- légende commune (couleurs-equite.js, remplie par equite-ui.js) : les mots, la barre, les repères −1, 0, 1 et 5,
                l'unité ; de la hauteur de la ligne des lettres de la matrice -->
@@ -348,6 +350,8 @@
             <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
           </div>
           <table class="res eqmat" id="eqmat"></table>
+          <!-- notion sans comparaison par paires : la matrice est masquée, à la même place et de la même largeur -->
+          <p class="hint eqmatvide" id="eqmatvide" data-i18n="eq_mat_vide" hidden>pas de comparaison par paires pour cette notion</p>
         </div>
       </div>
 

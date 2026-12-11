@@ -34,7 +34,7 @@ const EqUI = (() => {
   const VIEWS_MS = 250;                // synthèse, matrice : au plus 4 fois par seconde pendant la lecture
   // val, params : la valuation globale et ses réglages ; parAgent, vals : une valuation { val, params } par agent
   const DEF = { val: "comptage", params: {}, parAgent: false, vals: [], droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop",
-    agent: 0, verifT: 7 };
+    agent: 0, verifT: 7, brute: false };
   const st = { ...DEF, params: {}, vals: [] };
   let C = null;                        // calculs, voir calcule()
   let tCur = 0;                        // instant affiché : ⌊t⌋ de la lecture, plafonné à maxT()
@@ -68,6 +68,7 @@ const EqUI = (() => {
       if (E.ECHELLES.includes(o.echelle)) st.echelle = o.echelle;
       if (Number.isInteger(o.w) && o.w >= 1 && o.w <= MAX_T) st.w = o.w;
       if (E.NOTIONS.includes(o.notion)) st.notion = o.notion;
+      st.brute = o.brute === true;
       if (Number.isInteger(o.agent) && o.agent >= 0) st.agent = o.agent;
     } catch (e) { /* stockage indisponible */ }
   }
@@ -394,7 +395,7 @@ const EqUI = (() => {
   }
 
   /* =============================================================================
-     3. Matrice d'envie à l'instant t : M[i][j] = v_i(B_j) − v_i(B_i)
+     3. Matrice d'envie à l'instant t, selon la notion (EF, EF1, EFX, WEF, WEF1, EQ, EQ1), ou brute : v_i(B_j) − v_i(B_i)
      ============================================================================= */
   let sonde = null;
   /** Largeur du texte s, en em (police de la page, chiffres à chasse fixe) */
@@ -405,18 +406,30 @@ const EqUI = (() => {
   }
   /** Largeur approchée d'un nombre écrit, pour choisir le plus large (la virgule et le point sont étroits) */
   const approx = s => s.length - 0.58 * (s.split(/[,.]/).length - 1);
+  /** La matrice suit la notion choisie si elle compare deux agents (EF, EF1, EFX, WEF, WEF1, EQ, EQ1), sinon elle est
+      masquée ; « envie brute » : l'ancien affichage, v_i(B_j) − v_i(B_i), quelle que soit la notion */
+  const notionPaires = () => E.PAIRES.includes(st.notion) && E.notionsPour(C.v).includes(st.notion);
   function renderMatrice() {
-    const n = C.traj.n, t = tCur, fen = st.echelle === "fenetre", a = fen ? Math.max(0, t - C.win) : 0;
-    // préfixe : les valeurs gardées par le calcul (sans rejeu) ; fenêtre : rejeu des seuls biens de [a, t)
-    const env = t < 1 ? Array.from({ length: n }, () => Array(n).fill(0)) : fen ? E.instant(C.traj, C.v, C.w, a, t).envie : E.envie(C.pre, t);
-    // case : la valeur d'envie écrite ; fond : la marge EF de i envers j, −envie ; diagonale : pas de valeur (gris)
+    const n = C.traj.n, t = tCur, fen = st.echelle === "fenetre", a = fen ? Math.max(0, t - C.win) : 0, k = st.notion, brute = st.brute;
+    const tab = $("eqmat"), vis = brute || notionPaires();
+    $("eqfm").style.setProperty("--n", n);                    // largeur de la matrice, ou de la mention qui la remplace
+    $("eqbrute").checked = brute;
+    $("eqmattitle").innerHTML = brute ? tr("eq_mat_title_brute") : tr("eq_mat_title", { notion: nom(k) });
+    tab.hidden = !vis; $("eqmatvide").hidden = vis;
+    const ou = fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t });
+    if (!vis) { info("eqmatinfo", [ou]); return; }
+    // valeurs de l'instant t : gardées par le calcul du préfixe (sans rejeu) ; fenêtre : rejeu des seuls biens de [a, t).
+    // Case (i, j) : l'opposé du terme en j de la marge de i (Equite.matricePaires) : la plus défavorable de la ligne i
+    // est l'opposée de la marge de i dans la frise. Fond : la marge, −valeur ; diagonale : pas de valeur (gris).
+    const V = t < 1 ? null : fen ? E.instant(C.traj, C.v, C.w, a, t) : E.valeursEnT(C.pre, t);
+    const M = V ? E.matricePaires(brute ? null : k, V, C.w, n) : Array.from({ length: n }, () => Array(n).fill(0));
     let h = `<colgroup><col class="ch">${'<col class="cv">'.repeat(n)}</colgroup>` +
       `<thead><tr><th class="corner">${tr("eq_mat_corner")}</th>${Array.from({ length: n }, (_, j) => `<th>${chipName(j)}</th>`).join("")}</tr></thead><tbody>`;
     let long = "";
     for (let i = 0; i < n; i++) {
       h += `<tr data-agent="${i}"><th>${chipName(i)}</th>`;
       for (let j = 0; j < n; j++) {
-        const v = env[i][j];
+        const v = M[i][j];
         if (i === j) { h += `<td class="diag" style="background:${fondMarge(NaN)}">—</td>`; continue; }
         const txt = fmt(v), lab = tr("eq_mat_tip", { i: aname(i), j: aname(j), e: txt, m: fmt(-v) });
         if (approx(txt) > approx(long)) long = txt;
@@ -424,14 +437,12 @@ const EqUI = (() => {
       }
       h += "</tr>";
     }
-    const tab = $("eqmat");
     tab.innerHTML = h + "</tbody>";
-    tab.style.setProperty("--n", n);
     // police : 12 px, moins si le plus large nombre ne tient pas dans la case (côté --eqh, moins 2 × 2 px de bord et de marge)
     const em = long ? largeurEm(long) : 0, place = hLigne() - 8;
     tab.style.setProperty("--eqfs", (em > 0 ? Math.max(7, Math.min(12, Math.floor(2 * place / em) / 2)) : 12) + "px");
-    $("eqmattitle").innerHTML = tr("eq_mat_title");
-    info("eqmatinfo", [tr(estCout() ? "eq_mat_hint_c" : "eq_mat_hint_v"), fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t })]);
+    info("eqmatinfo", [tr(brute ? "eq_mat_f_brute" : "eq_mat_f_" + k), brute ? tr("eq_mat_lien_brute") : tr("eq_mat_lien"),
+      !brute && st.echelle === "moyenne" && tr("eq_mat_moy"), estCout() && tr("eq_ind_hint_cout"), ou]);
   }
 
   /* =============================================================================
@@ -779,6 +790,7 @@ const EqUI = (() => {
     const k = V.classeDe(x), bd = $("eqbadge");
     bd.className = "eqbadge " + k; bd.textContent = tr("eq_cls_" + k); bd.title = plain(tr("eq_cls_hint_" + k));
     $("eqverif").title = plain(tr("eq_verif_hint"));
+    $("eqbrutebox").title = plain(tr("eq_brute_hint"));
     renderParams(c); renderVerif();
     $("eqnotion").querySelectorAll("option").forEach(o => {
       const why = E.pourquoiPas(v, o.value);
@@ -922,6 +934,7 @@ const EqUI = (() => {
       notionOk(); changed();
     });
     $("eqverif").addEventListener("click", () => { $("eqverifbox").hidden = !$("eqverifbox").hidden; renderVerif(); });
+    $("eqbrute").addEventListener("change", e => { st.brute = e.target.checked; save(); if (C && C.sim === sim) renderMatrice(); });
     $("eqnotion").addEventListener("change", e => choisirNotion(e.target.value));
     $("eqech").addEventListener("change", e => { st.echelle = e.target.value; save(); renderControls(); drawFrise(); renderViews(); });
     $("eqdroits").addEventListener("change", e => { st.droits = e.target.value; changed(); });
@@ -948,6 +961,7 @@ const EqUI = (() => {
     $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${nomVal()} · t = ${tCur}`, "equite_moyenne"));
   }
 
-  // frise : géométrie du dernier tracé (tests : hauteur des lignes)
-  return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; }, get frise() { return F && { rh: F.rh, T0: F.T0, n: F.n }; } };
+  // frise : géométrie du dernier tracé et marges affichées à l'instant t (tests : alignement, matrice selon la notion)
+  return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; },
+    get frise() { return F && { rh: F.rh, T0: F.T0, n: F.n, t: F.t, k: F.k, m: F.times.length ? Array.from({ length: F.n }, (_, i) => F.M[F.t * F.n + i]) : null }; } };
 })();

@@ -595,6 +595,9 @@ table.edit.eqw input { width: 5rem; }
 .eqfhead { grid-area: 1 / 1; padding-bottom: 8px; }
 .eqmhead { grid-area: 1 / 2; padding-bottom: 8px; }
 .eqfhead, .eqmhead { align-self: end; min-height: 30px; }
+/* l'en-tête de la matrice (titre selon la notion, « envie brute ») ne fixe pas la largeur de sa colonne : c'est la
+   matrice, ou la mention qui la remplace, de même largeur ; changer de notion ne déplace rien */
+.eqmhead { contain: inline-size; row-gap: 4px; }
 .eqfbody { grid-area: 3 / 1; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 6px; min-width: 0; }
 .eqfchips { display: grid; grid-auto-rows: var(--eqh); }
 .eqfchips .eqfrow { display: flex; align-items: center; justify-content: center; }
@@ -613,6 +616,11 @@ table.edit.eqw input { width: 5rem; }
 /* matrice : cases carrées de côté --eqh, ligne des lettres de hauteur --hc */
 table.res.eqmat { grid-area: 2 / 2 / 4 / 3; table-layout: fixed; border-collapse: separate; border-spacing: 0;
   width: calc(3.4rem + var(--n, 3) * var(--eqh)); font-size: var(--eqfs, 12px); }
+table.res.eqmat[hidden] { display: none; }
+.eqmatvide { grid-area: 2 / 2 / 4 / 3; width: calc(3.4rem + var(--n, 3) * var(--eqh)); margin: 0; padding-top: calc(var(--hc) + 6px); font-size: 0.8rem; color: var(--muted); }
+.eqmatvide[hidden] { display: none; }
+.eqbrute { gap: 5px; font-size: 0.78rem; color: var(--muted); }
+.eqbrute input { width: 14px; height: 14px; }
 table.res.eqmat col.ch { width: 3.4rem; }
 table.res.eqmat col.cv { width: var(--eqh); }
 table.res.eqmat thead tr { height: var(--hc); }
