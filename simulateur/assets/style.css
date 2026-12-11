@@ -545,14 +545,11 @@ table.res td.pos { color: var(--minus); } table.res td.neg { color: var(--plus);
 .pill.mes { color: var(--muted); }
 .pill.mes select { width: auto; padding: 1px 4px; font-size: 0.82rem; border: 0; background: transparent; }
 
-/* ---------- Équité : échelle divergente (violée rouge, 0 gris, respectée bleu), courbes par notion ----------
-   Diverging et catégoriel : palette de référence validée (bleu ↔ rouge, milieu gris ; six premiers emplacements). */
-:root {
-  --eq-neg: var(--minus); --eq-mid: #efefef; --eq-pos: #257de0;
-  --eqs1: #257de0; --eqs2: #f47230; --eqs3: #00b894; --eqs4: #f2a600; --eqs5: #ee7fac; --eqs6: #008a17;
-}
+/* ---------- Équité : courbes par notion (palette catégorielle de référence, six premiers emplacements).
+   Les fonds des cases (synthèse, frise, matrice) : une seule échelle, dans couleurs-equite.js. */
+:root { --eqs1: #257de0; --eqs2: #f47230; --eqs3: #00b894; --eqs4: #f2a600; --eqs5: #ee7fac; --eqs6: #008a17; }
 @media (prefers-color-scheme: dark) {
-  :root { --eq-mid: #383838; --eq-pos: #338ced; --eqs1: #338ced; --eqs2: #e76624; --eqs3: #00a888; --eqs4: #d28e05; --eqs5: #e24d8b; --eqs6: #0aac23; }
+  :root { --eqs1: #338ced; --eqs2: #e76624; --eqs3: #00a888; --eqs4: #d28e05; --eqs5: #e24d8b; --eqs6: #0aac23; }
 }
 /* Équité : réglages sur toute la largeur, puis deux colonnes (3/5 et 2/5) : frise | matrice, synthèse | courbe en w,
    moyenne cumulée | indicateurs ; une seule colonne quand l'onglet a moins de 900 px de large (requête de conteneur).
@@ -586,44 +583,77 @@ table.edit.eqw td.w { font-weight: 600; text-align: right; padding-right: 6px; f
 table.edit.eqw th:last-child { text-align: right; padding-right: 6px; }
 table.edit.eqw input { width: 5rem; }
 .eqstatus { padding-top: 8px; border-top: 1px solid var(--line); }
-.chartbox.frise { height: calc(var(--rows, 5) * 30px + 34px); }
-/* légende de la frise : barre verticale à droite, de la hauteur des lignes d'agents (cases de 30 px, à 7 px du haut) */
-.frisewrap { display: flex; align-items: flex-start; gap: 12px; }
-.frisewrap .chartbox { flex: 1; min-width: 0; }
-.eqscale { position: relative; flex: none; display: grid; grid-template-columns: 10px var(--numw) auto; grid-template-rows: 1fr 1fr; column-gap: 6px; height: calc(var(--rows, 5) * 30px - 2px); margin-top: 7px; font-size: 0.8rem; line-height: 1.1; color: var(--muted); font-variant-numeric: tabular-nums; }
-.eqscale i { grid-column: 1; grid-row: 1 / 3; border-radius: 5px; border: 1px solid var(--line); }
-.eqscale b { font-weight: 600; color: var(--fg); grid-column: 2; }
-.eqscale span { grid-column: 3; }
-.eqscale .hi { grid-row: 1; align-self: start; }
-.eqscale .lo { grid-row: 2; align-self: end; }
-.eqscale .zero { position: absolute; left: -2px; display: flex; align-items: center; gap: 4px; transform: translateY(50%); font-style: normal; line-height: 1; color: var(--fg); pointer-events: none; }
-.eqscale .zero s { width: 14px; height: 2px; background: var(--fg); border-radius: 1px; }
-.eqscale .zero[hidden] { display: none; }
-/* synthèse : colonnes fixes (la notion, puis six colonnes de nombres égales), défilement horizontal si l'onglet est trop étroit */
-table.res.eqsyn { table-layout: fixed; min-width: calc(6.2rem + 6 * (var(--numw) + 12px)); }
-table.res.eqsyn col.cn { width: 6.2rem; }
-table.res.eqsyn th, table.res.eqsyn td { padding-left: 6px; padding-right: 6px; }
-table.res.eqsyn th { text-align: center; white-space: normal; line-height: 1.2; vertical-align: bottom; }
-table.res.eqsyn td.num { text-align: right; overflow: hidden; }
-table.res.eqsyn tbody tr { cursor: pointer; }
-table.res.eqsyn tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-table.res.eqsyn td.viol { color: var(--minus); font-weight: 600; }
-table.res.eqsyn td.okc { color: var(--muted); }
-table.res.eqsyn .muted { font-weight: 400; }
-/* matrice : n colonnes de nombres de même largeur fixe */
-table.res.eqmat { table-layout: fixed; width: calc(3.4rem + var(--n, 3) * (var(--numw) + 8px)); }
+/* ---------- Frise et matrice d'envie : une même grille ----------
+   colonnes : frise | matrice ; lignes : titres | légende et lettres des colonnes (--hc) | une ligne --eqh par agent.
+   --eqh : hauteur d'une ligne d'agent, de la frise comme de la matrice, et côté des cases carrées de la matrice ;
+   44 px : « −305 » et « −72,0 » y tiennent en 12 px ; 60 px pour les grandes valeurs (.eqlarge : aires, sommes de carrés).
+   La police des cases de la matrice s'ajuste (equite-ui.js) pour que le plus long nombre tienne sans déborder. */
+/* trop étroit pour la frise (320 px au moins) et la matrice côte à côte : défilement horizontal, l'alignement est gardé */
+.eqfmgrid { --eqh: 44px; --hc: 44px; --ax: 24px; display: grid; grid-template-columns: minmax(320px, 1fr) auto;
+  grid-template-rows: auto var(--hc) auto; column-gap: 22px; align-items: start; overflow-x: auto; scrollbar-width: thin; }
+.equite.eqlarge .eqfmgrid { --eqh: 60px; }
+.eqfhead { grid-area: 1 / 1; padding-bottom: 8px; }
+.eqmhead { grid-area: 1 / 2; padding-bottom: 8px; }
+.eqfhead, .eqmhead { align-self: end; min-height: 30px; }
+.eqfbody { grid-area: 3 / 1; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 6px; min-width: 0; }
+.eqfchips { display: grid; grid-auto-rows: var(--eqh); }
+.eqfchips .eqfrow { display: flex; align-items: center; justify-content: center; }
+.eqfchips .chip { width: 22px; height: 22px; font-size: 0.78rem; }
+.chartbox.frise { height: calc(var(--rows, 5) * var(--eqh) + var(--ax)); }
+/* légende commune : mots, barre, repères −1, 0, 1, 5 (positions : CouleursEquite.LEGENDE), puis l'unité */
+.eqscale { grid-area: 2 / 1; height: var(--hc); display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: end;
+  max-width: 460px; margin-left: 44px; font-size: 0.74rem; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.eqsbar { position: relative; height: 100%; min-width: 210px; }   /* 210 px : les trois mots ne se chevauchent pas */
+.eqsbar > * { position: absolute; }
+.eqsbar .w { top: 3px; white-space: nowrap; transform: translateX(-50%); }
+.eqsbar i { left: 0; right: 0; top: 18px; height: 9px; border-radius: 5px; border: 1px solid var(--line); }
+.eqsbar b { top: 31px; font-weight: 600; color: var(--fg); transform: translateX(-50%); }
+.eqsbar b::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 5px; background: var(--fg); }
+.eqscale .u { padding-bottom: 2px; white-space: nowrap; }
+/* matrice : cases carrées de côté --eqh, ligne des lettres de hauteur --hc */
+table.res.eqmat { grid-area: 2 / 2 / 4 / 3; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  width: calc(3.4rem + var(--n, 3) * var(--eqh)); font-size: var(--eqfs, 12px); }
 table.res.eqmat col.ch { width: 3.4rem; }
-table.res.eqmat th, table.res.eqmat td { text-align: right; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
-table.res.eqmat thead th:not(:first-child) { text-align: center; }
+table.res.eqmat col.cv { width: var(--eqh); }
+table.res.eqmat thead tr { height: var(--hc); }
+table.res.eqmat tbody tr { height: var(--eqh); }
+table.res.eqmat th, table.res.eqmat td { padding: 0 2px; border: 0; overflow: hidden; white-space: nowrap; }
+table.res.eqmat thead th { vertical-align: middle; text-align: center; font-size: 0.74rem; }
 table.res.eqmat thead th:first-child, table.res.eqmat tbody th { text-align: left; }
 table.res.eqmat th.corner { color: var(--muted); font-weight: 450; }
-table.res.eqmat td { color: var(--fg); border: 2px solid var(--panel); border-radius: 4px; }
+table.res.eqmat td { height: var(--eqh); box-sizing: border-box; text-align: center; color: var(--fg); border: 2px solid var(--panel); border-radius: 6px; background-clip: padding-box; }
 table.res.eqmat td.diag { color: var(--muted); }
+table.res.eqmat tbody tr:hover { background: none; }
 table.res.eqmat .nm { font-weight: 450; }
-/* notes sous les réglages : délai moyen ou cumulé, avertissements, notion propre au modèle */
+.eqsonde { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap; font-size: 100px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Synthèse : cases centrées, chiffres à chasse fixe, fond selon la marge ou le taux de violation ----------
+   Au-delà du cadre : défilement, ligne d'en-tête et colonne des notions fixes (rien ne change tant qu'il tient). */
+.tablewrap.eqsynwrap { max-height: min(80vh, 40rem); overflow: auto; scrollbar-width: thin; }
+table.res.eqsyn { table-layout: fixed; border-collapse: separate; border-spacing: 0; min-width: calc(6.2rem + 6 * (var(--numw) + 12px)); }
+table.res.eqsyn col.cn { width: 6.2rem; }
+table.res.eqsyn th, table.res.eqsyn td { padding-left: 6px; padding-right: 6px; text-align: center; }
+table.res.eqsyn th { white-space: normal; line-height: 1.2; vertical-align: bottom; background: var(--panel); }
+table.res.eqsyn thead { position: sticky; top: 0; z-index: 2; }
+table.res.eqsyn tbody td:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+table.res.eqsyn thead th:first-child { position: sticky; left: 0; z-index: 3; }
+table.res.eqsyn td.num { overflow: hidden; color: var(--fg); border: 2px solid var(--panel); border-radius: 6px; background-clip: padding-box; }
+table.res.eqsyn tbody tr { cursor: pointer; }
+table.res.eqsyn tbody tr:hover, table.res.eqsyn tbody tr.hl { background: none; }
+table.res.eqsyn tbody tr:hover td:first-child { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+table.res.eqsyn tbody tr.sel td:first-child { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 3px 0 0 var(--accent); }
+table.res.eqsyn .muted { font-weight: 400; }
+
+/* ---------- Icône « i » : les notes d'une carte, dans une infobulle (le texte ne s'affiche pas sous la carte) ---------- */
+.eqtl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.chead > .eqtl { margin-right: auto; }
+.eqinfo { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid currentColor; color: var(--muted); font: italic 600 11px/1 Georgia, serif; cursor: help; user-select: none; }
+.eqinfo[hidden] { display: none; }
+.eqinfo.warn { color: var(--warn); }
+.eqinfo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .eqopt .seg.eqdelai { justify-self: start; }
-.eqopt .eqnote { margin: 0; font-size: 0.8rem; line-height: 1.3; }
-.eqopt .eqnote:empty { display: none; }
 #eqnotion optgroup, #eqval optgroup { font-style: normal; font-weight: 600; color: var(--muted); }
 #eqnotion option, #eqval option { color: var(--fg); font-weight: 400; }
 #eqnotion option:disabled { color: var(--muted); }
@@ -653,7 +683,6 @@ table.res.eqmat .nm { font-weight: 450; }
 .eqverifbox td.no { color: var(--minus); font-weight: 600; }
 .eqverifbox .eqvex { margin: 0; line-height: 1.35; }
 .eqverifbox .eqvex b { font-weight: 600; }
-.eqhetero { color: var(--warn); }
 #eqsynabs:empty, #eqsynnote:empty, #eqmoynote:empty { display: none; }
 /* indicateurs (sans verdict) et identité des aires */
 table.res.eqindtab { table-layout: fixed; }
@@ -677,7 +706,7 @@ table.res.eqidtab th { font-weight: 450; text-align: left; white-space: normal; 
 table.res.eqidtab td.op { width: 1.2em; text-align: center; color: var(--muted); }
 table.res.eqidtab td.num { text-align: right; font-weight: 600; white-space: nowrap; }
 table.res.eqidtab tr.gap > * { border-top: 1px solid var(--line-strong); }
-table.res.eqindtab td.num, table.res.eqidtab td.num, table.res.eqsyn td.num { font-variant-numeric: tabular-nums; }
+table.res.eqindtab td.num, table.res.eqidtab td.num, table.res.eqsyn td, table.res.eqmat td { font-variant-numeric: tabular-nums; }
 .tip i.key { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 .tip .pct { padding-left: 10px; min-width: 4.5em; text-align: right; }
 .tip .v.minus { color: var(--minus); }
