@@ -6,7 +6,8 @@
    3. Cases de la matrice carrées (à 1 px près), et aucun nombre ne déborde de sa case.
    4. Non-régression : les valeurs affichées (synthèse, matrice, indicateurs, identité) sont celles d'avant la refonte
       (tests/reference/equite-affichage.json, relevées sur 36 réglages).
-   Lancer :  node --test tests/*.test.js   (2 à 4 : Playwright, s'il est installé ; sinon sautés, et ils le disent)
+   5. Unité des écarts convexes : instants à la puissance p, en exposant (p = 4 : instants⁴, pas instants^4,00).
+   Lancer :  node --test tests/*.test.js   (2 à 5 : Playwright, s'il est installé ; sinon sautés, et ils le disent)
    ============================================================================= */
 "use strict";
 
@@ -198,6 +199,26 @@ test("4. Non-régression : toutes les valeurs affichées sont celles d'avant la 
         assert.deepEqual(v.mat, r.mat, `${qui} : matrice`);
         assert.deepEqual(v.ind, r.ind, `${qui} : indicateurs`);
         assert.deepEqual(v.id, r.id, `${qui} : identité`);
+      }
+      assert.deepEqual(errs, []);
+      await p.close();
+    }
+  } finally { await b.close(); }
+});
+
+test("5. Unité des écarts convexes : exposant p écrit en exposant (instants⁴), ^p s'il n'est pas entier", { skip }, async () => {
+  const b = await pw.chromium.launch();
+  try {
+    for (const [lang, u] of [["fr", "instants"], ["en", "steps"]]) {
+      const { p, errs } = await ouvrir(b, "fam5", 1440);
+      if (lang === "en") { await p.goto(PAGE + "?scenario=fam5&lang=en"); await p.waitForTimeout(400); await p.click("#tab-eq"); await p.waitForTimeout(200); }
+      await regler(p, { val: "ecarts", ech: "prefixe", t: 300 });
+      const lire = () => p.evaluate(() => [document.getElementById("eqscaleu").textContent, document.getElementById("eqsyntitle").textContent]);
+      for (const [pv, attendu] of [["1", u], ["2", u + "²"], ["4", u + "⁴"], ["12", u + "¹²"], ["2.5", u + (lang === "en" ? "^2.5" : "^2,5")]]) {
+        await p.fill("#eqp-p", pv); await p.press("#eqp-p", "Enter"); await p.waitForTimeout(300);
+        const [legende, titre] = await lire();
+        assert.equal(legende, attendu, `${lang}, p = ${pv} : légende`);
+        assert.ok(titre.includes(attendu + ")"), `${lang}, p = ${pv} : titre « ${titre} »`);
       }
       assert.deepEqual(errs, []);
       await p.close();
