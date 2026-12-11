@@ -13,8 +13,13 @@
    de la valuation choisie sont affichés. « Par agent » : chaque agent a sa valuation (et ses réglages) et juge avec elle.
    Rejeu à mémoire δ < 1 de l'aire ou du pic (plus coûteux) : l'horizon analysé est plafonné, et on le dit.
 
+   Présentation : une seule échelle de couleur (couleurs-equite.js) pour la synthèse, la frise et la matrice, en fond de
+   case (la valeur reste écrite). La frise et la matrice partagent une grille : la ligne de l'agent i a le même haut et la
+   même hauteur --eqh des deux côtés. Les notes des cartes sont dans l'infobulle d'une icône « i » à côté du titre.
+
    Chargé avant app.js : il n'utilise les globales d'app.js (sim, state, tr, fmt, $, esc, avar, acol, aname, chipName,
-   NAMES, fracStr, download, stamp, windowRange, jump, Charts, TEX_MACROS) qu'une fois la page démarrée.
+   NAMES, fracStr, download, stamp, windowRange, jump, Charts, TEX_MACROS) qu'une fois la page démarrée ; couleurs-equite.js
+   (CouleursEquite) est chargé avant lui.
    Réglages sauvegardés à part (localStorage EQ_STORE) : la sauvegarde et les liens du simulateur sont inchangés.
    ============================================================================= */
 "use strict";
@@ -182,47 +187,34 @@ const EqUI = (() => {
     st.notion = "wprop";
   }
 
-  /* ---------- Couleurs : échelle divergente rouge (violée), gris (0), bleu (respectée) ---------- */
-  function rgb(c) {
-    c = String(c).trim();
-    if (c[0] === "#") {
-      if (c.length === 4) c = "#" + [...c.slice(1)].map(h => h + h).join("");
-      const v = parseInt(c.slice(1, 7), 16);
-      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-    }
-    const m = c.match(/\d+(\.\d+)?/g);
-    return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
+  /* ---------- Couleurs : l'échelle unique de l'onglet (couleurs-equite.js), en fond de case ----------
+     Marges : rouge (violée), orange (de justesse : moins d'un service de marge), vert (respectée) ; taux de violation :
+     vert (0 %), orange, rouge ; gris : pas de valeur. Le thème (clair, sombre) est relu à chaque rendu. */
+  const CE = CouleursEquite;
+  let theme = "clair";
+  const fondMarge = m => CE.marge(m, theme), fondTaux = f => CE.taux(f, theme);
+  /** Légende commune de la frise et de la matrice : les trois mots, la barre, les repères (−1, 0, 1, 5) et l'unité */
+  function renderLegende() {
+    const pc = p => (100 * p).toFixed(2) + "%";
+    // chaque mot centré sur son segment (violée, de justesse, respectée), même s'il est plus large que lui
+    $("eqsbar").innerHTML = CE.MOTS.map(([k, a, b]) => `<span class="w" style="left:${pc((a + b) / 2)}">${tr(k)}</span>`).join("") +
+      `<i style="background:${CE.degrade(theme)}"></i>` + CE.REPERES.map(m => `<b style="left:${pc(CE.position(m))}">${fmtRep(m)}</b>`).join("");
+    $("eqscaleu").textContent = unite();
   }
-  const mix = (a, b, f) => `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
-  function palette() { return { neg: rgb(Charts.css("--eq-neg")), mid: rgb(Charts.css("--eq-mid")), pos: rgb(Charts.css("--eq-pos")) }; }
-  /** Bornes de l'échelle : la pire violation (min ≤ 0) et la plus grande marge respectée (max ≥ 0).
-      Les deux côtés partagent la même intensité S = max(|min|, max) : le côté qui domine se voit plus foncé. */
-  function bornes(vals, k) {
-    let neg = 0, pos = 0;
-    for (const m of vals) { if (!Number.isFinite(m)) continue; if (E.violee(k, m)) neg = Math.max(neg, -m); else pos = Math.max(pos, m); }
-    const S = Math.max(neg, pos) || 1;
-    return { neg: S, pos: S, min: -neg, max: pos };
-  }
-  // intensité d'un écart a ≥ 0 à 0 : une violation est toujours bien visible (au moins 30 % de rouge), même minuscule
-  const rouge = (a, sc, P, cap = 1) => mix(P.mid, P.neg, cap * (0.3 + 0.7 * Math.sqrt(Math.min(1, a / sc.neg))));
-  const bleu = (a, sc, P, cap = 1) => mix(P.mid, P.pos, cap * (0.15 + 0.85 * Math.sqrt(Math.min(1, a / sc.pos))));
-  /** Couleur d'une marge */
-  function couleur(m, k, sc, P, cap = 1) {
-    if (!Number.isFinite(m)) return null;
-    if (E.violee(k, m)) return rouge(-m, sc, P, cap);
-    if (m <= E.EPS) return mix(P.mid, P.mid, 0);
-    return bleu(m, sc, P, cap);
-  }
-  /** Dégradé de la légende, proportionnel : de la pire violation (en bas) à la plus grande marge (en haut), le 0 à sa place.
-      Renvoie le dégradé CSS, ses arrêts { c, p } (p de 0 en bas à 1 en haut, pour le PNG) et la position z du 0. */
-  function gradient(sc, P) {
-    const span = sc.max - sc.min, mid = mix(P.mid, P.mid, 0);
-    if (!(span > 0)) return { bg: mid, stops: [{ c: mid, p: 0 }, { c: mid, p: 1 }], z: null };
-    const z = -sc.min / span, N = 24, stops = [];
-    if (z > 0) for (let s = 0; s <= N; s++) stops.push({ c: rouge(-sc.min * (1 - s / N), sc, P), p: Math.max(0, z - 0.006) * s / N });
-    stops.push({ c: mid, p: z });
-    if (z < 1) for (let s = 0; s <= N; s++) stops.push({ c: bleu(sc.max * s / N, sc, P), p: Math.min(1, z + 0.006) + (1 - Math.min(1, z + 0.006)) * s / N });
-    return { bg: `linear-gradient(0deg, ${stops.map(s => `${s.c} ${(100 * s.p).toFixed(2)}%`).join(", ")})`, stops, z };
+  /** Un repère de la légende : entier, signe moins typographique */
+  const fmtRep = m => (m < 0 ? "−" : "") + Math.abs(m);
+
+  /* ---------- Icône « i » : les notes d'une carte dans son infobulle ---------- */
+  const SUB = { i: "ᵢ", j: "ⱼ", a: "ₐ", e: "ₑ", o: "ₒ", x: "ₓ", h: "ₕ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", p: "ₚ", s: "ₛ", t: "ₜ",
+    0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "−": "₋", "=": "₌", "(": "₍", ")": "₎" };
+  /** Indices pour une infobulle (texte brut) : en caractères indices quand ils existent (v<sub>i</sub> → vᵢ), sinon _(…) */
+  const indices = h => h.replace(/<sub>(.*?)<\/sub>/g, (_, x) => ([...x].every(c => SUB[c]) ? [...x].map(c => SUB[c]).join("") : `_(${x})`));
+  /** Les notes non vides, une par ligne ; l'icône est cachée sans note ; warn : teinte d'avertissement */
+  function info(id, notes, warn = false) {
+    const el = $(id), txt = notes.filter(Boolean).map(h => plain(indices(h))).join("\n");
+    el.hidden = !txt; el.title = txt;
+    if (txt) el.setAttribute("aria-label", tr("eq_info", { t: txt })); else el.removeAttribute("aria-label");
+    el.classList.toggle("warn", !!txt && warn);
   }
 
   /* ---------- Canvas ---------- */
@@ -242,11 +234,12 @@ const EqUI = (() => {
     if (!el) { el = document.createElement("div"); el.className = "tip"; el.hidden = true; cv.parentElement.appendChild(el); }
     return el;
   }
+  /** L'infobulle reste dans le cadre du tracé (la grille de la frise défile : elle n'en déborde pas) */
   function placeTip(el, cv, x, y) {
     el.hidden = false;
-    const bw = cv.parentElement.clientWidth, tw = el.offsetWidth;
+    const bw = cv.parentElement.clientWidth, bh = cv.parentElement.clientHeight, tw = el.offsetWidth, th = el.offsetHeight;
     el.style.left = (x + 14 + tw > bw ? Math.max(0, x - 14 - tw) : x + 14) + "px";
-    el.style.top = Math.max(0, y - 10) + "px";
+    el.style.top = Math.max(0, Math.min(y - 10, bh - th)) + "px";
   }
   /** Libellé des biens d'un instant de l'échelle */
   function biens(t) {
@@ -258,78 +251,74 @@ const EqUI = (() => {
      1. Frise de violation : agents en lignes, temps en colonnes, dans la fenêtre de temps de la simulation
      ============================================================================= */
   let F = null;                        // géométrie du dernier tracé, pour le survol
+  /** Hauteur d'une ligne d'agent, en px : --eqh de la grille (la même pour la frise et la matrice) */
+  const hLigne = () => parseFloat(getComputedStyle($("eqfm")).getPropertyValue("--eqh")) || 44;
+  /** Pastilles des agents, une par ligne de la frise, dans la page (de la hauteur --eqh, comme les lignes de la matrice) */
+  function renderPuces(n) {
+    const box = $("eqfchips"), noms = Array.from({ length: n }, (_, i) => aname(i)), sig = noms.join("|");
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.innerHTML = noms.map((a, i) => `<span class="eqfrow" data-agent="${i}"><span class="chip" style="background:${avar(i)}" title="${esc(a)}">${NAMES[i]}</span></span>`).join("");
+  }
   function drawFrise() {
-    const cv = $("c-eqfrise"), box = cv.parentElement, n = C.traj.n, t = tCur;
-    box.parentElement.style.setProperty("--rows", n);       // la frise et sa légende
-    const [g, W, H] = setup(cv);
+    const cv = $("c-eqfrise"), n = C.traj.n, t = tCur;
+    $("eqfm").style.setProperty("--rows", n);                // n lignes de hauteur --eqh, puis l'axe du temps
+    renderPuces(n);
+    theme = CE.theme();
+    const [g, W] = setup(cv);
     const { res } = echelle(), k = st.notion, M = res.m[k], fin = st.echelle === "final";
-    const L = 40, R = 12, T0 = 6, B = 26, pw = W - L - R, rh = Math.min(30, (H - T0 - B) / n);
+    // ligne i : de i·rh à (i + 1)·rh, comme la ligne i de la matrice ; cases à 2 px du bord, comme celles de la matrice
+    const rh = hLigne(), L = 12, R = 18, T0 = 0, pw = W - L - R;   // R : la place du dernier repère du temps (« 20000 »)
     F = null;
     if (pw < 40) { tip(cv).hidden = true; return; }
-    const P = palette(), font = Charts.css("--font");
+    const font = Charts.css("--font");
     const [x0, x1] = windowRange(), X = v => L + (v - x0) / (x1 - x0) * pw;
     // instants évalués visibles : dans ]x0, t] ; la case de l'instant τ va de l'instant évalué précédent à τ
     const all = res.times, ja = E.nbJusqua(all, x0), jb = E.nbJusqua(all, t), times = fin ? (t >= 1 ? [t] : []) : all.slice(ja, jb);
     const avant = j => (j > 0 ? all[j - 1] : all[0] - 1);   // instant évalué qui précède all[j]
-    const vals = [];
-    for (const u of times) for (let i = 0; i < n; i++) vals.push(M[u * n + i]);
-    const sc = bornes(vals, k);
     if (fin) {
       g.font = `11px ${font}`; g.textAlign = "center"; g.textBaseline = "middle";
       for (let i = 0; i < n; i++) {
-        const m = times.length ? M[t * n + i] : NaN, col = couleur(m, k, sc, P);
-        if (col) { g.fillStyle = col; g.fillRect(L, T0 + i * rh + 1, pw, rh - 2); }
+        const m = times.length ? M[t * n + i] : NaN;
+        g.fillStyle = fondMarge(m); g.fillRect(L, T0 + i * rh + 2, pw, rh - 4);
         g.fillStyle = Charts.css("--fg"); g.fillText(Number.isFinite(m) ? `${fmt(m)} ${uniteI(i)}` : "—", L + pw / 2, T0 + (i + 0.5) * rh);
       }
     } else if (pw / Math.max(1, x1 - x0) >= 3) {             // assez de place : une case par instant évalué
       for (let j = 0; j < times.length; j++) {
         const xa = Math.max(L, X(avant(ja + j))), xb = X(times[j]);
         for (let i = 0; i < n; i++) {
-          const col = couleur(M[times[j] * n + i], k, sc, P); if (!col) continue;
-          g.fillStyle = col; g.fillRect(xa + 0.5, T0 + i * rh + 1, Math.max(1, xb - xa - 1), rh - 2);
+          g.fillStyle = fondMarge(M[times[j] * n + i]); g.fillRect(xa + 0.5, T0 + i * rh + 2, Math.max(1, xb - xa - 1), rh - 4);
         }
       }
     } else {                                                 // plus d'instants que de pixels : la pire marge de chaque colonne
-      const cols = Math.ceil(pw), worst = new Float64Array(cols * n).fill(Infinity);
+      const cols = Math.ceil(pw), worst = new Float64Array(cols * n).fill(NaN), vu = new Uint8Array(cols);
       for (let j = 0; j < times.length; j++) {
         const ca = Math.max(0, Math.floor(X(avant(ja + j)) - L)), cb = Math.min(cols - 1, Math.max(ca, Math.ceil(X(times[j]) - L) - 1));
-        for (let c = ca; c <= cb; c++) for (let i = 0; i < n; i++) { const m = M[times[j] * n + i]; if (m < worst[c * n + i]) worst[c * n + i] = m; }
+        for (let c = ca; c <= cb; c++) {
+          vu[c] = 1;
+          for (let i = 0; i < n; i++) { const m = M[times[j] * n + i], q = c * n + i, w0 = worst[q]; if (w0 !== w0 || m < w0) worst[q] = m; }
+        }
       }
       for (let i = 0; i < n; i++) {
         let c = 0;
         while (c < cols) {                                     // regroupe les pixels voisins de même couleur
-          const col = couleur(worst[c * n + i], k, sc, P); let c2 = c + 1;
-          while (c2 < cols && couleur(worst[c2 * n + i], k, sc, P) === col) c2++;
-          if (col) { g.fillStyle = col; g.fillRect(L + c, T0 + i * rh + 1, c2 - c, rh - 2); }
+          const col = vu[c] ? fondMarge(worst[c * n + i]) : null; let c2 = c + 1;
+          while (c2 < cols && (vu[c2] ? fondMarge(worst[c2 * n + i]) : null) === col) c2++;
+          if (col) { g.fillStyle = col; g.fillRect(L + c, T0 + i * rh + 2, c2 - c, rh - 4); }
           c = c2;
         }
       }
     }
-    // agents
-    g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 11px ${font}`;
-    for (let i = 0; i < n; i++) {
-      const y = T0 + i * rh + rh / 2;
-      g.fillStyle = acol(i); g.beginPath(); g.roundRect ? g.roundRect(8, y - 9, 22, 18, 4) : g.rect(8, y - 9, 22, 18); g.fill();
-      g.fillStyle = "#fff"; g.fillText(NAMES[i], 19, y + 0.5);
-    }
     // axe du temps et instant courant
-    g.fillStyle = Charts.css("--muted"); g.font = `11px ${font}`; g.textBaseline = "top";
+    g.fillStyle = Charts.css("--muted"); g.font = `11px ${font}`; g.textAlign = "center"; g.textBaseline = "top";
     if (fin) g.fillText(`t = ${t}`, L + pw / 2, T0 + n * rh + 7);
     else {
       const xs = Math.max(1, Math.round(niceStep(x1 - x0, Math.max(2, Math.floor(pw / 80)))));
       for (let u = Math.ceil(x0 / xs) * xs; u <= x1; u += xs) { g.fillText(String(u), X(u), T0 + n * rh + 7); g.fillRect(Math.round(X(u)), T0 + n * rh, 1, 4); }
       const x = X(t);
-      if (x >= L - 1 && x <= L + pw + 1) { g.strokeStyle = Charts.css("--fg"); g.lineWidth = 2; g.beginPath(); g.moveTo(x, T0 - 2); g.lineTo(x, T0 + n * rh + 2); g.stroke(); }
+      if (x >= L - 1 && x <= L + pw + 1) { g.strokeStyle = Charts.css("--fg"); g.lineWidth = 2; g.beginPath(); g.moveTo(x, T0); g.lineTo(x, T0 + n * rh); g.stroke(); }
     }
-    // légende : de la pire violation à la plus grande marge, le 0 à sa place
-    const gr = gradient(sc, P), bar = $("eqbar"), zero = $("eqbarzero"), hb = bar.clientHeight;
-    F = { L, T0, pw, rh, n, x0, x1, X, times, k, M, fin, t, sc, gr };
-    if (bar._bg !== gr.bg) { bar.style.background = bar._bg = gr.bg; }
-    $("eqbarneg").textContent = fmt(sc.min); $("eqbarpos").textContent = fmt(sc.max);
-    bar.parentElement.querySelector("span.lo").style.visibility = sc.min < 0 ? "" : "hidden";   // aucune violation : pas de « violée »
-    bar.parentElement.querySelector("span.hi").style.visibility = sc.max > 0 ? "" : "hidden";
-    zero.hidden = gr.z === null || gr.z * hb < 16 || (1 - gr.z) * hb < 16;   // sinon il chevaucherait une borne
-    if (!zero.hidden) zero.style.bottom = `${(100 * gr.z).toFixed(2)}%`;
+    F = { L, T0, pw, rh, n, x0, x1, X, times, k, M, fin, t };
     if (hovF) renderTipF();
   }
   /** Instants évalués couverts par l'abscisse px (une case, ou plusieurs dans une colonne de pixels) */
@@ -368,8 +357,9 @@ const EqUI = (() => {
     const Sp = E.syntheseJusqua(C.ipre, t), Sf = E.syntheseJusqua(C.ifen, t);
     // où est la pire marge : dans l'infobulle de la case (la case garde une largeur fixe)
     const ou = (s, fen) => (s.agent < 0 ? "" : `${aname(s.agent)}, ${fen ? `[${s.t - C.win}, ${s.t})` : `t = ${s.t}`}`);
-    const num = (k, v, title) => `<td class="num ${Number.isFinite(v) && E.violee(k, v) ? "viol" : ""}"${title ? ` title="${esc(title)}"` : ""}>${Number.isFinite(v) ? fmt(v) : "—"}</td>`;
-    const cell = (k, s, fen) => `<td class="num pct ${s.viol ? "viol" : "okc"}">${pct(s.frac)}</td>${num(k, s.pire, ou(s, fen))}`;
+    // fond : la marge (échelle des marges) ou le taux de violation (échelle des taux) ; le texte garde sa couleur
+    const num = (v, title) => `<td class="num" style="background:${fondMarge(v)}"${title ? ` title="${esc(title)}"` : ""}>${Number.isFinite(v) ? fmt(v) : "—"}</td>`;
+    const cell = (s, fen) => `<td class="num pct" style="background:${fondTaux(s.frac)}">${pct(s.frac)}</td>${num(s.pire, ou(s, fen))}`;
     /** Pire marge des agents à l'instant t dans les marges M, et son agent */
     const pireA = M => { let fm = Infinity, fi = -1; if (t >= 1) for (let i = 0; i < n; i++) { const m = M[t * n + i]; if (m < fm) { fm = m; fi = i; } } return [fi < 0 ? NaN : fm, fi]; };
     const H = tr("eq_syn_cols").map(c => c.replace("{w}", C.win).replace("{T}", t));
@@ -379,8 +369,8 @@ const EqUI = (() => {
       `<tr><th>${H[5]}</th><th>${H[6]}</th><th>${H[5]}</th><th>${H[6]}</th><th>${H[7]}</th><th>${H[8]}</th></tr></thead><tbody>`;
     for (const k of K) {
       const [mm, mi] = pireA(C.moy.m[k]), [fm, fi] = pireA(C.pre.m[k]);
-      h += `<tr data-notion="${k}" class="${k === st.notion ? "sel" : ""}" tabindex="0"><td><b>${nom(k)}</b></td>${cell(k, Sp[k], false)}${cell(k, Sf[k], true)}` +
-        `${num(k, mm, mi >= 0 ? aname(mi) : "")}${num(k, fm, fi >= 0 ? aname(fi) : "")}</tr>`;
+      h += `<tr data-notion="${k}" class="${k === st.notion ? "sel" : ""}" tabindex="0"><td><b>${nom(k)}</b></td>${cell(Sp[k], false)}${cell(Sf[k], true)}` +
+        `${num(mm, mi >= 0 ? aname(mi) : "")}${num(fm, fi >= 0 ? aname(fi) : "")}</tr>`;
     }
     $("eqsyn").innerHTML = h + "</tbody>";
     // notions non calculées avec cette valuation
@@ -389,9 +379,9 @@ const EqUI = (() => {
     if (!K.includes("eq")) abs.push(tr("eq_abs_eq"));
     if (!K.includes("quota")) abs.push(tr("eq_abs_quota"));
     if (!K.includes("couverture")) abs.push(tr("eq_abs_couv"));
-    $("eqsynabs").textContent = abs.length ? tr("eq_syn_absentes", { L: abs.join(" ; ") }) + "." : "";
     $("eqsyntitle").textContent = tr("eq_syn_title", { val: bas(nomVal()), u: unite() });
-    $("eqsynnote").textContent = C.pas > 1 ? tr("eq_syn_pas", { w: C.win, p: C.pas }) : "";
+    info("eqsyninfo", [C.pas > 1 && tr("eq_syn_pas", { w: C.win, p: C.pas }), abs.length && tr("eq_syn_absentes", { L: abs.join(" ; ") }) + ".",
+      hetero() && tr("eq_hetero")], hetero());
     $("eqsyn").querySelectorAll("tr[data-notion]").forEach(r => {
       const pick = () => choisirNotion(r.dataset.notion);
       r.addEventListener("click", pick);
@@ -402,30 +392,42 @@ const EqUI = (() => {
   /* =============================================================================
      3. Matrice d'envie à l'instant t : M[i][j] = v_i(B_j) − v_i(B_i)
      ============================================================================= */
+  let sonde = null;
+  /** Largeur du texte s, en em (police de la page, chiffres à chasse fixe) */
+  function largeurEm(s) {
+    if (!sonde) { sonde = document.createElement("span"); sonde.className = "eqsonde"; document.body.appendChild(sonde); }
+    sonde.textContent = s;
+    return sonde.getBoundingClientRect().width / 100;
+  }
+  /** Largeur approchée d'un nombre écrit, pour choisir le plus large (la virgule et le point sont étroits) */
+  const approx = s => s.length - 0.58 * (s.split(/[,.]/).length - 1);
   function renderMatrice() {
     const n = C.traj.n, t = tCur, fen = st.echelle === "fenetre", a = fen ? Math.max(0, t - C.win) : 0;
     // préfixe : les valeurs gardées par le calcul (sans rejeu) ; fenêtre : rejeu des seuls biens de [a, t)
     const env = t < 1 ? Array.from({ length: n }, () => Array(n).fill(0)) : fen ? E.instant(C.traj, C.v, C.w, a, t).envie : E.envie(C.pre, t);
-    const P = palette();
-    let mx = 0; for (const row of env) for (const v of row) mx = Math.max(mx, Math.abs(v));
-    const sc = { neg: mx || 1, pos: mx || 1 };
+    // case : la valeur d'envie écrite ; fond : la marge EF de i envers j, −envie ; diagonale : pas de valeur (gris)
     let h = `<colgroup><col class="ch">${'<col class="cv">'.repeat(n)}</colgroup>` +
       `<thead><tr><th class="corner">${tr("eq_mat_corner")}</th>${Array.from({ length: n }, (_, j) => `<th>${chipName(j)}</th>`).join("")}</tr></thead><tbody>`;
+    let long = "";
     for (let i = 0; i < n; i++) {
       h += `<tr data-agent="${i}"><th>${chipName(i)}</th>`;
       for (let j = 0; j < n; j++) {
         const v = env[i][j];
-        if (i === j) { h += `<td class="diag">—</td>`; continue; }
-        const bg = couleur(-v, "ef", sc, P, 0.55), lab = tr(v > E.EPS ? "eq_mat_env" : "eq_mat_noenv", { i: esc(aname(i)), j: esc(aname(j)) });
-        h += `<td style="background:${bg}" title="${lab}">${fmt(v)}</td>`;
+        if (i === j) { h += `<td class="diag" style="background:${fondMarge(NaN)}">—</td>`; continue; }
+        const txt = fmt(v), lab = tr("eq_mat_tip", { i: aname(i), j: aname(j), e: txt, m: fmt(-v) });
+        if (approx(txt) > approx(long)) long = txt;
+        h += `<td style="background:${fondMarge(-v)}" title="${esc(lab)}">${txt}</td>`;
       }
       h += "</tr>";
     }
-    $("eqmat").innerHTML = h + "</tbody>";
-    $("eqmat").style.setProperty("--n", n);
-    $("eqmat").title = plain(tr(estCout() ? "eq_mat_hint_c" : "eq_mat_hint_v"));
-    $("eqmattitle").textContent = tr("eq_mat_title", { t });
-    $("eqmatwhere").textContent = fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t });
+    const tab = $("eqmat");
+    tab.innerHTML = h + "</tbody>";
+    tab.style.setProperty("--n", n);
+    // police : 12 px, moins si le plus large nombre ne tient pas dans la case (côté --eqh, moins 2 × 2 px de bord et de marge)
+    const em = long ? largeurEm(long) : 0, place = hLigne() - 8;
+    tab.style.setProperty("--eqfs", (em > 0 ? Math.max(7, Math.min(12, Math.floor(2 * place / em) / 2)) : 12) + "px");
+    $("eqmattitle").innerHTML = tr("eq_mat_title");
+    info("eqmatinfo", [tr(estCout() ? "eq_mat_hint_c" : "eq_mat_hint_v"), fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t })]);
   }
 
   /* =============================================================================
@@ -500,9 +502,9 @@ const EqUI = (() => {
     const K = notionsCourbe(), D = C.courbe, T = tCur;
     $("eqlegend").innerHTML = K.map(k => `<button type="button" data-notion="${k}" class="${k === st.notion ? "on" : ""}" aria-pressed="${k === st.notion}"><i style="background:${serieCol(k)}"></i>${nom(k)}</button>`).join("");
     $("eqlegend").querySelectorAll("button").forEach(b => b.addEventListener("click", () => choisirNotion(b.dataset.notion)));
-    $("eqcourbecalc").textContent = D.length < C.tailles.length ? tr("eq_courbe_calc", { k: D.length, n: C.tailles.length }) : "";
     const smp = D.filter(d => d.pas > 1 && d.win <= T);
-    $("eqcourbesample").textContent = smp.length ? tr("eq_courbe_sample", { w: smp[0].win, p: Math.max(...smp.map(d => d.pas)) }) : "";
+    info("eqcourbeinfo", [D.length < C.tailles.length && tr("eq_courbe_calc", { k: D.length, n: C.tailles.length }),
+      smp.length && tr("eq_courbe_sample", { w: smp[0].win, p: Math.max(...smp.map(d => d.pas)) }), hetero() && tr("eq_hetero")], hetero());
   }
   function renderTipC() {
     const cv = $("c-eqcourbe"), el = tip(cv);
@@ -525,7 +527,7 @@ const EqUI = (() => {
     const cv = $("c-eqmoy"), [g, W, H] = setup(cv), n = C.traj.n, T = tCur, k = st.notion, M = C.moy.m[k];
     const L = 52, R = 14, T0 = 12, B = 34, pw = W - L - R, ph = H - T0 - B;
     $("eqmoytitle").textContent = tr("eq_moy_title", { notion: nom(k) });
-    $("eqmoynote").innerHTML = tr("eq_moy_note");
+    info("eqmoyinfo", [tr("eq_moy_note")]);
     if (pw < 40 || ph < 40 || T < 1 || !M) return;
     // une valeur par colonne de pixels au plus (la dernière de la colonne)
     const pas = Math.max(1, Math.floor(T / pw)), pts = [];
@@ -569,7 +571,7 @@ const EqUI = (() => {
   function renderIndicateurs() {
     const n = C.traj.n, t = tCur, cols = tr("eq_ind_cols");
     $("eqindtitle").textContent = tr("eq_ind_title", { t });
-    $("eqind").title = plain(tr("eq_ind_hint") + (estCout() ? " " + tr("eq_ind_hint_cout") : ""));
+    info("eqindinfo", [tr("eq_ind_hint") + (estCout() ? " " + tr("eq_ind_hint_cout") : ""), hetero() && tr("eq_hetero")], hetero());
     if (t < 1) { $("eqind").innerHTML = ""; $("eqindwhere").textContent = ""; return; }
     const { a, P } = valeursA(t), I = E.indicateurs(P, n, C.w), rtv = E.rtvAgents(C.traj, a, t);
     $("eqindwhere").textContent = st.echelle === "fenetre" ? tr("eq_ind_where_fen", { a, t }) : tr("eq_ind_where_pre", { t });
@@ -602,7 +604,7 @@ const EqUI = (() => {
     // l'écart s'écrit au même format que le reste (0,00 quand l'identité tient) ; sa valeur exacte est dans l'infobulle
     $("eqidtab").innerHTML = `<colgroup><col><col class="co"><col class="cv"></colgroup><tbody>` + rows.map((r, k) => `<tr class="${k === 4 ? "gap" : ""}"><th>${r}</th><td class="op">${sg[k]}</td>` +
       `<td class="num"${k === 4 ? ` title="${esc(ecartExact(vals[k]))}"` : ""}>${fmt(vals[k])}</td></tr>`).join("") + "</tbody>";
-    $("eqidnote").innerHTML = A.applicable ? tr("eq_id_note") : `<span class="minus">${tr("eq_id_na")}</span>`;
+    info("eqidinfo", [tr(A.applicable ? "eq_id_note" : "eq_id_na")], !A.applicable);
   }
   /** Valeur exacte de l'écart de l'identité, pour l'infobulle : 0, ou la notation scientifique (erreur d'arrondi) */
   const ecartExact = v => {
@@ -766,8 +768,8 @@ const EqUI = (() => {
     $("v-eq").classList.toggle("eqlarge", specsE().some(y => LARGES.includes(y.id)));
     $("eqdelai").hidden = !cout;
     $("eqdelai").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === c.val));
-    const vn = "eq_valnote_" + c.val, vt = tr(vn);
-    $("eqvalnote").innerHTML = vt === vn ? "" : vt;
+    const vn = "eq_valnote_" + c.val, vt = tr(vn);           // note de la valuation (⚠ : un avertissement)
+    info("eqvalinfo", [vt === vn ? "" : vt.replace(/^⚠\s*/, "")], vt.startsWith("⚠"));
     const t = texVal(x);
     tex($("eqvaltex"), t); $("eqvalbox").title = plain(tr("eq_val_hint_" + c.val) + (t[0] === "F" ? " " + tr("eq_val_gene") : ""));
     const k = V.classeDe(x), bd = $("eqbadge");
@@ -781,12 +783,13 @@ const EqUI = (() => {
     $("eqnotion").value = st.notion;
     tex($("eqnotiontex"), st.notion === "mms" && E.descr(v).part ? "y_i(B_i) \\ge \\lfloor L/n \\rfloor / L" : NOTION_TEX[st.notion]);
     $("eqnotionbox").title = plain(tr("eq_def_" + st.notion) + (estCout() && st.notion !== "ef" ? " " + tr("eq_def_delai") : ""));
-    $("eqnotiondef").innerHTML = st.notion === "couverture" ? tr("eq_couv_note") : "";
+    info("eqnotioninfo", [st.notion === "couverture" && tr("eq_couv_note")]);
     $("eqech").value = st.echelle; $("eqech").title = plain(tr("eq_ech_hint_" + st.echelle));
     tex($("eqechtex"), ECH_TEX[st.echelle]); $("eqechbox").title = plain(tr("eq_ech_hint_" + st.echelle));
     $("eqw").value = st.w; $("eqw").max = MAX_T;
     $("eqwbox").classList.toggle("dim", st.echelle !== "fenetre");
     $("eqfrisetitle").innerHTML = tr("eq_frise_title", { notion: nom(st.notion), val: bas(nomVal()) });
+    theme = CE.theme(); renderLegende();
   }
   function renderStatus() {
     if (!C) return;
@@ -804,8 +807,7 @@ const EqUI = (() => {
   /* ---------- Mises à jour ---------- */
   /** Synthèse, matrice, courbe et état, à l'instant tCur */
   function renderViews() {
-    const het = hetero();
-    document.querySelectorAll("#v-eq .eqhetero").forEach(p => { p.hidden = !het; });
+    theme = CE.theme();
     renderSynthese(); renderMatrice(); drawCourbe(); renderLegendeCourbe(); drawMoyenne(); renderIndicateurs(); renderStatus();
     viewsT = tCur; viewsAt = performance.now(); viewsStale = false;
   }
@@ -866,39 +868,36 @@ const EqUI = (() => {
     out.toBlob(b => download(`${name}_${stamp()}_t${tCur}.png`, b), "image/png");
   }
 
-  /** PNG de la frise, avec sa légende à droite (barre proportionnelle, bornes, 0 et libellés, comme à l'écran) */
+  /** PNG de la frise : le titre, les pastilles des agents, la frise, et la légende commune dessous (comme à l'écran) */
   function exportFrise() {
-    const cv = $("c-eqfrise"), dpr = window.devicePixelRatio || 1, Wc = cv.width / dpr, Hc = cv.height / dpr, head = 34;
+    const cv = $("c-eqfrise"), dpr = window.devicePixelRatio || 1, Wc = cv.width / dpr, Hc = cv.height / dpr;
     const title = `${$("eqfrisetitle").textContent} · ${tr("eq_ech_" + st.echelle)}${st.echelle === "fenetre" ? " w = " + C.win : ""}`;
     if (!F) { exportPng("c-eqfrise", title, "equite_frise"); return; }
-    const font = Charts.css("--font"), g0 = document.createElement("canvas").getContext("2d");
-    g0.font = `600 12px ${font}`;
-    const vmax = fmt(F.sc.max), vmin = fmt(F.sc.min), wv = Math.max(g0.measureText(vmax).width, g0.measureText(vmin).width, g0.measureText("0").width);
-    g0.font = `12px ${font}`;
-    const wl = Math.max(g0.measureText(tr("eq_resp")).width, g0.measureText(tr("eq_viol")).width);
-    const legW = Math.ceil(14 + 10 + 6 + wv + 6 + wl + 12), out = document.createElement("canvas");
-    out.width = Math.round((Wc + legW) * dpr); out.height = Math.round((Hc + head) * dpr);
-    const g = out.getContext("2d");
+    const head = 34, gauche = 32, bas_ = 58, font = Charts.css("--font"), out = document.createElement("canvas");
+    const Wt = gauche + Wc, Ht = head + Hc + bas_;
+    out.width = Math.round(Wt * dpr); out.height = Math.round(Ht * dpr);
+    const g = out.getContext("2d"), rect = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); };
     g.scale(dpr, dpr);
-    g.fillStyle = Charts.css("--panel"); g.fillRect(0, 0, Wc + legW, Hc + head);
+    g.fillStyle = Charts.css("--panel"); g.fillRect(0, 0, Wt, Ht);
     g.fillStyle = Charts.css("--fg"); g.font = `600 14px ${font}`; g.textBaseline = "top"; g.fillText(title, 12, 10);
-    g.drawImage(cv, 0, head, Wc, Hc);
-    // barre : même hauteur que les lignes d'agents
-    const x = Wc + 14, top = head + F.T0 + 1, h = F.n * F.rh - 2, lg = g.createLinearGradient(0, top + h, 0, top);
-    for (const s of F.gr.stops) lg.addColorStop(Math.min(1, Math.max(0, s.p)), s.c);
-    g.beginPath(); g.roundRect ? g.roundRect(x, top, 10, h, 5) : g.rect(x, top, 10, h);
-    g.fillStyle = lg; g.fill(); g.strokeStyle = Charts.css("--line"); g.lineWidth = 1; g.stroke();
-    const xv = x + 16, xl = xv + wv + 6, vis = { hi: F.sc.max > 0, lo: F.sc.min < 0 };
-    g.textBaseline = "top"; g.font = `600 12px ${font}`; g.fillStyle = Charts.css("--fg"); g.fillText(vmax, xv, top);
-    g.textBaseline = "bottom"; g.fillText(vmin, xv, top + h);
-    g.font = `12px ${font}`; g.fillStyle = Charts.css("--muted");
-    if (vis.hi) { g.textBaseline = "top"; g.fillText(tr("eq_resp"), xl, top); }
-    if (vis.lo) { g.textBaseline = "bottom"; g.fillText(tr("eq_viol"), xl, top + h); }
-    if (F.gr.z !== null && F.gr.z * h >= 16 && (1 - F.gr.z) * h >= 16) {      // le 0, s'il ne chevauche pas une borne
-      const y = top + (1 - F.gr.z) * h;
-      g.fillStyle = Charts.css("--fg"); g.fillRect(x - 2, y - 1, 14, 2);
-      g.textBaseline = "middle"; g.font = `12px ${font}`; g.fillText("0", xv, y);
+    // pastilles, une par ligne d'agent
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 11px ${font}`;
+    for (let i = 0; i < F.n; i++) {
+      const y = head + F.T0 + (i + 0.5) * F.rh;
+      g.fillStyle = acol(i); rect(gauche - 26, y - 11, 22, 22, 5); g.fill();
+      g.fillStyle = "#fff"; g.fillText(NAMES[i], gauche - 15, y + 0.5);
     }
+    g.drawImage(cv, gauche, head, Wc, Hc);
+    // légende : les mots, la barre (même dégradé qu'à l'écran), les repères et l'unité
+    const x0 = gauche + F.L, bw = Math.max(120, Math.min(420, F.pw - 90)), y0 = head + Hc + 6, X = p => x0 + p * bw;
+    const lg = g.createLinearGradient(x0, 0, x0 + bw, 0);
+    for (const [m, p] of CE.LEGENDE) lg.addColorStop(p, CE.marge(m, theme));
+    g.font = `11px ${font}`; g.fillStyle = Charts.css("--muted"); g.textBaseline = "top";
+    for (const [k, a, b] of CE.MOTS) g.fillText(tr(k), X((a + b) / 2), y0);
+    rect(x0, y0 + 16, bw, 9, 4.5); g.fillStyle = lg; g.fill(); g.strokeStyle = Charts.css("--line"); g.lineWidth = 1; g.stroke();
+    g.font = `600 11px ${font}`; g.fillStyle = Charts.css("--fg");
+    for (const m of CE.REPERES) { const x = X(CE.position(m)); g.fillRect(Math.round(x), y0 + 26, 1, 4); g.fillText(fmtRep(m), x, y0 + 32); }
+    g.font = `11px ${font}`; g.fillStyle = Charts.css("--muted"); g.textAlign = "left"; g.fillText(unite(), x0 + bw + 10, y0 + 32);
     out.toBlob(b => download(`equite_frise_${stamp()}_t${tCur}.png`, b), "image/png");
   }
 
@@ -945,5 +944,6 @@ const EqUI = (() => {
     $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${nomVal()} · t = ${tCur}`, "equite_moyenne"));
   }
 
-  return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; } };
+  // frise : géométrie du dernier tracé (tests : hauteur des lignes)
+  return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; }, get frise() { return F && { rh: F.rh, T0: F.T0, n: F.n }; } };
 })();

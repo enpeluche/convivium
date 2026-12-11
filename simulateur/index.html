@@ -281,7 +281,7 @@
           <!-- groupes (valuations.js) : additives, sous-modulaires, XOS, non monotones ; rempli par equite-ui.js -->
           <select id="eqval"></select>
           <div class="policy formula" id="eqvalbox"><span class="tex" id="eqvaltex"></span></div>
-          <div class="eqclasse"><span class="eqbadge" id="eqbadge"></span><button type="button" class="link" id="eqverif" data-i18n="eq_verif">vérifier</button></div>
+          <div class="eqclasse"><span class="eqbadge" id="eqbadge"></span><button type="button" class="link" id="eqverif" data-i18n="eq_verif">vérifier</button><span class="eqinfo" id="eqvalinfo" role="img" tabindex="0" hidden>i</span></div>
           <!-- délai : moyen sur l'échelle, ou cumulé (aire sous u) -->
           <div class="seg eqdelai" id="eqdelai" role="group" hidden>
             <button type="button" data-v="delai" data-i18n="eq_delai_moyen"></button>
@@ -289,16 +289,14 @@
           </div>
           <!-- réglages : seulement ceux de la valuation choisie -->
           <div class="eqparams" id="eqparams"></div>
-          <p class="hint eqnote" id="eqvalnote"></p>
           <p class="msg" id="eqvalmsg" role="status" hidden></p>
           <!-- vérification de classe (bouton « vérifier ») -->
           <div class="eqverifbox" id="eqverifbox" hidden></div>
         </div>
         <div class="eqopt">
-          <label class="label" for="eqnotion" data-i18n="eq_notion">Notion</label>
+          <span class="eqtl"><label class="label" for="eqnotion" data-i18n="eq_notion">Notion</label><span class="eqinfo" id="eqnotioninfo" role="img" tabindex="0" hidden>i</span></span>
           <select id="eqnotion"></select>
           <div class="policy formula" id="eqnotionbox"><span class="tex" id="eqnotiontex"></span></div>
-          <p class="hint eqnote" id="eqnotiondef"></p>
           <p class="msg" id="eqnotionnote" role="status" hidden></p>
         </div>
         <div class="eqopt">
@@ -327,61 +325,63 @@
         <p class="hint eqstatus" id="eqstatus" role="status"></p>
       </div>
 
-      <!-- deux colonnes : frise | matrice, synthèse | courbe en w, moyenne cumulée | indicateurs ; une seule colonne quand l'onglet a moins de 900 px de large -->
-      <div class="card eqfrise">
-        <div class="chead">
-          <span class="ctitle" id="eqfrisetitle"></span>
-          <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
+      <!-- deux colonnes : synthèse | courbe en w, moyenne cumulée | indicateurs ; une seule colonne quand l'onglet a moins de 900 px de large.
+           Au-dessus, sur toute la largeur : la frise et la matrice d'envie dans une même grille (CSS grid) : la ligne de
+           l'agent i a le même haut et la même hauteur --eqh des deux côtés, et les cases de la matrice sont carrées (--eqh). -->
+      <div class="card wide eqfm">
+        <div class="eqfmgrid" id="eqfm">
+          <div class="chead eqfhead">
+            <span class="ctitle" id="eqfrisetitle"></span>
+            <button class="btn ghost small" type="button" id="eqpngfrise" data-i18n="png" data-i18n-title="png_title"></button>
+          </div>
+          <div class="chead eqmhead">
+            <span class="eqtl"><span class="ctitle" id="eqmattitle"></span><span class="eqinfo" id="eqmatinfo" role="img" tabindex="0" hidden>i</span></span>
+          </div>
+          <!-- légende commune (couleurs-equite.js, remplie par equite-ui.js) : les mots, la barre, les repères −1, 0, 1 et 5,
+               l'unité ; de la hauteur de la ligne des lettres de la matrice -->
+          <div class="eqscale" id="eqscale">
+            <div class="eqsbar" id="eqsbar"></div>
+            <span class="u" id="eqscaleu"></span>
+          </div>
+          <div class="eqfbody">
+            <div class="eqfchips" id="eqfchips"></div>
+            <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
+          </div>
+          <table class="res eqmat" id="eqmat"></table>
         </div>
-        <div class="frisewrap" id="eqfrisewrap">
-          <div class="chartbox frise"><canvas id="c-eqfrise"></canvas></div>
-          <div class="eqscale"><i id="eqbar"></i><em class="zero" id="eqbarzero"><s></s>0</em><b class="hi" id="eqbarpos"></b><span class="hi" data-i18n="eq_resp">respectée</span><b class="lo" id="eqbarneg"></b><span class="lo" data-i18n="eq_viol">violée</span></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="chead"><span class="label" id="eqmattitle"></span><span class="hint" id="eqmatwhere"></span></div>
-        <div class="tablewrap"><table class="res eqmat" id="eqmat"></table></div>
       </div>
 
       <div class="card eqsyncard">
-        <span class="label" id="eqsyntitle"></span>
-        <div class="tablewrap"><table class="res eqsyn" id="eqsyn"></table></div>
-        <p class="hint" id="eqsynnote"></p>
-        <p class="hint" id="eqsynabs"></p>
-        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
+        <span class="eqtl"><span class="label" id="eqsyntitle"></span><span class="eqinfo" id="eqsyninfo" role="img" tabindex="0" hidden>i</span></span>
+        <!-- au-delà du cadre : défilement, ligne d'en-tête et colonne des notions fixes -->
+        <div class="tablewrap eqsynwrap"><table class="res eqsyn" id="eqsyn"></table></div>
       </div>
 
       <div class="card">
         <div class="chead">
-          <span class="label" data-i18n="eq_courbe_title">Marge minimale selon la taille de fenêtre w</span>
+          <span class="eqtl"><span class="label" data-i18n="eq_courbe_title">Marge minimale selon la taille de fenêtre w</span><span class="eqinfo" id="eqcourbeinfo" role="img" tabindex="0" hidden>i</span></span>
           <button class="btn ghost small" type="button" id="eqpngcourbe" data-i18n="png" data-i18n-title="png_title"></button>
         </div>
         <div class="chartbox mid"><canvas id="c-eqcourbe"></canvas></div>
         <div class="legend" id="eqlegend"></div>
-        <p class="hint"><span id="eqcourbecalc"></span> <span id="eqcourbesample"></span></p>
-        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
       </div>
 
       <div class="card">
         <div class="chead">
-          <span class="label" id="eqmoytitle"></span>
+          <span class="eqtl"><span class="label" id="eqmoytitle"></span><span class="eqinfo" id="eqmoyinfo" role="img" tabindex="0" hidden>i</span></span>
           <button class="btn ghost small" type="button" id="eqpngmoy" data-i18n="png" data-i18n-title="png_title"></button>
         </div>
         <div class="chartbox mid"><canvas id="c-eqmoy"></canvas></div>
-        <p class="hint" id="eqmoynote"></p>
       </div>
 
       <div class="card eqind">
-        <div class="chead"><span class="label" id="eqindtitle"></span><span class="hint" id="eqindwhere"></span></div>
+        <div class="chead"><span class="eqtl"><span class="label" id="eqindtitle"></span><span class="eqinfo" id="eqindinfo" role="img" tabindex="0" hidden>i</span></span><span class="hint" id="eqindwhere"></span></div>
         <div class="tablewrap"><table class="res eqindtab" id="eqind"></table></div>
-        <p class="hint eqhetero" data-i18n="eq_hetero" hidden></p>
         <!-- identité des aires, pour l'agent choisi (clic sur une ligne du tableau) -->
         <div class="eqid" id="eqid">
-          <div class="chead"><span class="label" id="eqidtitle"></span><span class="eqidagents" id="eqidagents"></span></div>
+          <div class="chead"><span class="eqtl"><span class="label" id="eqidtitle"></span><span class="eqinfo" id="eqidinfo" role="img" tabindex="0" hidden>i</span></span><span class="eqidagents" id="eqidagents"></span></div>
           <div class="policy formula"><span class="tex" id="eqidtex"></span></div>
           <table class="res eqidtab" id="eqidtab"></table>
-          <p class="hint" id="eqidnote"></p>
         </div>
       </div>
 
@@ -665,6 +665,7 @@
 <script src="assets/charts.js"></script>
 <script src="assets/valuations.js"></script>
 <script src="assets/equite.js"></script>
+<script src="assets/couleurs-equite.js"></script>
 <script src="assets/equite-ui.js"></script>
 <script src="assets/taches.js"></script>
 <script src="assets/taches-vues.js"></script>

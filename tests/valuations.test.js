@@ -314,13 +314,15 @@ test("7. Interface : menu groupé, badge, réglages affichés selon la valuation
     // par agent : avertissement des synthèses entre agents, EQ indisponible
     await p.fill("#eqp-delta", "1"); await p.press("#eqp-delta", "Enter"); await p.waitForTimeout(200);
     await p.check("#eqparagent"); await p.waitForTimeout(200);
-    assert.ok(await p.$eval(".eqhetero", e => e.hidden), "mêmes valuations : pas d'avertissement");
+    // l'avertissement est dans l'infobulle de l'icône « i » de la synthèse, de la courbe et des indicateurs (teinte d'avertissement)
+    const HET = "Valuations hétérogènes : comparaison entre agents non normalisée.";
+    const avert = () => p.$$eval("#eqsyninfo, #eqcourbeinfo, #eqindinfo", (L, h) => L.map(e => !e.hidden && e.classList.contains("warn") && e.title.includes(h)), HET);
+    assert.deepEqual(await avert(), [false, false, false], "mêmes valuations : pas d'avertissement");
     await p.click("#eqvalagents button[data-agent='2']"); await choisir("comptage"); await p.waitForTimeout(200);
-    assert.deepEqual(await p.$$eval("#v-eq .eqhetero", L => L.map(e => !e.hidden && e.textContent)),
-      Array(3).fill("Valuations hétérogènes : comparaison entre agents non normalisée."));
+    assert.deepEqual(await avert(), [true, true, true]);
     assert.match(await p.textContent("#eqsyntitle"), /valuations par agent/);
     await p.uncheck("#eqparagent"); await p.waitForTimeout(200);
-    assert.ok(await p.$eval(".eqhetero", e => e.hidden));
+    assert.deepEqual(await avert(), [false, false, false]);
     assert.deepEqual(errs, []);
   } finally { await b.close(); }
 });
