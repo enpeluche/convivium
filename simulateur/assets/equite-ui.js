@@ -110,10 +110,14 @@ const EqUI = (() => {
   const specsE = () => { const D = E.descr(valE()); return D.s ? [D.s] : [...new Map(D.specs.map(x => [x.cle, x])).values()]; };
   const hetero = () => E.heterogene(valE());
   const estCout = () => specsE().some(x => V.INFO[x.id].cout);
+  /** Exposant p (p ≥ 1) : en chiffres exposants s'il est entier (⁴, ¹²), sinon ^ et le nombre tel quel (^2,5) ;
+      pas le format des marges de l'onglet, qui écrirait 4,00 */
+  const EXPOSANTS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  const exposant = p => (Number.isInteger(p) ? [...String(p)].map(c => EXPOSANTS[c]).join("") : "^" + (state.lang === "en" ? String(p) : String(p).replace(".", ",")));
   /** Unité d'une valuation ; les écarts convexes sont en instants à la puissance p */
   function uniteDe(x) {
     const u = tr("eq_unit_" + x.id);
-    return x.id !== "ecarts" || x.p === 1 ? u : u + ({ 2: "²", 3: "³" }[x.p] || "^" + fmt(x.p));
+    return x.id !== "ecarts" || x.p === 1 ? u : u + exposant(x.p);
   }
   /** Unité de l'agent i (chacun la sienne, valuation par agent) */
   const uniteI = i => { const D = E.descr(valE()); return uniteDe(D.s || D.specs[i]); };
