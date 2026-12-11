@@ -7,7 +7,10 @@
    4. Non-régression : les valeurs affichées (synthèse, matrice, indicateurs, identité) sont celles d'avant la refonte
       (tests/reference/equite-affichage.json, relevées sur 36 réglages).
    5. Unité des écarts convexes : instants à la puissance p, en exposant (p = 4 : instants⁴, pas instants^4,00).
-   Lancer :  node --test tests/*.test.js   (2 à 5 : Playwright, s'il est installé ; sinon sautés, et ils le disent)
+   6. La matrice suit la notion : pour chaque instant et chaque agent i, la case la plus défavorable de la ligne i est
+      l'opposée de la marge de i dans la frise (calcul exact, puis dans la page : valeur écrite et couleur) ; notion
+      sans comparaison par paires : matrice masquée ; « envie brute » : l'ancien affichage.
+   Lancer :  node --test tests/*.test.js   (2 à 6 : Playwright, s'il est installé ; sinon sautés, et ils le disent)
    ============================================================================= */
 "use strict";
 
@@ -96,13 +99,16 @@ async function ouvrir(b, scenario, width) {
   return { p, errs };
 }
 /** Une valuation, une échelle et un instant (lecture arrêtée) */
-async function regler(p, { val, ech, t }) {
+/** Une valuation, une échelle, une notion, l'envie brute ou non, et un instant (lecture arrêtée) */
+async function regler(p, { val, ech, t, notion = "ef1", brute = false }) {
   await p.evaluate(c => {
     if (playing) document.getElementById("play").click();
     if (c.val) { const s = document.getElementById("eqval"); s.value = c.val; s.dispatchEvent(new Event("change")); }
     if (c.ech) { const e = document.getElementById("eqech"); e.value = c.ech; e.dispatchEvent(new Event("change")); }
+    const k = document.getElementById("eqnotion"); k.value = c.notion; k.dispatchEvent(new Event("change"));
+    const b = document.getElementById("eqbrute"); if (b.checked !== c.brute) b.click();
     jump(c.t);
-  }, { val, ech, t });
+  }, { val, ech, t, notion, brute });
   await p.waitForTimeout(350);
 }
 /** Positions (haut, hauteur) des lignes de la frise et de la matrice, des en-têtes, et les cases de la matrice */
@@ -177,14 +183,14 @@ test("3. Cases de la matrice carrées (côté H, à 1 px près) ; aucun nombre n
   } finally { await b.close(); }
 });
 
-test("4. Non-régression : toutes les valeurs affichées sont celles d'avant la refonte (36 réglages)", { skip }, async () => {
+test("4. Non-régression : toutes les valeurs affichées sont celles d'avant la refonte (36 réglages ; matrice : envie brute)", { skip }, async () => {
   const REF = require("./reference/equite-affichage.json");
   const b = await pw.chromium.launch();
   try {
     for (const sc of ["fam5", "trois"]) {
       const { p, errs } = await ouvrir(b, sc, 1440);
       for (const r of REF.filter(r => r.sc === sc)) {
-        await regler(p, r);
+        await regler(p, { ...r, notion: "wprop", brute: true });     // les réglages du relevé : notion par défaut ; l'ancienne matrice
         const v = await p.evaluate(() => {
           const txt = L => [...L].map(e => e.textContent.trim());
           return {
@@ -219,6 +225,110 @@ test("5. Unité des écarts convexes : exposant p écrit en exposant (instants�
         const [legende, titre] = await lire();
         assert.equal(legende, attendu, `${lang}, p = ${pv} : légende`);
         assert.ok(titre.includes(attendu + ")"), `${lang}, p = ${pv} : titre « ${titre} »`);
+      }
+      assert.deepEqual(errs, []);
+      await p.close();
+    }
+  } finally { await b.close(); }
+});
+
+/* ---------------------------------------------------------------------------------------------------------------
+   6. Matrice selon la notion
+   --------------------------------------------------------------------------------------------------------------- */
+const Model = require("../simulateur/assets/model.js");
+const E = require("../simulateur/assets/equite.js");
+const id = n => Array.from({ length: n }, (_, i) => i);
+const mk = (agents, extra = {}) => ({ agents: agents.map(([u0, lam, sig]) => ({ u0, lam, sig })), policy: "argmax", order: id(agents.length),
+  chi: "prio", prio: id(agents.length), seed: 1, boosts: [], powers: [], ...extra });
+
+test("6. Matrice selon la notion (calcul) : à chaque instant, max_j M[i][j] = −marge de i, exactement ; brute = envie()", () => {
+  const CAS = [mk([[0, 1, 10], [0, 3, 20], [0, 1, 5], [0, 1, 4], [0, 3, 10]]), mk([[2, 1, 2], [0, 1, 2], [1, 1, 3]], { boosts: [{ agent: 0, t: 6, q: 1 }], powers: [{ f: 0.8, t0: 10, t1: 40 }] })];
+  const VALS = ["comptage", "part", "aire_n", "utiles", "delai", "delai_cumul", { id: "ecarts", p: 2 }, { id: "pic", delta: 0.9 }, { id: "utiles", delta: 0.8 }, "rtv", "deficit"];
+  let nb = 0;
+  for (const cfg of CAS) {
+    for (const droits of ["egaux", "besoin"]) {                    // droits inégaux : WEF et WEF1 diffèrent de EF et EF1
+      const w = E.droits(droits, cfg.agents);
+      for (const val of VALS) {
+        const T = 90, tr = E.trajectoire(new Model.Sim(cfg), T), n = tr.n, pre = E.prefixe(tr, val, w, true), fen = E.fenetres(tr, val, w, 12);
+        const K = E.notionsPour(val).filter(k => E.PAIRES.includes(k)), qui = `${JSON.stringify(val)}, ${droits}`;
+        assert.ok(K.length >= 5, qui);
+        for (const t of pre.times) {
+          const V = E.valeursEnT(pre, t), I = fen.times.includes(t) ? E.instant(tr, val, w, t - 12, t) : null;
+          for (const k of K) {
+            for (const [res, vals, ech] of [[pre, V, "préfixe"], [fen, I, "fenêtre"]]) {
+              if (!vals) continue;
+              const M = E.matricePaires(k, vals, w, n);
+              for (let i = 0; i < n; i++) {
+                const pire = Math.max(...M[i].filter((_, j) => j !== i)), m = res.m[k][t * n + i];
+                assert.ok(pire === -m, `${qui}, ${ech}, ${k}, t = ${t}, agent ${i} : ${pire} ≠ −(${m})`);
+                assert.ok(Number.isNaN(M[i][i]));
+                nb++;
+              }
+            }
+          }
+          // envie brute : l'ancienne matrice, quelle que soit la notion
+          const B = E.matricePaires(null, V, w, n), A = E.envie(pre, t);
+          for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (j !== i) assert.equal(B[i][j], A[i][j]);
+        }
+      }
+    }
+  }
+  assert.ok(nb > 50000, `${nb} vérifications`);
+});
+
+test("6. Matrice selon la notion (page) : case la plus défavorable = −marge de la frise, valeur écrite et couleur ; masquée sinon", { skip }, async () => {
+  const b = await pw.chromium.launch();
+  try {
+    const CAS = [{ sc: "fam5", val: "comptage", droits: "egaux", K: ["ef", "ef1", "efx", "wef", "wef1", "eq", "eq1"] },
+      { sc: "trois", val: "utiles", droits: "besoin", K: ["ef", "ef1", "efx", "wef", "wef1"] }];
+    const INSTANTS = [...Array.from({ length: 24 }, (_, k) => k + 1), 37, 100, 300];
+    for (const c of CAS) {
+      const { p, errs } = await ouvrir(b, c.sc, 1440);
+      await p.evaluate(d => { const s = document.getElementById("eqdroits"); s.value = d; s.dispatchEvent(new Event("change")); }, c.droits);
+      for (const ech of ["prefixe", "fenetre", "final"]) {
+        for (const k of c.K) {
+          await regler(p, { val: c.val, ech, t: 1, notion: k });
+          // dans la page : chaque instant, deux images pour le rendu, puis la matrice lue et la marge de la frise
+          const R = await p.evaluate(async L => {
+            const image = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const nombre = s => Number(s.replace("−", "-").replace(",", "."));
+            const out = [];
+            for (const t of L) {
+              jump(t); await image();
+              const F = EqUI.frise;
+              if (!F || !F.m || F.t !== t) { out.push({ t, saut: true }); continue; }
+              const lignes = [...document.querySelectorAll("#eqmat tbody tr")].map(r => [...r.querySelectorAll("td:not(.diag)")]);
+              out.push({ t, k: F.k, m: F.m, titre: document.getElementById("eqmattitle").textContent, cache: document.getElementById("eqmat").hidden,
+                pire: lignes.map(L => { let best = null; for (const td of L) { const v = nombre(td.textContent); if (!best || v > best.v) best = { v, bg: td.style.background }; } return best; }),
+                attendu: F.m.map(m => ({ v: nombre(Equite.format(-m, "fr")), bg: CouleursEquite.marge(m, CouleursEquite.theme()), nan: Number.isNaN(m) })) });
+            }
+            return out;
+          }, INSTANTS);
+          let vus = 0;
+          for (const r of R) {
+            if (r.saut) continue;
+            const qui = `${c.sc}, ${c.val}, ${c.droits}, ${ech}, ${k}, t = ${r.t}`;
+            assert.equal(r.k, k, qui); assert.ok(!r.cache, qui);
+            assert.equal(r.titre, `Envie de i envers j — ${k.toUpperCase()}`, qui);
+            r.attendu.forEach((a, i) => {
+              if (a.nan) return;                                    // fenêtres : pas de marge avant la première fenêtre
+              assert.equal(r.pire[i].v, a.v, `${qui}, agent ${i} : valeur`);
+              assert.equal(r.pire[i].bg, a.bg, `${qui}, agent ${i} : couleur`);
+              vus++;
+            });
+          }
+          assert.ok(vus >= (ech === "final" ? 20 : 10), `${c.sc}, ${ech}, ${k} : ${vus} comparaisons`);
+        }
+      }
+      // notions sans comparaison par paires : matrice masquée, la mention à sa place ; « envie brute » la remontre
+      for (const k of ["wprop", "wprop1", "prop", "couverture"].filter(k => E.notionsPour(c.val).includes(k))) {   // celles de la valuation
+        await regler(p, { val: c.val, ech: "prefixe", t: 300, notion: k });
+        const r = await p.evaluate(() => [document.getElementById("eqmat").hidden, document.getElementById("eqmatvide").hidden,
+          document.getElementById("eqmatvide").textContent, document.getElementById("eqmattitle").textContent]);
+        assert.deepEqual(r, [true, false, "pas de comparaison par paires pour cette notion", `Envie de i envers j — ${k === "couverture" ? "Couverture" : k.toUpperCase()}`]);
+        await regler(p, { val: c.val, ech: "prefixe", t: 300, notion: k, brute: true });
+        const q = await p.evaluate(() => [document.getElementById("eqmat").hidden, document.getElementById("eqmatvide").hidden, document.getElementById("eqmattitle").textContent]);
+        assert.deepEqual(q, [false, true, "Envie brute de i envers j"]);
       }
       assert.deepEqual(errs, []);
       await p.close();
