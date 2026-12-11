@@ -352,6 +352,20 @@
           <table class="res eqmat" id="eqmat"></table>
           <!-- notion sans comparaison par paires : la matrice est masquée, à la même place et de la même largeur -->
           <p class="hint eqmatvide" id="eqmatvide" data-i18n="eq_mat_vide" hidden>pas de comparaison par paires pour cette notion</p>
+          <!-- graphe d'envie (graphe-envie.js) : les marges de la matrice ; à côté d'elle et de la même hauteur, dessous
+               quand la place manque ; sous le titre, le plus court cycle -->
+          <div class="chead eqghead">
+            <span class="eqtl"><span class="ctitle" id="eqgtitle"></span><span class="eqinfo" id="eqginfo" role="img" tabindex="0" hidden>i</span></span>
+            <label class="toggle small eqbrute" id="eqjustbox"><input type="checkbox" id="eqjust"><span data-i18n="eq_g_justesse">cas de justesse</span></label>
+          </div>
+          <!-- de la hauteur de la matrice : la ligne du cycle (toujours réservée), puis le graphe -->
+          <div class="eqgraphe">
+            <p class="eqgcycle" id="eqgcycle" role="status"></p>
+            <div class="eqgbox" id="eqgbox"></div>
+            <p class="hint eqgvide" id="eqgvide" data-i18n="eq_g_trop" hidden>trop d'agents : voir la matrice</p>
+            <p class="eqgres" id="eqgres"></p>
+            <label class="eqgt"><input type="range" id="eqgt" min="0" max="1" step="1" value="0" data-i18n-aria="eq_g_t"><span id="eqgtv"></span></label>
+          </div>
         </div>
       </div>
 
@@ -670,6 +684,7 @@
 <script src="assets/valuations.js"></script>
 <script src="assets/equite.js"></script>
 <script src="assets/couleurs-equite.js"></script>
+<script src="assets/graphe-envie.js"></script>
 <script src="assets/equite-ui.js"></script>
 <script src="assets/taches.js"></script>
 <script src="assets/taches-vues.js"></script>

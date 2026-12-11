@@ -1,7 +1,8 @@
 /* =============================================================================
    Onglet « Équité » : mesure, sur la trajectoire de la simulation, à quel point des notions d'équité sont respectées,
    EN DIRECT : tout se lit à l'instant t de la lecture (barre du haut, comme en Simulation et en Analyse).
-   Calculs : equite.js ; ici, les réglages et les quatre vues (frise, synthèse, matrice d'envie, marge minimale selon w).
+   Calculs : equite.js ; ici, les réglages et les vues (frise, synthèse, matrice d'envie et son graphe, marge minimale
+   selon w). Le graphe d'envie (graphe-envie.js) ne recalcule rien : il lit les marges de la matrice affichée.
 
    Les marges à l'instant t ne dépendent que des instants d'avant t : on calcule une fois jusqu'à un horizon T ≥ t
    (doublé quand la lecture le dépasse, 20 000 au plus), puis on lit les résultats à t. La frise suit la fenêtre de
@@ -19,7 +20,7 @@
 
    Chargé avant app.js : il n'utilise les globales d'app.js (sim, state, tr, fmt, $, esc, avar, acol, aname, chipName,
    NAMES, fracStr, download, stamp, windowRange, jump, Charts, TEX_MACROS) qu'une fois la page démarrée ; couleurs-equite.js
-   (CouleursEquite) est chargé avant lui.
+   (CouleursEquite) et graphe-envie.js (GrapheEnvie) sont chargés avant lui.
    Réglages sauvegardés à part (localStorage EQ_STORE) : la sauvegarde et les liens du simulateur sont inchangés.
    ============================================================================= */
 "use strict";
@@ -34,7 +35,7 @@ const EqUI = (() => {
   const VIEWS_MS = 250;                // synthèse, matrice : au plus 4 fois par seconde pendant la lecture
   // val, params : la valuation globale et ses réglages ; parAgent, vals : une valuation { val, params } par agent
   const DEF = { val: "comptage", params: {}, parAgent: false, vals: [], droits: "egaux", contrat: null, echelle: "prefixe", w: 20, notion: "wprop",
-    agent: 0, verifT: 7, brute: false };
+    agent: 0, verifT: 7, brute: false, justesse: false };
   const st = { ...DEF, params: {}, vals: [] };
   let C = null;                        // calculs, voir calcule()
   let tCur = 0;                        // instant affiché : ⌊t⌋ de la lecture, plafonné à maxT()
@@ -69,6 +70,7 @@ const EqUI = (() => {
       if (Number.isInteger(o.w) && o.w >= 1 && o.w <= MAX_T) st.w = o.w;
       if (E.NOTIONS.includes(o.notion)) st.notion = o.notion;
       st.brute = o.brute === true;
+      st.justesse = o.justesse === true;
       if (Number.isInteger(o.agent) && o.agent >= 0) st.agent = o.agent;
     } catch (e) { /* stockage indisponible */ }
   }
@@ -268,7 +270,7 @@ const EqUI = (() => {
   function drawFrise() {
     const cv = $("c-eqfrise"), n = C.traj.n, t = tCur;
     $("eqfm").style.setProperty("--rows", n);                // n lignes de hauteur --eqh, puis l'axe du temps
-    renderPuces(n);
+    renderPuces(n); disposition(n);
     theme = CE.theme();
     const [g, W] = setup(cv);
     const { res } = echelle(), k = st.notion, M = res.m[k], fin = st.echelle === "final";
@@ -417,7 +419,7 @@ const EqUI = (() => {
     $("eqmattitle").innerHTML = brute ? tr("eq_mat_title_brute") : tr("eq_mat_title", { notion: nom(k) });
     tab.hidden = !vis; $("eqmatvide").hidden = vis;
     const ou = fen ? tr("eq_mat_fen", { a, t }) : tr("eq_mat_pref", { t });
-    if (!vis) { info("eqmatinfo", [ou]); return; }
+    if (!vis) { info("eqmatinfo", [ou]); renderGraphe(null); return; }
     // valeurs de l'instant t : gardées par le calcul du préfixe (sans rejeu) ; fenêtre : rejeu des seuls biens de [a, t).
     // Case (i, j) : l'opposé du terme en j de la marge de i (Equite.matricePaires) : la plus défavorable de la ligne i
     // est l'opposée de la marge de i dans la frise. Fond : la marge, −valeur ; diagonale : pas de valeur (gris).
@@ -443,6 +445,49 @@ const EqUI = (() => {
     tab.style.setProperty("--eqfs", (em > 0 ? Math.max(7, Math.min(12, Math.floor(2 * place / em) / 2)) : 12) + "px");
     info("eqmatinfo", [tr(brute ? "eq_mat_f_brute" : "eq_mat_f_" + k), brute ? tr("eq_mat_lien_brute") : tr("eq_mat_lien"),
       !brute && st.echelle === "moyenne" && tr("eq_mat_moy"), estCout() && tr("eq_ind_hint_cout"), ou]);
+    renderGraphe({ M, k: brute ? "ef" : k });
+  }
+
+  /* =============================================================================
+     3 bis. Graphe d'envie (graphe-envie.js) : les marges de la matrice affichée, rien n'est recalculé.
+     Flèche i → j : la marge de i envers j, −M[i][j], est violée ; à côté de la matrice, de la même hauteur (dessous
+     quand la place manque) ; masqué avec elle, et au-delà de GrapheEnvie.MAX_N agents.
+     ============================================================================= */
+  const GE = GrapheEnvie;
+  let GR = null;                       // dernier graphe dessiné (pour les tests) : { t, M, k, A, cycle }
+  /** Le graphe va sous la matrice si la frise n'a plus 400 px à côté de la matrice et du graphe (voir style.css) */
+  function disposition(n) {
+    const g = $("eqfm"), cs = getComputedStyle(g), eqh = hLigne(), hc = parseFloat(cs.getPropertyValue("--hc")) || 44;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const besoin = 400 + 2 * 22 + (3.4 * rem + n * eqh) + Math.max(220, hc + n * eqh);
+    g.classList.toggle("eqgsous", g.clientWidth < besoin);
+  }
+  /** mc : la matrice affichée { M, k (notion des violations) }, ou null si elle est masquée */
+  function renderGraphe(mc) {
+    const n = C.traj.n, g = $("eqfm"), trop = n > GE.MAX_N;
+    g.classList.toggle("eqgoff", !mc);
+    $("eqjust").checked = st.justesse;
+    $("eqgtitle").innerHTML = st.brute ? tr("eq_g_title_brute") : tr("eq_g_title", { notion: nom(st.notion) });
+    // curseur : l'instant de la frise et de la matrice, sur la fenêtre de temps de la frise
+    const [x0, x1] = windowRange(), cur = $("eqgt");
+    cur.min = Math.max(0, Math.floor(x0)); cur.max = Math.max(+cur.min + 1, Math.min(maxT(), Math.ceil(x1))); cur.value = tCur;
+    $("eqgtv").textContent = `t = ${tCur}`;
+    $("eqgbox").hidden = trop; $("eqgvide").hidden = !trop; $("eqgres").hidden = trop;
+    GR = null;
+    if (!mc || trop) { $("eqgcycle").textContent = ""; info("eqginfo", []); return; }
+    // le cadre du graphe : la hauteur de la matrice, moins la ligne du cycle (--gcy) ; carré à n·--eqh près
+    const box = $("eqgbox"), W = box.clientWidth, H = box.clientHeight;
+    const marges = mc.M.map((L, i) => L.map((v, j) => (i === j ? NaN : -v)));
+    const A = GE.aretes(marges, m => E.violee(mc.k, m), st.justesse), cyc = GE.cycles(n, A), R = GE.resume(n, A, cyc);
+    GR = { t: tCur, M: mc.M, k: mc.k, A, cycle: cyc.plusCourt };
+    const html = GE.svg({ n, W, H, A, sur: cyc.sur, theme, noms: NAMES.slice(0, n), couleurs: Array.from({ length: n }, (_, i) => avar(i)),
+      titres: Array.from({ length: n }, (_, i) => aname(i)),
+      libelle: a => tr("eq_mat_tip", { i: aname(a.i), j: aname(a.j), e: fmt(-a.m), m: fmt(a.m) }) });
+    if (box.dataset.svg !== html) { box.innerHTML = html; box.dataset.svg = html; }
+    $("eqgcycle").textContent = cyc.plusCourt ? tr("eq_g_cycle", { c: cyc.plusCourt.map(i => NAMES[i]).join(" → ") }) : "";
+    $("eqgres").textContent = !R.envieux ? tr("eq_g_aucun") : tr("eq_g_resume", { e: R.envieux, n,
+      a: R.plusEnvies.map(i => NAMES[i]).join(", "), d: R.degre, c: tr(R.cycle ? "eq_g_cycle_oui" : "eq_g_cycle_non") });
+    info("eqginfo", [tr("eq_g_f"), st.justesse && tr("eq_g_f_justesse")]);
   }
 
   /* =============================================================================
@@ -791,6 +836,7 @@ const EqUI = (() => {
     bd.className = "eqbadge " + k; bd.textContent = tr("eq_cls_" + k); bd.title = plain(tr("eq_cls_hint_" + k));
     $("eqverif").title = plain(tr("eq_verif_hint"));
     $("eqbrutebox").title = plain(tr("eq_brute_hint"));
+    $("eqjustbox").title = plain(tr("eq_g_justesse_hint"));
     renderParams(c); renderVerif();
     $("eqnotion").querySelectorAll("option").forEach(o => {
       const why = E.pourquoiPas(v, o.value);
@@ -935,6 +981,8 @@ const EqUI = (() => {
     });
     $("eqverif").addEventListener("click", () => { $("eqverifbox").hidden = !$("eqverifbox").hidden; renderVerif(); });
     $("eqbrute").addEventListener("change", e => { st.brute = e.target.checked; save(); if (C && C.sim === sim) renderMatrice(); });
+    $("eqjust").addEventListener("change", e => { st.justesse = e.target.checked; save(); if (C && C.sim === sim) renderMatrice(); });
+    $("eqgt").addEventListener("input", e => jump(+e.target.value));
     $("eqnotion").addEventListener("change", e => choisirNotion(e.target.value));
     $("eqech").addEventListener("change", e => { st.echelle = e.target.value; save(); renderControls(); drawFrise(); renderViews(); });
     $("eqdroits").addEventListener("change", e => { st.droits = e.target.value; changed(); });
@@ -961,7 +1009,9 @@ const EqUI = (() => {
     $("eqpngmoy").addEventListener("click", () => exportPng("c-eqmoy", `${$("eqmoytitle").textContent} · ${nomVal()} · t = ${tCur}`, "equite_moyenne"));
   }
 
-  // frise : géométrie du dernier tracé et marges affichées à l'instant t (tests : alignement, matrice selon la notion)
+  // frise : géométrie du dernier tracé et marges affichées à l'instant t ; graphe : la matrice et les arêtes du dernier
+  // graphe (tests : alignement, matrice selon la notion, graphe d'envie)
   return { init, show, frame, renderStatic, get state() { return st; }, get calc() { return C; },
+    get graphe() { return GR; },
     get frise() { return F && { rh: F.rh, T0: F.T0, n: F.n, t: F.t, k: F.k, m: F.times.length ? Array.from({ length: F.n }, (_, i) => F.M[F.t * F.n + i]) : null }; } };
 })();
