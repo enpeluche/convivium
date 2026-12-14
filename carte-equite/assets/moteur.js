@@ -200,8 +200,9 @@ const estLien = cle => !!cle && !!sepDe(cle);
         une existence prouvée en général reste vraie avec des valuations identiques (cas particulier).
      3. Propagation le long des flèches valides : A ✓ et A ⇒ B donnent B ✓ ; B ✗ et A ⇒ B donnent A ✗.
    Le reste vient de résultats sourcés (EXCEPTIONS) ; sinon le statut est « non vérifié ».
-   Un troisième interrupteur, « tous les biens valent 1 », fixe la valuation elle-même : la carte
-   se range alors en cinq niveaux (NIVEAUX_UNITAIRES), sans règle ni propagation.
+   Un troisième interrupteur, « tous les biens valent 1 », fixe la valuation elle-même : les notions
+   se rangent alors en cinq niveaux (NIVEAUX_UNITAIRES), sans règle ni propagation, et le graphe
+   se fusionne en une chaîne de cinq boîtes, une par niveau.
    ================================================================ */
 const CLASSES_FR = [
   { id: "additive", nom: "Additive", adj: "additives" },
@@ -231,6 +232,15 @@ const NIVEAUX_UNITAIRES = {
   PO: 5, fPO: 5, USW: 5,                                                       // toute allocation
 };
 const niveau = id => NIVEAUX_UNITAIRES[id];
+// Graphe fusionné : une boîte par niveau, au nom d'une notion représentante, et la chaîne 1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5
+// au milieu du cadre habituel (même échelle que la carte complète).
+const REPRESENTANTS = { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" };
+const POSITIONS_UNITAIRES = { EF: { x: 520, y: 70 }, EF1: { x: 520, y: 205 }, MMS: { x: 520, y: 340 }, PROP1: { x: 520, y: 475 }, PO: { x: 520, y: 610 } };
+const CHAINE_UNITAIRE = ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"];
+const niveauDuLien = cle => CHAINE_UNITAIRE.includes(cle) ? niveau(cle.split(">")[0]) : 0;
+// La seule courbe rouge qui reste utile : le niveau 3 n'implique aucune approximation du niveau 2
+// (les autres contre-exemples encore vrais en découlent, car le niveau 3 est inclus dans le 5).
+const COURBES_UNITAIRES = [["⊘", "MMS", "EF1", 190, 0.5]];
 const UNITAIRE_FR = {
   // ce que dit chaque niveau, sur les nombres de biens k_i = |A_i|
   niveaux: {
@@ -261,6 +271,21 @@ const UNITAIRE_FR = {
     2: T`avec $n = 3$ et $m = 5$, les nombres de biens $(1, 1, 3)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
     3: T`avec $n = 2$ et $m = 4$, les nombres de biens $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
     4: T`avec $n = 2$ et $m = 4$, les nombres de biens $(0, 4)$ ne vérifient que le niveau 5`,
+  },
+  // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
+  formules: {
+    1: { q: T`Pour tout agent $i$ :`, f: T`k_i = m/n` },
+    2: { q: T`Pour tous agents $i, j$ :`, f: T`|k_i - k_j| \le 1` },
+    3: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lfloor m/n \rfloor` },
+    4: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lceil m/n \rceil - 1` },
+    5: { q: "", f: T`\text{toute allocation}` },
+  },
+  // pourquoi le niveau k implique le niveau k + 1
+  preuves: {
+    1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
+    2: T`Si un agent avait $k_i \le \lfloor m/n \rfloor - 1$, les autres auraient au plus $\lfloor m/n \rfloor$ biens (écarts d’au plus 1) : en tout, au plus $n \lfloor m/n \rfloor - 1 < m$ biens, ce qui est impossible`,
+    3: T`$\lfloor m/n \rfloor$ et $\lceil m/n \rceil$ diffèrent d’au plus 1, donc $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+    4: T`Le niveau 5 ne demande rien`,
   },
   // pourquoi chaque notion tombe dans son niveau
   pourquoi: {
@@ -388,15 +413,15 @@ function descriptionContexte() {
   if (unitaire()) return ui("ctxUni");
   return ui("ctxDesc", nomClasse(), ctx().identiques, !ctx().normalisees && !ctx().identiques);
 }
-// Les notions affichées du même niveau qu'une notion (tous les biens à 1), elle exceptée
-const memeNiveau = id => [...new Set(Object.keys(NOTIONS).filter(k => niveau(k) === niveau(id)).map(visible))].filter(k => k !== visible(id));
+// Les notions du même niveau qu'une notion (tous les biens à 1), elle exceptée
+const memeNiveau = id => Object.keys(NOTIONS).filter(k => k !== id && niveau(k) === niveau(id));
 function bandeauNotion(id) {
   if (!actifSurCarte() || contexteParDefaut()) return "";
   if (eteinte(id)) return `<div class="bandeau-contexte eteint"><b>${ui("horsJeu")}</b> · ${SEULEMENT_ADDITIVES.includes(id) && ctx().classe !== "additive"
     ? ui("seulementAdd") : texte(ui("sansNorm"))}.</div>`;
   const s = statut(id); if (!s) return "";
   const jumelle = Object.keys(aliasAff).find(a => aliasAff[a] === id) ?? aliasAff[id];
-  const fusionne = jumelle ? ` · ${texte(ui("fusionBoite", id, jumelle))}` : "";
+  const fusionne = jumelle && !unitaire() ? ` · ${texte(ui("fusionBoite", id, jumelle))}` : "";
   const raison = s.ex === "inconnu" ? "" : ` · ${texte(s.t)}`;
   const k = unitaire() && niveau(id);
   const niveauHtml = !k ? "" : `
@@ -473,6 +498,7 @@ function majLegendeContexte() {
   const actif = actifSurCarte(), autre = actif && !contexteParDefaut(), uni = unitaire();
   document.getElementById("legende-inconnu").hidden = !autre || uni;   // tous les biens à 1 : aucun statut inconnu
   document.getElementById("legende-jumelles").textContent = actif && ctx().identiques ? ui("legJumFus") : ui("legJum");
+  document.getElementById("legende-jumelles").hidden = JUMELLES.length === 0 || uni;
   const niveaux = document.getElementById("legende-niveaux");
   niveaux.hidden = !uni;
   niveaux.innerHTML = uni ? ui("legNiveaux") : "";
@@ -488,6 +514,8 @@ function changerContexte(modif) {
   clearTimeout(minuteurContexte);
   const redessiner = () => {
     dessinerGraphe();
+    // une flèche de la chaîne (tous les biens à 1) n'a plus de carte quand on éteint l'interrupteur
+    if (selection && estLien(selection) && !LIENS[selection] && !(unitaire() && niveauDuLien(selection))) return fermer();
     surligner(selection);
     if (selection) ouvrir(selection);
   };
@@ -502,24 +530,35 @@ function changerContexte(modif) {
 // Les éléments dessinés de la carte affichée (refaits à chaque changement de carte)
 let fleches = [], jumelles = [], courbes = [], boites = {};
 
-// Flèches droites (implications et jumelles). Une implication devenue équivalence
-// (tous les biens à 1, même niveau aux deux bouts) a une pointe à chaque bout : `deux`.
-function segment(s, t, classe, cle, deuxSens, deux = false) {
-  const [x1, y1] = bord(NOTIONS[s], NOTIONS[t]);
-  const [x2, y2] = bord(NOTIONS[t], NOTIONS[s]);
+// Position et largeur d'une boîte dans le dessin courant (le graphe fusionné déplace les représentants)
+let geo = id => NOTIONS[id];
+
+// Flèches droites (implications et jumelles)
+function segment(s, t, classe, cle, deuxSens) {
+  const [x1, y1] = bord(geo(s), geo(t));
+  const [x2, y2] = bord(geo(t), geo(s));
   const pointe = deuxSens ? "url(#arrow-twin)" : "url(#arrow)";
   const line = svgEl("line", { x1, y1, x2, y2, class: classe, "marker-end": pointe }, svg);
-  if (deuxSens || deux) line.setAttribute("marker-start", pointe);
-  return { s, t, cle, line, x1, y1, x2, y2, deux };
+  if (deuxSens) line.setAttribute("marker-start", pointe);
+  return { s, t, cle, line, x1, y1, x2, y2 };
 }
 
 // Ce qu'on affiche selon le contexte du sélecteur :
 //   cachees : notions sans objet (on ne les dessine pas, ni leurs flèches) ;
 //   alias   : jumelles fusionnées (EQ → EF avec des valuations identiques) ;
-//   aretes  : implications encore valables, extrémités fusionnées, sans doublon.
+//   aretes  : implications encore valables, extrémités fusionnées, sans doublon ;
+//   pos     : positions propres à cet affichage (graphe fusionné), sinon celles des données.
+// Tous les biens valent 1 : chaque notion est fusionnée dans le représentant de son niveau,
+// et le graphe se réduit à la chaîne des cinq niveaux.
 let aliasAff = {};
 const visible = id => aliasAff[id] ?? id;
 function affichage() {
+  if (unitaire()) {
+    const alias = {};
+    for (const id in NOTIONS) { const r = REPRESENTANTS[niveau(id)]; if (r && r !== id) alias[id] = r; }
+    return { cachees: new Set(), alias, aretes: CHAINE_UNITAIRE.map(k => [...k.split(">"), k]), jum: [],
+      cour: COURBES_UNITAIRES, notions: Object.keys(NOTIONS).filter(id => !alias[id]), pos: POSITIONS_UNITAIRES };
+  }
   const cachees = new Set(), alias = {};
   if (actifSurCarte()) {
     for (const id in NOTIONS) if (eteinte(id)) cachees.add(id);
@@ -535,11 +574,13 @@ function affichage() {
   const jum = JUMELLES.filter(([a, b]) => !alias[a] && !cachees.has(a) && !cachees.has(b));
   const cour = COURBES.filter(([type, s, t]) => !cachees.has(s) && !cachees.has(t) && !alias[s] && !alias[t] && validiteLien(`${s}${type}${t}`) === true);
   const notions = Object.keys(NOTIONS).filter(id => !cachees.has(id) && !alias[id]);
-  return { cachees, alias, aretes, jum, cour, notions };
+  return { cachees, alias, aretes, jum, cour, notions, pos: {} };
 }
+const positionDans = (A, id) => A?.pos?.[id] ?? NOTIONS[id];
 // Clés de ce qui est dessiné, pour animer ce qui apparaît ou disparaît
 const clesAffichage = A => new Set([...A.notions.map(id => "n:" + id), ...A.aretes.map(([a, b]) => `e:${a}>${b}`), ...A.jum.map(([a, b]) => `j:${a}~${b}`)]);
 let dernierAffichage = null;
+let dejaDeplaces = new Set();   // boîtes déjà glissées à leur nouvelle place pendant la sortie
 
 // Vide le SVG et dessine la carte affichée : pointes, flèches, courbes, boîtes, zones de clic
 function dessinerGraphe() {
@@ -549,8 +590,33 @@ function dessinerGraphe() {
   svg.replaceChildren();
   // Largeur des boîtes selon les lettres du sigle (W et M sont plus larges que les autres)
   const largeur = id => [...id].reduce((t, c) => t + ("WM".includes(c) ? 14.5 : 10.5), 0);
-  const etiquette = id => [id, ...Object.keys(AFF.alias).filter(a => AFF.alias[a] === id)].map(aff).join(" = ");
-  for (const id in NOTIONS) NOTIONS[id].w = Math.max(70, 38 + largeur(etiquette(id)));
+  const uni = unitaire();
+  // Notions d'une boîte : elle et celles fusionnées dedans (graphe fusionné : rangées par famille)
+  const ordreFam = Object.keys(FAMILLES), ordre = Object.keys(NOTIONS);
+  const membres = id => {
+    const m = [id, ...Object.keys(AFF.alias).filter(a => AFF.alias[a] === id)];
+    // par famille ; dans sa famille, la notion dont la boîte porte le nom (celle qui s'ouvre au clic) vient d'abord
+    const rang = x => [ordreFam.indexOf(NOTIONS[x].fam), x === id ? -1 : ordre.indexOf(x)];
+    return uni ? m.sort((a, b) => { const [fa, oa] = rang(a), [fb, ob] = rang(b); return fa - fb || oa - ob; }) : m;
+  };
+  const etiquette = id => membres(id).map(aff).join(" = ");
+  // Graphe fusionné : chaque sigle prend la couleur de sa famille ; la largeur est mesurée sur le texte lui-même
+  const remplirEtiquette = (el, id) => {
+    if (!uni || membres(id).length < 2) { el.textContent = etiquette(id); return; }
+    membres(id).forEach((k, i) => {
+      if (i) svgEl("tspan", { class: "egal" }, el).textContent = " = ";
+      svgEl("tspan", { style: `fill:${FAMILLES[NOTIONS[k].fam].couleur}` }, el).textContent = aff(k);
+    });
+  };
+  const mesure = id => {
+    const g = svgEl("g", { class: "node" }, svg), t = svgEl("text", {}, g);
+    remplirEtiquette(t, id);
+    const l = t.getComputedTextLength?.() || 0;
+    g.remove();
+    return l ? l + 8 : largeur(etiquette(id));
+  };
+  for (const id in NOTIONS) NOTIONS[id].w = Math.max(70, 38 + (uni && AFF.notions.includes(id) ? mesure(id) : largeur(etiquette(id))));
+  geo = id => AFF.pos[id] ? { ...NOTIONS[id], ...AFF.pos[id] } : NOTIONS[id];
 
   // Pointes de flèche : une par couleur
   const defs = svgEl("defs", {}, svg);
@@ -564,10 +630,14 @@ function dessinerGraphe() {
     svgEl("path", { d: "M0 0L10 5L0 10z", fill: couleur }, m);
   }
 
-  // Cadrage : la vue est ajustée aux boîtes de la carte (plus de marge perdue), avec de quoi loger les courbes
-  const ids = AFF.notions, marge = 46;
-  const x0 = Math.min(...ids.map(id => NOTIONS[id].x - NOTIONS[id].w / 2)), x1 = Math.max(...ids.map(id => NOTIONS[id].x + NOTIONS[id].w / 2));
-  const y0 = Math.min(...ids.map(id => NOTIONS[id].y - H / 2)), y1 = Math.max(...ids.map(id => NOTIONS[id].y + H / 2));
+  // Cadrage : la vue est ajustée aux boîtes de la carte (plus de marge perdue), avec de quoi loger les courbes.
+  // Le graphe fusionné garde le cadre de la carte complète, pour rester à la même échelle.
+  const marge = 46;
+  const boitesCadre = uni
+    ? [...Object.keys(NOTIONS).map(id => ({ x: NOTIONS[id].x, y: NOTIONS[id].y, w: Math.max(70, 38 + largeur(aff(id))) })), ...AFF.notions.map(geo)]
+    : AFF.notions.map(geo);
+  const x0 = Math.min(...boitesCadre.map(b => b.x - b.w / 2)), x1 = Math.max(...boitesCadre.map(b => b.x + b.w / 2));
+  const y0 = Math.min(...boitesCadre.map(b => b.y - H / 2)), y1 = Math.max(...boitesCadre.map(b => b.y + H / 2));
   svg.setAttribute("viewBox", `${x0 - marge} ${y0 - marge} ${x1 - x0 + 2 * marge} ${y1 - y0 + 2 * marge}`);
 
   // Repères haut / bas
@@ -575,8 +645,7 @@ function dessinerGraphe() {
   svgEl("text", { x: x0 - marge + 8, y: y0 - marge + 18, class: "rank-label" }, svg).textContent = repereHaut;
   svgEl("text", { x: x0 - marge + 8, y: y1 + marge - 8, class: "rank-label" }, svg).textContent = repereBas;
 
-  const uni = unitaire();
-  fleches  = AFF.aretes.map(([s, t, cle]) => segment(s, t, "edge", cle, false, uni && niveau(s) === niveau(t)));
+  fleches  = AFF.aretes.map(([s, t, cle]) => segment(s, t, "edge", cle, false));
   jumelles = AFF.jum.map(([s, t]) => segment(s, t, "twin", `${s}~${t}`, true));
   for (const f of fleches) f.line.dataset.k = `e:${f.s}>${f.t}`;
   for (const j of jumelles) j.line.dataset.k = `j:${j.s}~${j.t}`;
@@ -584,7 +653,7 @@ function dessinerGraphe() {
   // Courbes vertes / rouges : courbe de Bézier quadratique
   // Le point de contrôle est décalé du milieu du segment, perpendiculairement, de `courbure`.
   courbes = AFF.cour.map(([type, s, t, courbure, posEtiquette = 0.5]) => {
-    const a = NOTIONS[s], b = NOTIONS[t];
+    const a = geo(s), b = geo(t);
     const cle = `${s}${type}${t}`;
     const approx = type === "≈";
     // Style selon le type : ≈ approchée (vert), ⊘ aucune approximation (rouge), ≠ implication perdue (orange)
@@ -619,15 +688,18 @@ function dessinerGraphe() {
   // Boîtes des notions (dessinées après les flèches pour passer par-dessus)
   boites = {};
   for (const id of AFF.notions) {
-    const n = NOTIONS[id], fam = FAMILLES[n.fam], ex = statut(id)?.ex, k = uni && niveau(id);
+    const n = geo(id), ex = statut(id)?.ex, k = uni && niveau(id);
+    // une boîte qui mêle plusieurs familles prend la couleur d'accent
+    const familles = new Set(membres(id).map(m => NOTIONS[m].fam));
+    const couleur = familles.size > 1 ? "var(--accent)" : FAMILLES[NOTIONS[id].fam].couleur;
     const g = svgEl("g", { class: "node", tabindex: 0, role: "button",
-      "aria-label": `${etiquette(id)} : ${LANG === "en" ? n.en : n.fr}.${ex ? ` ${STATUT[ex]}.` : ""}${k ? ` ${ui("niveau", k)}.` : ""} ${ui("ouvrirCarte")}` }, svg);
+      "aria-label": `${k ? `${ui("niveau", k)} : ${etiquette(id)}` : `${etiquette(id)} : ${LANG === "en" ? n.en : n.fr}`}.${ex ? ` ${STATUT[ex]}.` : ""} ${ui("ouvrirCarte")}` }, svg);
     g.dataset.k = "n:" + id;
-    g.style.setProperty("--fc", fam.couleur);
-    svgEl("rect", { x: n.x - n.w / 2, y: n.y - H / 2, width: n.w, height: H, rx: 5, stroke: fam.couleur }, g);
-    svgEl("text", { x: ex ? n.x - 7 : n.x, y: n.y + 5, "text-anchor": "middle" }, g).textContent = etiquette(id);
+    g.style.setProperty("--fc", couleur);
+    svgEl("rect", { x: n.x - n.w / 2, y: n.y - H / 2, width: n.w, height: H, rx: 5, stroke: couleur }, g);
+    remplirEtiquette(svgEl("text", { x: ex ? n.x - 7 : n.x, y: n.y + 5, "text-anchor": "middle" }, g), id);
     if (ex) svgEl("text", { x: n.x + n.w / 2 - 12, y: n.y + 5, "text-anchor": "middle", class: "glyph" + (ex === "inconnu" ? " inconnu" : "") }, g).textContent = GLYPHE[ex];
-    // tous les biens à 1 : pastille du niveau sur le coin haut gauche (même numéro = notions équivalentes)
+    // tous les biens à 1 : numéro du niveau sur le coin haut gauche de sa boîte
     if (k) {
       const cx = n.x - n.w / 2, cy = n.y - H / 2;
       svgEl("circle", { cx, cy, r: 9, class: "niveau" }, g);
@@ -645,36 +717,61 @@ function dessinerGraphe() {
   // Zones de clic larges et invisibles sur les flèches droites, glissées sous les boîtes
   for (const f of [...fleches, ...jumelles]) {
     const hit = svgEl("line", { x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, class: "hit", tabindex: 0, role: "button",
-      "aria-label": f.deux ? ui("ariaEquiv", f.s, f.t) : ui("ariaFleche", f.s, sepDe(f.cle) === "~", f.t) });
+      "aria-label": niveauDuLien(f.cle) ? ui("ariaChaine", niveau(f.s), niveau(f.t)) : ui("ariaFleche", f.s, sepDe(f.cle) === "~", f.t) });
     svg.insertBefore(hit, boites[Object.keys(boites)[0]]);
     rendreCliquable(hit, f.cle, { delaiEntree: DELAI_FLECHE });
   }
 
-  // Ce qui apparaît depuis le dernier dessin se fond à l'entrée ; une jumelle qui se sépare
-  // de sa notion fusionnée part de la position de celle-ci.
+  // Ce qui apparaît depuis le dernier dessin se fond à l'entrée ; une notion qui se sépare
+  // de la boîte où elle était fusionnée part de la position de celle-ci ; une boîte qui reste
+  // mais change de place (graphe fusionné) glisse de l'ancienne à la nouvelle.
   if (avant && avant.carte === carteId) for (const el of svg.querySelectorAll("[data-k]")) {
-    if (avant.cles.has(el.dataset.k)) continue;
-    const id = el.dataset.k.slice(2), cible = avant.alias[id];
-    if (cible && el.dataset.k.startsWith("n:")) {
-      el.style.setProperty("--dx", `${NOTIONS[cible].x - NOTIONS[id].x}px`);
-      el.style.setProperty("--dy", `${NOTIONS[cible].y - NOTIONS[id].y}px`);
-      el.classList.add("defusion");
-    } else el.classList.add("apparait");
+    const id = el.dataset.k.slice(2), noeud = el.dataset.k.startsWith("n:");
+    const decaler = (depuis, classe) => {
+      const ici = geo(id);
+      el.style.setProperty("--dx", `${depuis.x - ici.x}px`);
+      el.style.setProperty("--dy", `${depuis.y - ici.y}px`);
+      el.classList.add(classe);
+    };
+    if (avant.cles.has(el.dataset.k)) {
+      const avantIci = avant.pos[id];
+      if (noeud && avantIci && !dejaDeplaces.has(id) && (avantIci.x !== geo(id).x || avantIci.y !== geo(id).y)) decaler(avantIci, "glisse");
+      continue;
+    }
+    const cible = avant.alias[id];
+    if (cible && noeud && avant.pos[cible]) decaler(avant.pos[cible], "defusion");
+    else el.classList.add("apparait");
   }
-  dernierAffichage = { carte: carteId, cles: clesAffichage(AFF), alias: AFF.alias };
+  dernierAffichage = { carte: carteId, cles: clesAffichage(AFF), alias: AFF.alias,
+    pos: Object.fromEntries(AFF.notions.map(id => [id, { x: geo(id).x, y: geo(id).y }])) };
+  dejaDeplaces = new Set();
 }
 
-// Avant de redessiner : faire disparaître ce qui s'en va, et glisser les jumelles qui fusionnent
+// Avant de redessiner : faire disparaître ce qui s'en va, et glisser les notions qui fusionnent
+// vers la place qu'aura leur boîte
 function animerSortie(apres) {
   const A = affichage(), cles = clesAffichage(A);
+  const ici = id => dernierAffichage?.pos?.[id] ?? NOTIONS[id];
   let rien = true;
   for (const el of svg.querySelectorAll("[data-k]")) {
     if (cles.has(el.dataset.k)) continue;
     rien = false;
     const id = el.dataset.k.slice(2), cible = A.alias[id];
-    if (cible && el.dataset.k.startsWith("n:"))
-      el.style.transform = `translate(${NOTIONS[cible].x - NOTIONS[id].x}px, ${NOTIONS[cible].y - NOTIONS[id].y}px)`;
+    if (cible && el.dataset.k.startsWith("n:")) {
+      const la = positionDans(A, cible), d = ici(id);
+      el.style.transform = `translate(${la.x - d.x}px, ${la.y - d.y}px)`;
+    }
     el.classList.add("sort");
+  }
+  for (const el of svg.querySelectorAll("path.approx, path.neg, path.perdue, .approx-label, .neg-label, .perdue-label")) el.classList.add("sort");
+  // une boîte qui reste et reçoit des notions part en même temps qu'elles vers sa nouvelle place
+  const cibles = new Set(Object.values(A.alias));
+  for (const el of svg.querySelectorAll("g.node[data-k]")) {
+    const id = el.dataset.k.slice(2), la = positionDans(A, id), d = ici(id);
+    if (!cles.has(el.dataset.k) || !cibles.has(id) || (la.x === d.x && la.y === d.y)) continue;
+    el.style.transform = `translate(${la.x - d.x}px, ${la.y - d.y}px)`;
+    dejaDeplaces.add(id);
+    rien = false;
   }
   // les flèches qui touchent une notion qui fusionne s'effacent aussi (elles seront redessinées)
   for (const el of svg.querySelectorAll("line.edge, line.twin")) if (!cles.has(el.dataset.k)) el.classList.add("sort");
@@ -693,25 +790,19 @@ function animerSortie(apres) {
 let selection = null;
 
 // D'après les flèches dessinées (le sélecteur de valuations peut en retirer ou en fusionner)
-// Tous les biens à 1 : les notions du même niveau sont listées à part (« Équivalentes ici »), pas ici.
-const autreNiveau = (id, ids) => unitaire() ? ids.filter(k => niveau(k) !== niveau(id)) : ids;
-const impliquePar = id => autreNiveau(id, fleches.filter(f => f.t === visible(id)).map(f => f.s));
-const implique    = id => autreNiveau(id, fleches.filter(f => f.s === visible(id)).map(f => f.t));
+const impliquePar = id => fleches.filter(f => f.t === visible(id)).map(f => f.s);
+const implique    = id => fleches.filter(f => f.s === visible(id)).map(f => f.t);
 
-function pointes(f, pointe) {
-  f.line.setAttribute("marker-end", pointe);
-  if (f.deux) f.line.setAttribute("marker-start", pointe);
-}
 function allumerFleche(f) {
   f.line.classList.add("on");
-  pointes(f, f.hors ? "url(#arrow-hors)" : "url(#arrow-on)");
+  f.line.setAttribute("marker-end", f.hors ? "url(#arrow-hors)" : "url(#arrow-on)");
 }
 
 function surligner(cle) {
   if (cle && !estLien(cle)) cle = visible(cle);
   // 1. tout remettre à zéro
-  for (const id in boites) boites[id].classList.remove("on", "sel", "meme-niveau");
-  for (const f of fleches) { f.line.classList.remove("on", "hot"); pointes(f, f.hors ? "url(#arrow-hors)" : "url(#arrow)"); }
+  for (const id in boites) boites[id].classList.remove("on", "sel");
+  for (const f of fleches) { f.line.classList.remove("on", "hot"); f.line.setAttribute("marker-end", f.hors ? "url(#arrow-hors)" : "url(#arrow)"); }
   for (const j of jumelles) j.line.classList.toggle("on", !!cle && (j.s === cle || j.t === cle || j.cle === cle));
 
   // 2. courbes vertes/rouges : visibles si on survole leur notion de départ/arrivée, ou la courbe elle-même
@@ -741,8 +832,6 @@ function surligner(cle) {
   // 3b. une notion : elle (teinte forte), ses flèches, ses voisins, sa jumelle
   if (!boites[cle]) return;                             // notion masquée par le sélecteur
   boites[cle].classList.add("sel");
-  // tous les biens à 1 : les notions du même niveau (équivalentes) s'allument aussi
-  if (unitaire()) for (const k of memeNiveau(cle)) boites[k]?.classList.add("on", "meme-niveau");
   for (const f of fleches) if (f.s === cle || f.t === cle) {
     allumerFleche(f);
     boites[f.s].classList.add("on");
@@ -759,7 +848,7 @@ function surlignerFamille(fam) {
   for (const id in boites) boites[id].classList.remove("fam-hl");
   if (!fam) { surligner(selection); return; }
   surligner(null);
-  for (const id in NOTIONS) if (NOTIONS[id].fam === fam) boites[id]?.classList.add("on", "fam-hl");
+  for (const id in NOTIONS) if (NOTIONS[id].fam === fam) boites[visible(id)]?.classList.add("on", "fam-hl");
   for (const f of fleches) if (NOTIONS[f.s].fam === fam && NOTIONS[f.t].fam === fam) allumerFleche(f);
 }
 
@@ -788,10 +877,16 @@ function pastilles(ids) {
   return `<div class="chips">${ids.map(k =>
     `<button class="chip" data-go="${k}" style="--cc:${FAMILLES[NOTIONS[k].fam].couleur}">${aff(k)}</button>`).join("")}</div>`;
 }
+// Graphe fusionné : une boîte est un niveau, ses voisins se nomment donc par leur niveau
+function pastillesNiveaux(ids) {
+  if (!ids.length) return `<span class="none">${ui("aucuneGraphe")}</span>`;
+  return `<div class="chips">${ids.map(k =>
+    `<button class="chip" data-go="${k}" style="--cc:var(--accent)">${ui("niveau", niveau(k))}</button>`).join("")}</div>`;
+}
 
 // Bas de carte sur une ligne : [titre, ids] à gauche, au centre (facultatif), à droite
-function basDeCarte(gauche, centre, droite) {
-  const col = (cls, [titre, ids]) => `<div class="${cls}"><h3>${titre}</h3>${pastilles(ids)}</div>`;
+function basDeCarte(gauche, centre, droite, parNiveau = false) {
+  const col = (cls, [titre, ids]) => `<div class="${cls}"><h3>${titre}</h3>${(parNiveau ? pastillesNiveaux : pastilles)(ids)}</div>`;
   return `<div class="bas">${col("g", gauche)}${centre ? col("c", centre) : "<div></div>"}${col("d", droite)}</div>`;
 }
 
@@ -831,8 +926,8 @@ function htmlNotion(id) {
       </div>
       ${basDeCarte(
         [(carteCourante.libelles ?? [ui("impliqueePar")])[0], impliquePar(id)],
-        n.jumelle ? [ui("jumelle"), [n.jumelle]] : null,
-        [(carteCourante.libelles ?? [, ui("implique")])[1], implique(id)])}
+        n.jumelle && !unitaire() ? [ui("jumelle"), [n.jumelle]] : null,
+        [(carteCourante.libelles ?? [, ui("implique")])[1], implique(id)], unitaire())}
     </div>
     <div class="family"><b>${fam.nom}${LANG === "en" ? ":" : " :"}</b>${membres.map(k => `<span class="${k === id ? "me" : ""}">${aff(k)}</span>`).join("")}</div>`;
 }
@@ -897,7 +992,34 @@ const TYPES_LIEN_FR = {
   "≠": { couleur: "var(--perdue)", bandeau: "Implication perdue",   h1: "Ce qui change avec des droits inégaux", h2: (a, b, L) => L.valuations ? "Contre-exemple" : "Remarque et source",
          titre: (a, b) => T`\text{${a}} \not\Rightarrow \text{${b}}` },
 };
+// Flèche de la chaîne (tous les biens valent 1) : niveau k ⇒ niveau k + 1, preuve et réciproque fausse
+function htmlChaine(cle) {
+  const [a, b] = cle.split(">"), k = niveau(a);
+  const definition = j => htmlDefinition(`${ui(j === k ? "depart" : "arrivee")} · ${ui("niveau", j)}`, UNITAIRE.formules[j]);
+  const notions = j => pastilles(Object.keys(NOTIONS).filter(x => niveau(x) === j));
+  // la flèche découle-t-elle d'implications de la carte générale, ou est-elle propre à ce cas ?
+  const venues = IMPLICATIONS.filter(([s, t]) => niveau(s) === k && niveau(t) === k + 1).map(([s, t]) => `${aff(s)} ⇒ ${aff(t)}`);
+  const origine = venues.length ? ui("chaineDeLaCarte", venues.join(", ")) : ui("chaineNouvelle");
+  const majuscule = t => t.charAt(0).toUpperCase() + t.slice(1);
+  card.style.setProperty("--fc", "var(--muted)");
+  return `
+    ${bandeau(ui("chaineBandeau"))}
+    <div class="body">
+      <div class="haut">
+        <div class="top"><span class="sigle link" id="card-sigle">${tex(T`\text{${ui("niveau", k)}} \Rightarrow \text{${ui("niveau", k + 1)}}`)}</span></div>
+        <div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${texte(origine)}.</div>
+        ${definition(k)}${notions(k)}
+        <div class="etape"><h3>${ui("pont")}</h3><div class="pont"><div class="pas"><p>${texte(UNITAIRE.preuves[k])}.</p></div></div></div>
+        ${definition(k + 1)}${notions(k + 1)}
+      </div>
+      <div class="milieu">
+        <div><h3>${ui("chaineReciproque", k, k + 1)}</h3><p class="ex">${texte(majuscule(UNITAIRE.reciproque[k]))}.</p></div>
+      </div>
+      ${basDeCarte([ui("carteDe"), [a]], null, [ui("carteDe"), [b]], true)}
+    </div>`;
+}
 function htmlLien(cle) {
+  if (niveauDuLien(cle) && unitaire()) return htmlChaine(cle);
   const sep = sepDe(cle), [a, b] = cle.split(sep), L = LIENS[cle], type = LANG === "en" ? { ...TYPES_LIEN_FR[sep], ...TYPES_LIEN_EN[sep] } : TYPES_LIEN_FR[sep];
   card.style.setProperty("--fc", type.couleur);
   return `
@@ -1770,7 +1892,7 @@ function afficherCarte(id) {
   document.getElementById("sous-titre").textContent = carte.sousTitre;
   majLegendeContexte();
   // (les courbes vertes, rouges et orange se passent de légende : leur étiquette dit ce qu'elles sont)
-  document.getElementById("legende-jumelles").hidden = carte.jumelles.length === 0;
+  document.getElementById("legende-jumelles").hidden = carte.jumelles.length === 0 || unitaire();
   document.title = carte.titre === ui("siteTitre") ? carte.titre : `${carte.titre} · ${ui("siteTitre")}`;
   // Noms des familles : ceux par défaut, sauf si la carte en change certains
   for (const k in FAMILLES) {

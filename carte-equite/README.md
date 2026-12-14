@@ -15,7 +15,7 @@ Adresses utiles : `#biens`, `#corvees`, `#ponderee`, `#valuations`, `#algorithme
 | `assets/donnees.js` | Tout le contenu, en français : notions, implications, preuves, exemples, échelles d'approximation |
 | `assets/donnees-en.js` | La couche anglaise, posée par-dessus les données françaises. Les formules des preuves sont reprises des données françaises, seul le texte change |
 | `assets/langue.js` | Textes de l'interface (FR/EN), traduction des algorithmes, changement de langue |
-| `assets/moteur.js` | Dessin du graphe, cartes, sélecteur de valuations (dont l'interrupteur « Tous les biens valent 1 » et ses cinq niveaux), onglet Algorithmes |
+| `assets/moteur.js` | Dessin du graphe, cartes, sélecteur de valuations (dont l'interrupteur « Tous les biens valent 1 », qui fusionne le graphe en une chaîne de cinq niveaux), onglet Algorithmes |
 | `assets/definitions.js` | Onglet Définitions, généré à partir des données |
 | `assets/style.css` | Direction artistique reprise d'enpeluche.github.io |
 | `assets/vendor/katex/` | KaTeX 0.16.11 (licence MIT) |

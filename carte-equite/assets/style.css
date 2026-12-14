@@ -280,10 +280,12 @@ a.article:hover, a.article:focus-visible { color: var(--accent); text-decoration
 .bandeau-contexte.s-no { --bc: var(--neg); }
 .bandeau-contexte.s-open { --bc: var(--ouvert); }
 
-/* Tous les biens valent 1 : pastilles de niveau (même numéro = notions équivalentes) */
+/* Tous les biens valent 1 : graphe fusionné, une boîte par niveau, numérotée */
 .node circle.niveau { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
 .node text.niveau { font: 700 11px var(--font); fill: var(--accent-fg); }
-.node.meme-niveau rect { fill: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.node text .egal { fill: var(--muted); font-weight: 500; }
+.glisse { animation: glisse .4s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes glisse { from { transform: translate(var(--dx), var(--dy)); } }
 .niv { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%;
   background: var(--accent); color: var(--accent-fg); font: 700 11px var(--font); vertical-align: 1px; }
 .bandeau-contexte .ligne-niveau { display: block; margin-top: 5px; }

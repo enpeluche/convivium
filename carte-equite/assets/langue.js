@@ -63,9 +63,13 @@ const UI = {
     unitaire: "Tous les biens valent 1", ctxUni: "Tous les biens valent 1",
     uniForce: "Tous les biens valent 1 : la valuation est additive, identique et normalisée",
     sousTitreUni: "(biens indivisibles, chaque bien vaut 1 pour chaque agent)",
-    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> niveaux : même numéro, notions équivalentes ; chaque niveau implique le suivant`,
+    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> niveaux : chaque boîte réunit des notions équivalentes, et chaque niveau implique le suivant`,
+    ariaChaine: (a, b) => `Niveau ${a} implique niveau ${b} : preuve et contre-exemple`,
+    chaineBandeau: "Implication entre niveaux",
+    chaineDeLaCarte: l => `déjà sur la carte générale, par ${l}`,
+    chaineNouvelle: "propre à ce cas : sur la carte générale, aucune flèche ne relie ces deux niveaux",
+    chaineReciproque: (a, b) => `Contre-exemple : niveau ${b} ⇏ niveau ${a}`,
     niveau: k => `Niveau ${k}`, equivIci: "Équivalentes ici :", pourquoiNiv: "Pourquoi", selonInstance: "Selon l’instance",
-    ariaEquiv: (s, t) => `${s} équivaut ici à ${t} : preuve et contre-exemple`,
     uniEquiv: k => `les deux notions sont au niveau ${k} : ici, c’est une équivalence`,
     uniStricte: (ka, kb, ce) => `reste vraie (niveau ${ka} ⇒ niveau ${kb}), mais pas la réciproque : ${ce}`,
     uniCoincident: (a, b, k) => `${a} et ${b} sont toutes deux au niveau ${k} : elles coïncident, donc ${a} implique ${b}`,
@@ -143,9 +147,13 @@ const UI = {
     unitaire: "Every good is worth 1", ctxUni: "Every good is worth 1",
     uniForce: "Every good is worth 1: the valuation is additive, identical and normalized",
     sousTitreUni: "(indivisible goods, every good is worth 1 to every agent)",
-    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> levels: same number, equivalent notions; each level implies the next`,
+    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> levels: each box gathers equivalent notions, and each level implies the next`,
+    ariaChaine: (a, b) => `Level ${a} implies level ${b}: proof and counterexample`,
+    chaineBandeau: "Implication between levels",
+    chaineDeLaCarte: l => `already on the general map, through ${l}`,
+    chaineNouvelle: "specific to this case: on the general map, no arrow links these two levels",
+    chaineReciproque: (a, b) => `Counterexample: level ${b} ⇏ level ${a}`,
     niveau: k => `Level ${k}`, equivIci: "Equivalent here:", pourquoiNiv: "Why", selonInstance: "Depending on the instance",
-    ariaEquiv: (s, t) => `${s} is equivalent here to ${t}: proof and counterexample`,
     uniEquiv: k => `both notions are at level ${k}: here, this is an equivalence`,
     uniStricte: (ka, kb, ce) => `still holds (level ${ka} ⇒ level ${kb}), but the converse does not: ${ce}`,
     uniCoincident: (a, b, k) => `${a} and ${b} are both at level ${k}: they coincide, so ${a} implies ${b}`,
@@ -241,6 +249,16 @@ const UNITAIRE_EN = {
     3: "a balanced allocation qualifies",
     4: "a balanced allocation qualifies",
     5: "every allocation qualifies",
+  },
+  formules: {
+    1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
+    4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
+  },
+  preuves: {
+    1: T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
+    2: T`If some agent had $k_i \le \lfloor m/n \rfloor - 1$, the others would have at most $\lfloor m/n \rfloor$ goods (gaps of at most 1): at most $n \lfloor m/n \rfloor - 1 < m$ goods in all, which is impossible`,
+    3: T`$\lfloor m/n \rfloor$ and $\lceil m/n \rceil$ differ by at most 1, so $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+    4: T`level 5 requires nothing`,
   },
   reciproque: {
     1: T`with $n = 2$ and $m = 1$, the numbers of goods $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
@@ -431,5 +449,5 @@ function appliquerLangue(lang, redessiner = true) {
   construireSelecteur();
   remplirInstances();
   afficherCarte(carteDeLAdresse());
-  if (garde && carteId !== "algorithmes" && carteId !== "definitions" && (NOTIONS[garde] || LIENS[garde])) ouvrir(garde);
+  if (garde && carteId !== "algorithmes" && carteId !== "definitions" && (NOTIONS[garde] || LIENS[garde] || (unitaire() && niveauDuLien(garde)))) ouvrir(garde);
 }
