@@ -1484,7 +1484,207 @@ const APPROX_PONDEREE = {
     ] },
 };
 
+/* ================================================================
+   A sexies. TOUT VAUT 1 (interrupteur des cartes des biens et des corvées)
+   ----------------------------------------------------------------
+   Quand chaque bien vaut 1 (chaque corvée coûte 1) pour tout le monde, v_i(S) = |S| :
+   une allocation n'est plus que le nombre k_i = |A_i| d'objets de chacun, et chaque
+   notion devient une condition sur ces nombres. Les notions se rangent en cinq niveaux
+   emboîtés, 1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5, équivalentes à l'intérieur d'un niveau. Le graphe se
+   fusionne alors en une chaîne de cinq boîtes, une par niveau, au nom d'un représentant.
+   Classements vérifiés par énumération de toutes les allocations, pour n = 2 à 5 agents
+   et m = 0 à 12 objets (fusions et contre-exemples compris).
+     niveaux        : niveau de chaque notion
+     representants  : la notion qui donne son nom (et sa carte) à la boîte du niveau
+     positions      : place des cinq boîtes, dans le cadre de la carte complète
+     chaine         : les flèches niveau k ⇒ niveau k + 1 (elles ont leur propre carte)
+     courbes        : les courbes qui gardent un sens entre niveaux
+     textes         : descriptions, fusions selon l'instance, existence, réciproques,
+                      formules et preuves de la chaîne, pourquoi de chaque notion,
+                      contre-exemple de la courbe rouge, remarques sur les courbes vertes
+   ================================================================ */
+const UNITAIRE_BIENS = {
+  interrupteur: "Tous les biens valent 1",
+  sousTitre: "(biens indivisibles, chaque bien vaut 1 pour chaque agent)",
+  niveaux: {
+    EF: 1, EQ: 1, PROP: 1,                                                       // k_i = m/n
+    EF1: 2, EFX: 2, EFL: 2, EFR: 2, EQ1: 2, EQX: 2, PMMS: 2, GMMS: 2, MNW: 2, Leximin: 2,   // |k_i − k_j| ≤ 1
+    MMS: 3, APS: 3, EEFX: 3, EGW: 3,                                             // k_i ≥ ⌊m/n⌋
+    PROP1: 4, PROPX: 4, PROPm: 4,                                                // k_i ≥ ⌈m/n⌉ − 1
+    PO: 5, fPO: 5, USW: 5,                                                       // toute allocation
+  },
+  representants: { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" },
+  positions: { EF: { x: 520, y: 70 }, EF1: { x: 520, y: 205 }, MMS: { x: 520, y: 340 }, PROP1: { x: 520, y: 475 }, PO: { x: 520, y: 610 } },
+  chaine: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
+  // Le niveau 3 n'implique aucune approximation du niveau 2 ; les autres courbes rouges encore
+  // vraies en découlent (le niveau 3 est inclus dans le 5), et les vertes deviennent exactes.
+  courbes: [["⊘", "MMS", "EF1", 190, 0.5]],
+  textes: {
+    // ce que dit chaque niveau, sur les nombres de biens k_i = |A_i|
+    descriptions: {
+      1: T`chacun reçoit exactement $m/n$ biens`,
+      2: T`allocation équilibrée : $|k_i - k_j| \le 1$, chacun reçoit $\lfloor m/n \rfloor$ ou $\lceil m/n \rceil$ biens`,
+      3: T`chacun reçoit au moins $\lfloor m/n \rfloor$ biens`,
+      4: T`chacun reçoit au moins $\lceil m/n \rceil - 1$ biens`,
+      5: T`toute allocation convient`,
+    },
+    // quand un niveau se confond avec ses voisins, selon l'instance
+    fusions: {
+      1: T`vide si $n$ ne divise pas $m$ ; sinon confondu avec les niveaux 2 et 3`,
+      2: T`confondu avec le niveau 3 quand $m \bmod n \le 1$`,
+      3: T`confondu avec le niveau 2 quand $m \bmod n \le 1$, avec le niveau 4 quand $n$ ne divise pas $m$`,
+      4: T`confondu avec le niveau 3 quand $n$ ne divise pas $m$, avec le niveau 5 quand $m \le n$`,
+      5: T`confondu avec le niveau 4 quand $m \le n$`,
+    },
+    existence: {
+      1: T`seulement si $n$ divise $m$`,
+      2: "le tourniquet donne une allocation équilibrée",
+      3: "une allocation équilibrée convient",
+      4: "une allocation équilibrée convient",
+      5: "toute allocation convient",
+    },
+    // une allocation du niveau k + 1 qui n'est pas du niveau k : la réciproque d'une flèche k ⇒ k' est fausse
+    reciproque: {
+      1: T`avec $n = 2$ et $m = 1$, les nombres de biens $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
+      2: T`avec $n = 3$ et $m = 5$, les nombres de biens $(1, 1, 3)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
+      3: T`avec $n = 2$ et $m = 4$, les nombres de biens $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
+      4: T`avec $n = 2$ et $m = 4$, les nombres de biens $(0, 4)$ ne vérifient que le niveau 5`,
+    },
+    // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
+    formules: {
+      1: { q: T`Pour tout agent $i$ :`, f: T`k_i = m/n` },
+      2: { q: T`Pour tous agents $i, j$ :`, f: T`|k_i - k_j| \le 1` },
+      3: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lfloor m/n \rfloor` },
+      4: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lceil m/n \rceil - 1` },
+      5: { q: "", f: T`\text{toute allocation}` },
+    },
+    // pourquoi le niveau k implique le niveau k + 1
+    preuves: {
+      1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
+      2: T`Si un agent avait $k_i \le \lfloor m/n \rfloor - 1$, les autres auraient au plus $\lfloor m/n \rfloor$ biens (écarts d’au plus 1) : en tout, au plus $n \lfloor m/n \rfloor - 1 < m$ biens, ce qui est impossible`,
+      3: T`$\lfloor m/n \rfloor$ et $\lceil m/n \rceil$ diffèrent d’au plus 1, donc $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+      4: T`Le niveau 5 ne demande rien`,
+    },
+    // pourquoi chaque notion tombe dans son niveau
+    pourquoi: {
+      EF: T`$v_i(A_i) \ge v_i(A_j)$ devient $k_i \ge k_j$ pour tous $i, j$ : tous les $k_i$ sont égaux`,
+      EQ: T`$v_i(A_i) = v_j(A_j)$ devient $k_i = k_j$`,
+      PROP: T`$k_i \ge m/n$ pour tout $i$, avec $\sum_i k_i = m$ : tous valent $m/n$`,
+      EFX: T`retirer n’importe quel bien fait perdre exactement 1 : la condition devient $k_i \ge k_j - 1$`,
+      EF1: T`retirer un bien fait perdre exactement 1, quel qu’il soit : $k_i \ge k_j - 1$, comme EFX`,
+      EFL: T`si $k_j \ge 2$, il faut $k_i \ge 1$ et $k_i \ge k_j - 1$ ; si $k_j \le 1$, il n’y a rien à vérifier`,
+      EFR: T`retirer un bien au hasard fait perdre 1 à coup sûr : $k_i \ge k_j - 1$`,
+      EQX: T`$k_i \ge k_j - 1$, comme EFX`,
+      EQ1: T`$k_i \ge k_j - 1$, comme EF1`,
+      PMMS: T`$\mu_i^2(A_i \cup A_j) = \lfloor (k_i + k_j)/2 \rfloor$, qui est au plus $k_i$ si et seulement si $k_j \le k_i + 1$`,
+      GMMS: T`dans un groupe $T$, $\mu_i^{|T|}$ est la partie entière de la moyenne des $k_j$ : une allocation équilibrée convient, et les paires redonnent PMMS`,
+      MNW: T`à somme fixée, $\prod_i k_i$ est maximal exactement quand les $k_i$ diffèrent d’au plus 1 (si $m < n$, on sert d’abord le plus d’agents possible, un bien chacun)`,
+      Leximin: T`le vecteur trié des $k_i$ est maximal pour l’ordre lexicographique exactement quand les $k_i$ diffèrent d’au plus 1`,
+      MMS: T`couper $m$ biens identiques en $n$ paquets garantit au mieux $\mu_i = \lfloor m/n \rfloor$`,
+      APS: T`aux prix uniformes $1/m$, on achète $\lfloor m/n \rfloor$ biens ; à tous prix, les $\lfloor m/n \rfloor$ moins chers coûtent au plus $1/n$ : $\mathrm{APS}_i = \lfloor m/n \rfloor = \mu_i$`,
+      EEFX: T`le mieux pour $i$ est d’imaginer les $m - k_i$ autres biens répartis également entre les $n - 1$ autres : la condition devient $k_i \ge \lfloor m/n \rfloor$`,
+      EGW: T`le max-min vaut $\lfloor m/n \rfloor$ : une allocation est max-min quand chacun a au moins $\lfloor m/n \rfloor$ biens`,
+      PROPX: T`ajouter n’importe quel bien rapporte 1 : la condition devient $k_i + 1 \ge m/n$`,
+      PROPm: T`le terme ajouté vaut 1 dès qu’un autre agent a un bien : $k_i + 1 \ge m/n$, comme PROPX`,
+      PROP1: T`ajouter un bien rapporte 1 : $k_i + 1 \ge m/n$, comme PROPX`,
+      PO: T`toute allocation distribue les $m$ biens, donc la somme des utilités vaut $m$ : améliorer quelqu’un sans léser personne est impossible`,
+      fPO: T`même une allocation fractionnaire ne distribue qu’une somme $m$ : toute allocation est fPO`,
+      USW: T`la somme vaut toujours $m$ : toute allocation la maximise`,
+    },
+    contreExemple: T`Avec $n = 3$ et $m = 2$, les nombres de biens $(2, 0, 0)$ vérifient le niveau 3 (chacun a au moins $\lfloor 2/3 \rfloor = 0$ bien), donc tous les suivants ; mais l’agent qui n’a rien aurait besoin d’au moins $\alpha \cdot 1 > 0$ : l’allocation n’est $\alpha$-EF1 pour aucun $\alpha > 0$`,
+  },
+};
+
+const UNITAIRE_CORVEES = {
+  interrupteur: "Toutes les corvées coûtent 1",
+  sousTitre: "(corvées indivisibles, chaque corvée coûte 1 à chaque agent)",
+  niveaux: {
+    EF: 1, EQ: 1, PROP: 1,                          // k_i = m/n
+    EF1: 2, EFX: 2, EQ1: 2, EQX: 2, Leximin: 2,     // |k_i − k_j| ≤ 1
+    MMS: 3, EGW: 3,                                 // k_i ≤ ⌈m/n⌉
+    PROP1: 4, PROPX: 4,                             // k_i ≤ ⌊m/n⌋ + 1
+    PO: 5, fPO: 5, USW: 5,                          // toute allocation
+  },
+  representants: { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" },
+  positions: { EF: { x: 520, y: 150 }, EF1: { x: 520, y: 265 }, MMS: { x: 520, y: 380 }, PROP1: { x: 520, y: 495 }, PO: { x: 520, y: 610 } },
+  chaine: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
+  // Rouge : le niveau 3 n'implique aucune approximation du niveau 2 (USW ⊘ EF1 et EGW ⊘ EF1 en découlent).
+  // Vert : PROP1 ⇒ 2-MMS reste vrai, et le facteur 2 n'y est pas amélioré.
+  courbes: [["⊘", "MMS", "EF1", 150, 0.5], ["≈", "PROP1", "MMS", -150, 0.5]],
+  textes: {
+    // ce que dit chaque niveau, sur les nombres de corvées k_i = |A_i|
+    descriptions: {
+      1: T`chacun reçoit exactement $m/n$ corvées`,
+      2: T`allocation équilibrée : $|k_i - k_j| \le 1$, chacun reçoit $\lfloor m/n \rfloor$ ou $\lceil m/n \rceil$ corvées`,
+      3: T`chacun reçoit au plus $\lceil m/n \rceil$ corvées`,
+      4: T`chacun reçoit au plus $\lfloor m/n \rfloor + 1$ corvées`,
+      5: T`toute allocation convient`,
+    },
+    // quand un niveau se confond avec ses voisins, selon l'instance
+    fusions: {
+      1: T`vide si $n$ ne divise pas $m$ ; sinon confondu avec les niveaux 2 et 3`,
+      2: T`confondu avec le niveau 3 quand $m \le n$ ou $m \bmod n \in \{0, n - 1\}$`,
+      3: T`confondu avec le niveau 2 quand $m \le n$ ou $m \bmod n \in \{0, n - 1\}$, avec le niveau 4 quand $n$ ne divise pas $m$`,
+      4: T`confondu avec le niveau 3 quand $n$ ne divise pas $m$, avec le niveau 5 quand $m - \lfloor m/n \rfloor \le 1$`,
+      5: T`confondu avec le niveau 4 quand $m - \lfloor m/n \rfloor \le 1$`,
+    },
+    existence: {
+      1: T`seulement si $n$ divise $m$`,
+      2: "le tourniquet donne une allocation équilibrée",
+      3: "une allocation équilibrée convient",
+      4: "une allocation équilibrée convient",
+      5: "toute allocation convient",
+    },
+    // une allocation du niveau k + 1 qui n'est pas du niveau k : la réciproque d'une flèche k ⇒ k' est fausse
+    reciproque: {
+      1: T`avec $n = 2$ et $m = 1$, les nombres de corvées $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
+      2: T`avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
+      3: T`avec $n = 2$ et $m = 4$, les nombres de corvées $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
+      4: T`avec $n = 2$ et $m = 4$, les nombres de corvées $(0, 4)$ ne vérifient que le niveau 5`,
+    },
+    // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
+    formules: {
+      1: { q: T`Pour tout agent $i$ :`, f: T`k_i = m/n` },
+      2: { q: T`Pour tous agents $i, j$ :`, f: T`|k_i - k_j| \le 1` },
+      3: { q: T`Pour tout agent $i$ :`, f: T`k_i \le \lceil m/n \rceil` },
+      4: { q: T`Pour tout agent $i$ :`, f: T`k_i \le \lfloor m/n \rfloor + 1` },
+      5: { q: "", f: T`\text{toute allocation}` },
+    },
+    // pourquoi le niveau k implique le niveau k + 1
+    preuves: {
+      1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
+      2: T`Si un agent avait $k_i \ge \lceil m/n \rceil + 1$, les autres auraient au moins $\lceil m/n \rceil$ corvées (écarts d’au plus 1) : en tout, au moins $n \lceil m/n \rceil + 1 > m$ corvées, ce qui est impossible`,
+      3: T`$\lceil m/n \rceil$ et $\lfloor m/n \rfloor$ diffèrent d’au plus 1, donc $\lceil m/n \rceil \le \lfloor m/n \rfloor + 1$`,
+      4: T`Le niveau 5 ne demande rien`,
+    },
+    // pourquoi chaque notion tombe dans son niveau
+    pourquoi: {
+      EF: T`$c_i(A_i) \le c_i(A_j)$ devient $k_i \le k_j$ pour tous $i, j$ : tous les $k_i$ sont égaux`,
+      EQ: T`$c_i(A_i) = c_j(A_j)$ devient $k_i = k_j$`,
+      PROP: T`$k_i \le m/n$ pour tout $i$, avec $\sum_i k_i = m$ : tous valent $m/n$`,
+      EFX: T`retirer n’importe laquelle de mes corvées m’allège d’exactement 1 : la condition devient $k_i - 1 \le k_j$`,
+      EF1: T`retirer une corvée m’allège d’exactement 1, quelle qu’elle soit : $k_i - 1 \le k_j$, comme EFX`,
+      EQX: T`$k_i - 1 \le k_j$, comme EFX`,
+      EQ1: T`$k_i - 1 \le k_j$, comme EF1`,
+      Leximin: T`le vecteur des $k_i$ trié du plus chargé au moins chargé est minimal pour l’ordre lexicographique exactement quand les $k_i$ diffèrent d’au plus 1`,
+      MMS: T`couper $m$ corvées identiques en $n$ paquets impose au mieux un paquet de $\mu_i = \lceil m/n \rceil$ corvées`,
+      EGW: T`le min-max vaut $\lceil m/n \rceil$ : une allocation est min-max quand personne n’a plus de $\lceil m/n \rceil$ corvées`,
+      PROPX: T`retirer n’importe laquelle de mes corvées m’allège de 1 : la condition devient $k_i - 1 \le m/n$, soit $k_i \le \lfloor m/n \rfloor + 1$`,
+      PROP1: T`retirer une corvée m’allège de 1 : $k_i \le \lfloor m/n \rfloor + 1$, comme PROPX`,
+      PO: T`toute allocation distribue les $m$ corvées, donc la somme des coûts vaut $m$ : alléger quelqu’un sans alourdir personne est impossible`,
+      fPO: T`même une allocation fractionnaire distribue une somme $m$ : toute allocation est fPO`,
+      USW: T`la somme vaut toujours $m$ : toute allocation la minimise`,
+    },
+    contreExemple: T`Avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (personne n’a plus de $\lceil 4/3 \rceil = 2$ corvées), donc tous les suivants ; mais un agent à deux corvées, même allégé d’une, porte $1 > \alpha \cdot 0$ face à celui qui n’en a aucune : l’allocation n’est $\alpha$-EF1 pour aucun $\alpha$`,
+    approx: {
+      "PROP1≈MMS": T`le facteur 2 n’est pas amélioré : avec $n = 2$ et $m = 2$, les nombres de corvées $(0, 2)$ vérifient le niveau 4, alors que $\mu_i = 1$ et que le second agent porte $2 = 2\mu_i$`,
+    },
+  },
+};
+
 CARTE_BIENS.approx = APPROX_BIENS;
+CARTE_BIENS.unitaire = UNITAIRE_BIENS;
+CARTE_CORVEES.unitaire = UNITAIRE_CORVEES;
 CARTE_BIENS.selecteur = true;
 CARTE_CORVEES.approx = APPROX_CORVEES;
 CARTE_PONDEREE.approx = APPROX_PONDEREE;

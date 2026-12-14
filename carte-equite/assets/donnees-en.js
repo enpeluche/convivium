@@ -694,11 +694,147 @@ const EN_APPROX_PONDEREE = {
   ] },
 };
 
+/* ---------------------------------------------------------------- Everything worth 1 (see donnees.js, A sexies) */
+const EN_UNITAIRE_BIENS = {
+  interrupteur: "Every good is worth 1",
+  sousTitre: "(indivisible goods, every good is worth 1 to every agent)",
+  textes: {
+    descriptions: {
+      1: T`everyone receives exactly $m/n$ goods`,
+      2: T`balanced allocation: $|k_i - k_j| \le 1$, everyone receives $\lfloor m/n \rfloor$ or $\lceil m/n \rceil$ goods`,
+      3: T`everyone receives at least $\lfloor m/n \rfloor$ goods`,
+      4: T`everyone receives at least $\lceil m/n \rceil - 1$ goods`,
+      5: T`every allocation qualifies`,
+    },
+    fusions: {
+      1: T`empty if $n$ does not divide $m$; otherwise the same as levels 2 and 3`,
+      2: T`the same as level 3 when $m \bmod n \le 1$`,
+      3: T`the same as level 2 when $m \bmod n \le 1$, as level 4 when $n$ does not divide $m$`,
+      4: T`the same as level 3 when $n$ does not divide $m$, as level 5 when $m \le n$`,
+      5: T`the same as level 4 when $m \le n$`,
+    },
+    existence: {
+      1: T`only if $n$ divides $m$`,
+      2: "round-robin gives a balanced allocation",
+      3: "a balanced allocation qualifies",
+      4: "a balanced allocation qualifies",
+      5: "every allocation qualifies",
+    },
+    formules: {
+      1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
+      4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
+    },
+    preuves: {
+      1: T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
+      2: T`If some agent had $k_i \le \lfloor m/n \rfloor - 1$, the others would have at most $\lfloor m/n \rfloor$ goods (gaps of at most 1): at most $n \lfloor m/n \rfloor - 1 < m$ goods in all, which is impossible`,
+      3: T`$\lfloor m/n \rfloor$ and $\lceil m/n \rceil$ differ by at most 1, so $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+      4: T`level 5 requires nothing`,
+    },
+    reciproque: {
+      1: T`with $n = 2$ and $m = 1$, the numbers of goods $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
+      2: T`with $n = 3$ and $m = 5$, the numbers of goods $(1, 1, 3)$ satisfy level 3 (hence the next ones), not level 2`,
+      3: T`with $n = 2$ and $m = 4$, the numbers of goods $(1, 3)$ satisfy level 4 (hence level 5), not level 3`,
+      4: T`with $n = 2$ and $m = 4$, the numbers of goods $(0, 4)$ only satisfy level 5`,
+    },
+    pourquoi: {
+      EF: T`$v_i(A_i) \ge v_i(A_j)$ becomes $k_i \ge k_j$ for all $i, j$: all the $k_i$ are equal`,
+      EQ: T`$v_i(A_i) = v_j(A_j)$ becomes $k_i = k_j$`,
+      PROP: T`$k_i \ge m/n$ for every $i$, with $\sum_i k_i = m$: they all equal $m/n$`,
+      EFX: T`removing any good loses exactly 1: the condition becomes $k_i \ge k_j - 1$`,
+      EF1: T`removing a good loses exactly 1, whichever it is: $k_i \ge k_j - 1$, as for EFX`,
+      EFL: T`if $k_j \ge 2$, we need $k_i \ge 1$ and $k_i \ge k_j - 1$; if $k_j \le 1$, there is nothing to check`,
+      EFR: T`removing a random good surely loses 1: $k_i \ge k_j - 1$`,
+      EQX: T`$k_i \ge k_j - 1$, as for EFX`,
+      EQ1: T`$k_i \ge k_j - 1$, as for EF1`,
+      PMMS: T`$\mu_i^2(A_i \cup A_j) = \lfloor (k_i + k_j)/2 \rfloor$, which is at most $k_i$ if and only if $k_j \le k_i + 1$`,
+      GMMS: T`in a group $T$, $\mu_i^{|T|}$ is the integer part of the average of the $k_j$: a balanced allocation qualifies, and pairs give back PMMS`,
+      MNW: T`for a fixed sum, $\prod_i k_i$ is largest exactly when the $k_i$ differ by at most 1 (if $m < n$, first serve as many agents as possible, one good each)`,
+      Leximin: T`the sorted vector of the $k_i$ is lexicographically largest exactly when the $k_i$ differ by at most 1`,
+      MMS: T`cutting $m$ identical goods into $n$ bundles guarantees at best $\mu_i = \lfloor m/n \rfloor$`,
+      APS: T`at uniform prices $1/m$, one buys $\lfloor m/n \rfloor$ goods; at any prices, the $\lfloor m/n \rfloor$ cheapest cost at most $1/n$: $\mathrm{APS}_i = \lfloor m/n \rfloor = \mu_i$`,
+      EEFX: T`the best for $i$ is to imagine the $m - k_i$ other goods split evenly among the $n - 1$ others: the condition becomes $k_i \ge \lfloor m/n \rfloor$`,
+      EGW: T`the max-min is $\lfloor m/n \rfloor$: an allocation is max-min when everyone has at least $\lfloor m/n \rfloor$ goods`,
+      PROPX: T`adding any good brings 1: the condition becomes $k_i + 1 \ge m/n$`,
+      PROPm: T`the added term is 1 as soon as another agent has a good: $k_i + 1 \ge m/n$, as for PROPX`,
+      PROP1: T`adding a good brings 1: $k_i + 1 \ge m/n$, as for PROPX`,
+      PO: T`every allocation hands out the $m$ goods, so utilities sum to $m$: nobody can gain without someone losing`,
+      fPO: T`even a fractional allocation only hands out a sum of $m$: every allocation is fPO`,
+      USW: T`the sum is always $m$: every allocation maximizes it`,
+    },
+    contreExemple: T`With $n = 3$ and $m = 2$, the numbers of goods $(2, 0, 0)$ satisfy level 3 (everyone has at least $\lfloor 2/3 \rfloor = 0$ goods), hence all the next ones; but the agent with nothing would need at least $\alpha \cdot 1 > 0$: the allocation is not $\alpha$-EF1 for any $\alpha > 0$`,
+  },
+};
+
+const EN_UNITAIRE_CORVEES = {
+  interrupteur: "Every chore costs 1",
+  sousTitre: "(indivisible chores, every chore costs 1 to every agent)",
+  textes: {
+    descriptions: {
+      1: T`everyone receives exactly $m/n$ chores`,
+      2: T`balanced allocation: $|k_i - k_j| \le 1$, everyone receives $\lfloor m/n \rfloor$ or $\lceil m/n \rceil$ chores`,
+      3: T`everyone receives at most $\lceil m/n \rceil$ chores`,
+      4: T`everyone receives at most $\lfloor m/n \rfloor + 1$ chores`,
+      5: T`every allocation qualifies`,
+    },
+    fusions: {
+      1: T`empty if $n$ does not divide $m$; otherwise the same as levels 2 and 3`,
+      2: T`the same as level 3 when $m \le n$ or $m \bmod n \in \{0, n - 1\}$`,
+      3: T`the same as level 2 when $m \le n$ or $m \bmod n \in \{0, n - 1\}$, as level 4 when $n$ does not divide $m$`,
+      4: T`the same as level 3 when $n$ does not divide $m$, as level 5 when $m - \lfloor m/n \rfloor \le 1$`,
+      5: T`the same as level 4 when $m - \lfloor m/n \rfloor \le 1$`,
+    },
+    existence: {
+      1: T`only if $n$ divides $m$`,
+      2: "round-robin gives a balanced allocation",
+      3: "a balanced allocation qualifies",
+      4: "a balanced allocation qualifies",
+      5: "every allocation qualifies",
+    },
+    reciproque: {
+      1: T`with $n = 2$ and $m = 1$, the numbers of chores $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
+      2: T`with $n = 3$ and $m = 4$, the numbers of chores $(2, 2, 0)$ satisfy level 3 (hence the next ones), not level 2`,
+      3: T`with $n = 2$ and $m = 4$, the numbers of chores $(1, 3)$ satisfy level 4 (hence level 5), not level 3`,
+      4: T`with $n = 2$ and $m = 4$, the numbers of chores $(0, 4)$ only satisfy level 5`,
+    },
+    formules: {
+      1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
+      4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
+    },
+    preuves: {
+      1: T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
+      2: T`If some agent had $k_i \ge \lceil m/n \rceil + 1$, the others would have at least $\lceil m/n \rceil$ chores (gaps of at most 1): at least $n \lceil m/n \rceil + 1 > m$ chores in all, which is impossible`,
+      3: T`$\lceil m/n \rceil$ and $\lfloor m/n \rfloor$ differ by at most 1, so $\lceil m/n \rceil \le \lfloor m/n \rfloor + 1$`,
+      4: T`Level 5 requires nothing`,
+    },
+    pourquoi: {
+      EF: T`$c_i(A_i) \le c_i(A_j)$ becomes $k_i \le k_j$ for all $i, j$: all the $k_i$ are equal`,
+      EQ: T`$c_i(A_i) = c_j(A_j)$ becomes $k_i = k_j$`,
+      PROP: T`$k_i \le m/n$ for every $i$, with $\sum_i k_i = m$: they all equal $m/n$`,
+      EFX: T`removing any of my chores lightens me by exactly 1: the condition becomes $k_i - 1 \le k_j$`,
+      EF1: T`removing a chore lightens me by exactly 1, whichever it is: $k_i - 1 \le k_j$, as for EFX`,
+      EQX: T`$k_i - 1 \le k_j$, as for EFX`,
+      EQ1: T`$k_i - 1 \le k_j$, as for EF1`,
+      Leximin: T`the vector of the $k_i$ sorted from most to least loaded is lexicographically smallest exactly when the $k_i$ differ by at most 1`,
+      MMS: T`cutting $m$ identical chores into $n$ bundles leaves at best a bundle of $\mu_i = \lceil m/n \rceil$ chores`,
+      EGW: T`the min-max is $\lceil m/n \rceil$: an allocation is min-max when nobody has more than $\lceil m/n \rceil$ chores`,
+      PROPX: T`removing any of my chores lightens me by 1: the condition becomes $k_i - 1 \le m/n$, that is $k_i \le \lfloor m/n \rfloor + 1$`,
+      PROP1: T`removing a chore lightens me by 1: $k_i \le \lfloor m/n \rfloor + 1$, as for PROPX`,
+      PO: T`every allocation hands out the $m$ chores, so costs sum to $m$: nobody can be relieved without burdening someone`,
+      fPO: T`even a fractional allocation hands out a sum of $m$: every allocation is fPO`,
+      USW: T`the sum is always $m$: every allocation minimizes it`,
+    },
+    contreExemple: T`With $n = 3$ and $m = 4$, the numbers of chores $(2, 2, 0)$ satisfy level 3 (nobody has more than $\lceil 4/3 \rceil = 2$ chores), hence all the next ones; but an agent with two chores, even relieved of one, bears $1 > \alpha \cdot 0$ compared with the one who has none: the allocation is not $\alpha$-EF1 for any $\alpha$`,
+    approx: {
+      "PROP1≈MMS": T`the factor 2 is not improved: with $n = 2$ and $m = 2$, the numbers of chores $(0, 2)$ satisfy level 4, while $\mu_i = 1$ and the second agent bears $2 = 2\mu_i$`,
+    },
+  },
+};
+
 /* ---------------------------------------------------------------- The four maps */
 const EN_CARTES = {
   biens: {
     titre: "Fairness map", sousTitre: "(indivisible goods, additive valuations)",
-    notions: EN_NOTIONS_BIENS, liens: EN_LIENS_BIENS, approx: EN_APPROX_BIENS,
+    notions: EN_NOTIONS_BIENS, liens: EN_LIENS_BIENS, approx: EN_APPROX_BIENS, unitaire: EN_UNITAIRE_BIENS,
     definitions: T`
     <dl class="defs">
       <dt>Agents, goods</dt>
@@ -714,7 +850,7 @@ const EN_CARTES = {
   },
   corvees: {
     titre: "Chores map", sousTitre: "(indivisible chores, additive costs)", familles: { egal: "Equality of costs" },
-    notions: EN_NOTIONS_CORVEES, liens: EN_LIENS_CORVEES, approx: EN_APPROX_CORVEES,
+    notions: EN_NOTIONS_CORVEES, liens: EN_LIENS_CORVEES, approx: EN_APPROX_CORVEES, unitaire: EN_UNITAIRE_CORVEES,
     definitions: T`
     <p class="regle-or"><b>Golden rule.</b> “Up to one chore” removes a chore from one’s <b>own</b> bundle, never from the other’s.</p>
     <dl class="defs">

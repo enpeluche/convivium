@@ -11,7 +11,7 @@
 
 let LANG = "fr";
 // Données dans la langue courante (remplies par appliquerLangue)
-let CARTES, STATUT, ALGOS, INSTANCES_ALGO, EXCEPTIONS, CLASSES, UNITAIRE;
+let CARTES, STATUT, ALGOS, INSTANCES_ALGO, EXCEPTIONS, CLASSES;
 
 const UI = {
   fr: {
@@ -58,11 +58,9 @@ const UI = {
     casPartApprox: "un cas particulier du cadre additif : le résultat reste vrai",
     casPartPreuve: "cas particulier du cadre additif : la preuve reste valable",
     preuveSansAdd: "la preuve n’utilise pas l’additivité : elle reste valable", rienNeChange: "rien ne change",
-    selTitre: "Valuations", selAria: "Classe de valuations", identiques: "Identiques", normalisees: "Normalisées",
+    selTitre: "Valuations", selTitreCouts: "Coûts", selAria: "Classe de valuations", identiques: "Identiques", normalisees: "Normalisées",
     identNorm: "Des valuations identiques sont automatiquement normalisées",
-    unitaire: "Tous les biens valent 1", ctxUni: "Tous les biens valent 1",
     uniForce: "Tous les biens valent 1 : la valuation est additive, identique et normalisée",
-    sousTitreUni: "(biens indivisibles, chaque bien vaut 1 pour chaque agent)",
     legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> niveaux : chaque boîte réunit des notions équivalentes, et chaque niveau implique le suivant`,
     ariaChaine: (a, b) => `Niveau ${a} implique niveau ${b} : preuve et contre-exemple`,
     chaineBandeau: "Implication entre niveaux",
@@ -75,7 +73,8 @@ const UI = {
     uniCoincident: (a, b, k) => `${a} et ${b} sont toutes deux au niveau ${k} : elles coïncident, donc ${a} implique ${b}`,
     uniApproxEgal: (a, b, k) => T`${a} et ${b} sont toutes deux au niveau ${k} : elles coïncident, et l’approximation devient exacte ($\alpha = 1$)`,
     uniApproxExact: (a, b, ka, kb) => T`${a} est au niveau ${ka}, ${b} au niveau ${kb} : ${a} implique ${b} exactement ($\alpha = 1$)`,
-    uniCEReste: (a, b, k) => T`reste vrai. Avec $n = 3$ et $m = 2$, on donne les deux biens au même agent : les nombres de biens $(2, 0, 0)$ vérifient le niveau 3 (chacun a au moins $\lfloor 2/3 \rfloor = 0$ bien)${k === 3 ? "" : `, donc le niveau ${k}`}, et ${a} est satisfaite. Mais l’agent qui n’a rien aurait besoin de $\alpha \cdot 1 > 0$ pour que l’allocation soit $\alpha$-${b}`,
+    uniCEReste: (a, b, ka, kb) => `reste vrai : le niveau ${ka} (${a}) est plus faible que le niveau ${kb} (${b})`,
+    uniApproxReste: (a, b, ka, kb) => `le niveau ${ka} (${a}) est plus faible que le niveau ${kb} (${b}) : l’approximation reste vraie`,
     et: " et ", ariaValeur: (g, a) => `valeur de ${g} pour ${a}`, partMaximin: "part maximin", seuil: "seuil",
     aucun: "aucun", biensRestants: "Biens restants", sac: "Sac", videSac: "vide",
     valuationsT: "Valuations", modifiables: "modifiables", paniers: "Paniers", rougeEnvie: "en rouge : envie",
@@ -142,11 +141,9 @@ const UI = {
     casPartApprox: "a special case of the additive setting: the result still holds",
     casPartPreuve: "a special case of the additive setting: the proof still holds",
     preuveSansAdd: "the proof does not use additivity: it still holds", rienNeChange: "nothing changes",
-    selTitre: "Valuations", selAria: "Valuation class", identiques: "Identical", normalisees: "Normalized",
+    selTitre: "Valuations", selTitreCouts: "Costs", selAria: "Valuation class", identiques: "Identical", normalisees: "Normalized",
     identNorm: "Identical valuations are automatically normalized",
-    unitaire: "Every good is worth 1", ctxUni: "Every good is worth 1",
     uniForce: "Every good is worth 1: the valuation is additive, identical and normalized",
-    sousTitreUni: "(indivisible goods, every good is worth 1 to every agent)",
     legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> levels: each box gathers equivalent notions, and each level implies the next`,
     ariaChaine: (a, b) => `Level ${a} implies level ${b}: proof and counterexample`,
     chaineBandeau: "Implication between levels",
@@ -159,7 +156,8 @@ const UI = {
     uniCoincident: (a, b, k) => `${a} and ${b} are both at level ${k}: they coincide, so ${a} implies ${b}`,
     uniApproxEgal: (a, b, k) => T`${a} and ${b} are both at level ${k}: they coincide, and the approximation becomes exact ($\alpha = 1$)`,
     uniApproxExact: (a, b, ka, kb) => T`${a} is at level ${ka}, ${b} at level ${kb}: ${a} implies ${b} exactly ($\alpha = 1$)`,
-    uniCEReste: (a, b, k) => T`still holds. With $n = 3$ and $m = 2$, give both goods to the same agent: the numbers of goods $(2, 0, 0)$ satisfy level 3 (everyone has at least $\lfloor 2/3 \rfloor = 0$ goods)${k === 3 ? "" : `, hence level ${k}`}, and ${a} holds. But the agent with nothing would need $\alpha \cdot 1 > 0$ for the allocation to be $\alpha$-${b}`,
+    uniCEReste: (a, b, ka, kb) => `still holds: level ${ka} (${a}) is weaker than level ${kb} (${b})`,
+    uniApproxReste: (a, b, ka, kb) => `level ${ka} (${a}) is weaker than level ${kb} (${b}): the approximation still holds`,
     et: " and ", ariaValeur: (g, a) => `value of ${g} for ${a}`, partMaximin: "maximin share", seuil: "threshold",
     aucun: "none", biensRestants: "Remaining goods", sac: "Bag", videSac: "empty",
     valuationsT: "Valuations", modifiables: "editable", paniers: "Bundles", rougeEnvie: "red: envy",
@@ -224,72 +222,6 @@ const EXCEPTIONS_EN = {
     PROP: { t: "a single good for two agents: one of them gets nothing" },
     EQ: { t: "a single good for two agents: one has the good’s value, the other 0" },
     PO: OPTIMUM_EN, MNW: OPTIMUM_EN, USW: OPTIMUM_EN, Leximin: OPTIMUM_EN, EGW: OPTIMUM_EN,
-  },
-};
-
-// Tous les biens valent 1 (le français est dans moteur.js, à côté de NIVEAUX_UNITAIRES)
-const UNITAIRE_EN = {
-  niveaux: {
-    1: T`everyone receives exactly $m/n$ goods`,
-    2: T`balanced allocation: $|k_i - k_j| \le 1$, everyone receives $\lfloor m/n \rfloor$ or $\lceil m/n \rceil$ goods`,
-    3: T`everyone receives at least $\lfloor m/n \rfloor$ goods`,
-    4: T`everyone receives at least $\lceil m/n \rceil - 1$ goods`,
-    5: T`every allocation qualifies`,
-  },
-  fusions: {
-    1: T`empty if $n$ does not divide $m$; otherwise the same as levels 2 and 3`,
-    2: T`the same as level 3 when $m \bmod n \le 1$`,
-    3: T`the same as level 2 when $m \bmod n \le 1$, as level 4 when $n$ does not divide $m$`,
-    4: T`the same as level 3 when $n$ does not divide $m$, as level 5 when $m \le n$`,
-    5: T`the same as level 4 when $m \le n$`,
-  },
-  existence: {
-    1: T`only if $n$ divides $m$`,
-    2: "round-robin gives a balanced allocation",
-    3: "a balanced allocation qualifies",
-    4: "a balanced allocation qualifies",
-    5: "every allocation qualifies",
-  },
-  formules: {
-    1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
-    4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
-  },
-  preuves: {
-    1: T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
-    2: T`If some agent had $k_i \le \lfloor m/n \rfloor - 1$, the others would have at most $\lfloor m/n \rfloor$ goods (gaps of at most 1): at most $n \lfloor m/n \rfloor - 1 < m$ goods in all, which is impossible`,
-    3: T`$\lfloor m/n \rfloor$ and $\lceil m/n \rceil$ differ by at most 1, so $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
-    4: T`level 5 requires nothing`,
-  },
-  reciproque: {
-    1: T`with $n = 2$ and $m = 1$, the numbers of goods $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
-    2: T`with $n = 3$ and $m = 5$, the numbers of goods $(1, 1, 3)$ satisfy level 3 (hence the next ones), not level 2`,
-    3: T`with $n = 2$ and $m = 4$, the numbers of goods $(1, 3)$ satisfy level 4 (hence level 5), not level 3`,
-    4: T`with $n = 2$ and $m = 4$, the numbers of goods $(0, 4)$ only satisfy level 5`,
-  },
-  pourquoi: {
-    EF: T`$v_i(A_i) \ge v_i(A_j)$ becomes $k_i \ge k_j$ for all $i, j$: all the $k_i$ are equal`,
-    EQ: T`$v_i(A_i) = v_j(A_j)$ becomes $k_i = k_j$`,
-    PROP: T`$k_i \ge m/n$ for every $i$, with $\sum_i k_i = m$: they all equal $m/n$`,
-    EFX: T`removing any good loses exactly 1: the condition becomes $k_i \ge k_j - 1$`,
-    EF1: T`removing a good loses exactly 1, whichever it is: $k_i \ge k_j - 1$, as for EFX`,
-    EFL: T`if $k_j \ge 2$, we need $k_i \ge 1$ and $k_i \ge k_j - 1$; if $k_j \le 1$, there is nothing to check`,
-    EFR: T`removing a random good surely loses 1: $k_i \ge k_j - 1$`,
-    EQX: T`$k_i \ge k_j - 1$, as for EFX`,
-    EQ1: T`$k_i \ge k_j - 1$, as for EF1`,
-    PMMS: T`$\mu_i^2(A_i \cup A_j) = \lfloor (k_i + k_j)/2 \rfloor$, which is at most $k_i$ if and only if $k_j \le k_i + 1$`,
-    GMMS: T`in a group $T$, $\mu_i^{|T|}$ is the integer part of the average of the $k_j$: a balanced allocation qualifies, and pairs give back PMMS`,
-    MNW: T`for a fixed sum, $\prod_i k_i$ is largest exactly when the $k_i$ differ by at most 1 (if $m < n$, first serve as many agents as possible, one good each)`,
-    Leximin: T`the sorted vector of the $k_i$ is lexicographically largest exactly when the $k_i$ differ by at most 1`,
-    MMS: T`cutting $m$ identical goods into $n$ bundles guarantees at best $\mu_i = \lfloor m/n \rfloor$`,
-    APS: T`at uniform prices $1/m$, one buys $\lfloor m/n \rfloor$ goods; at any prices, the $\lfloor m/n \rfloor$ cheapest cost at most $1/n$: $\mathrm{APS}_i = \lfloor m/n \rfloor = \mu_i$`,
-    EEFX: T`the best for $i$ is to imagine the $m - k_i$ other goods split evenly among the $n - 1$ others: the condition becomes $k_i \ge \lfloor m/n \rfloor$`,
-    EGW: T`the max-min is $\lfloor m/n \rfloor$: an allocation is max-min when everyone has at least $\lfloor m/n \rfloor$ goods`,
-    PROPX: T`adding any good brings 1: the condition becomes $k_i + 1 \ge m/n$`,
-    PROPm: T`the added term is 1 as soon as another agent has a good: $k_i + 1 \ge m/n$, as for PROPX`,
-    PROP1: T`adding a good brings 1: $k_i + 1 \ge m/n$, as for PROPX`,
-    PO: T`every allocation hands out the $m$ goods, so utilities sum to $m$: nobody can gain without someone losing`,
-    fPO: T`even a fractional allocation only hands out a sum of $m$: every allocation is fPO`,
-    USW: T`the sum is always $m$: every allocation maximizes it`,
   },
 };
 
@@ -430,7 +362,6 @@ function appliquerLangue(lang, redessiner = true) {
   INSTANCES_ALGO = en ? fusion(INSTANCES_ALGO_FR, INSTANCES_ALGO_EN) : INSTANCES_ALGO_FR;
   EXCEPTIONS = en ? fusion(EXCEPTIONS_FR, EXCEPTIONS_EN) : EXCEPTIONS_FR;
   CLASSES = CLASSES_FR.map((c, k) => en ? { ...c, ...CLASSES_EN[k] } : c);
-  UNITAIRE = en ? fusion(UNITAIRE_FR, UNITAIRE_EN) : UNITAIRE_FR;
 
   // Textes fixes de la page
   document.querySelectorAll("[data-i18n]").forEach(el => { el.innerHTML = ui(el.dataset.i18n); });
@@ -446,7 +377,6 @@ function appliquerLangue(lang, redessiner = true) {
   if (!redessiner) return;
   // Vue courante, redessinée à l'identique (même carte, même sélection)
   const garde = selection;
-  construireSelecteur();
   remplirInstances();
   afficherCarte(carteDeLAdresse());
   if (garde && carteId !== "algorithmes" && carteId !== "definitions" && (NOTIONS[garde] || LIENS[garde] || (unitaire() && niveauDuLien(garde)))) ouvrir(garde);

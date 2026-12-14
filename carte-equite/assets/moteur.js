@@ -200,9 +200,10 @@ const estLien = cle => !!cle && !!sepDe(cle);
         une existence prouvée en général reste vraie avec des valuations identiques (cas particulier).
      3. Propagation le long des flèches valides : A ✓ et A ⇒ B donnent B ✓ ; B ✗ et A ⇒ B donnent A ✗.
    Le reste vient de résultats sourcés (EXCEPTIONS) ; sinon le statut est « non vérifié ».
-   Un troisième interrupteur, « tous les biens valent 1 », fixe la valuation elle-même : les notions
-   se rangent alors en cinq niveaux (NIVEAUX_UNITAIRES), sans règle ni propagation, et le graphe
-   se fusionne en une chaîne de cinq boîtes, une par niveau.
+   Un dernier interrupteur, « tous les biens valent 1 » (« toutes les corvées coûtent 1 » sur la carte
+   des corvées, où il est seul), fixe la valuation elle-même : les notions se rangent alors en cinq
+   niveaux, sans règle ni propagation, et le graphe se fusionne en une chaîne de cinq boîtes, une par
+   niveau. Tout ce qui est propre à une carte est dans son bloc `unitaire` (donnees.js, A sexies).
    ================================================================ */
 const CLASSES_FR = [
   { id: "additive", nom: "Additive", adj: "additives" },
@@ -211,109 +212,24 @@ const CLASSES_FR = [
   { id: "sousadd", nom: "Sous-additive", adj: "sous-additives" },
   { id: "monotone", nom: "Monotone", adj: "monotones" },
 ];
-let contexte = { classe: "additive", identiques: false, normalisees: true, unitaire: false };
+let contexte = { classe: "additive", identiques: false, normalisees: true };
+const actifSurCarte = () => !!carteCourante.selecteur;          // sélecteur complet (carte des biens)
+
+// « Tout vaut 1 » : un interrupteur par carte qui a un bloc `unitaire`, chacune garde le sien
+const allumees = new Set();
+const U = () => carteCourante.unitaire;
+const unitaire = () => !!U() && allumees.has(carteId);
+const niveau = id => U()?.niveaux[id];
+const niveauDuLien = cle => U()?.chaine.includes(cle) ? niveau(cle.split(">")[0]) : 0;
+
 // Contexte effectif : « tous les biens valent 1 » impose une valuation additive, identique et normalisée.
 // Les choix faits avant restent dans `contexte` et reviennent quand on éteint l'interrupteur.
-const ctx = () => contexte.unitaire ? { ...contexte, classe: "additive", identiques: true, normalisees: true } : contexte;
+const ctx = () => unitaire() ? { ...contexte, classe: "additive", identiques: true, normalisees: true } : contexte;
 const contexteParDefaut = () => { const c = ctx(); return c.classe === "additive" && !c.identiques && c.normalisees; };
 const nomClasse = () => CLASSES.find(c => c.id === ctx().classe).adj;
-const actifSurCarte = () => !!carteCourante.selecteur;
-const unitaire = () => actifSurCarte() && contexte.unitaire;
+// La carte s'écarte-t-elle de ses statuts et flèches d'origine ?
+const contexteActif = () => unitaire() || (actifSurCarte() && !contexteParDefaut());
 
-/* Tous les biens valent 1 : v_i(S) = |S|. Une allocation n'est plus que le nombre de biens k_i de chacun,
-   et chaque notion devient une condition sur ces nombres. Elles se rangent en cinq niveaux emboîtés,
-   1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5, et deux notions d'un même niveau sont équivalentes. Vérifié par énumération
-   de toutes les allocations, pour n = 2 à 5 agents et m = 0 à 12 biens. */
-const NIVEAUX_UNITAIRES = {
-  EF: 1, EQ: 1, PROP: 1,                                                       // k_i = m/n
-  EF1: 2, EFX: 2, EFL: 2, EFR: 2, EQ1: 2, EQX: 2, PMMS: 2, GMMS: 2, MNW: 2, Leximin: 2,   // |k_i − k_j| ≤ 1
-  MMS: 3, APS: 3, EEFX: 3, EGW: 3,                                             // k_i ≥ ⌊m/n⌋
-  PROP1: 4, PROPX: 4, PROPm: 4,                                                // k_i ≥ ⌈m/n⌉ − 1
-  PO: 5, fPO: 5, USW: 5,                                                       // toute allocation
-};
-const niveau = id => NIVEAUX_UNITAIRES[id];
-// Graphe fusionné : une boîte par niveau, au nom d'une notion représentante, et la chaîne 1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5
-// au milieu du cadre habituel (même échelle que la carte complète).
-const REPRESENTANTS = { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" };
-const POSITIONS_UNITAIRES = { EF: { x: 520, y: 70 }, EF1: { x: 520, y: 205 }, MMS: { x: 520, y: 340 }, PROP1: { x: 520, y: 475 }, PO: { x: 520, y: 610 } };
-const CHAINE_UNITAIRE = ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"];
-const niveauDuLien = cle => CHAINE_UNITAIRE.includes(cle) ? niveau(cle.split(">")[0]) : 0;
-// La seule courbe rouge qui reste utile : le niveau 3 n'implique aucune approximation du niveau 2
-// (les autres contre-exemples encore vrais en découlent, car le niveau 3 est inclus dans le 5).
-const COURBES_UNITAIRES = [["⊘", "MMS", "EF1", 190, 0.5]];
-const UNITAIRE_FR = {
-  // ce que dit chaque niveau, sur les nombres de biens k_i = |A_i|
-  niveaux: {
-    1: T`chacun reçoit exactement $m/n$ biens`,
-    2: T`allocation équilibrée : $|k_i - k_j| \le 1$, chacun reçoit $\lfloor m/n \rfloor$ ou $\lceil m/n \rceil$ biens`,
-    3: T`chacun reçoit au moins $\lfloor m/n \rfloor$ biens`,
-    4: T`chacun reçoit au moins $\lceil m/n \rceil - 1$ biens`,
-    5: T`toute allocation convient`,
-  },
-  // quand un niveau se confond avec ses voisins, selon l'instance
-  fusions: {
-    1: T`vide si $n$ ne divise pas $m$ ; sinon confondu avec les niveaux 2 et 3`,
-    2: T`confondu avec le niveau 3 quand $m \bmod n \le 1$`,
-    3: T`confondu avec le niveau 2 quand $m \bmod n \le 1$, avec le niveau 4 quand $n$ ne divise pas $m$`,
-    4: T`confondu avec le niveau 3 quand $n$ ne divise pas $m$, avec le niveau 5 quand $m \le n$`,
-    5: T`confondu avec le niveau 4 quand $m \le n$`,
-  },
-  existence: {
-    1: T`seulement si $n$ divise $m$`,
-    2: "le tourniquet donne une allocation équilibrée",
-    3: "une allocation équilibrée convient",
-    4: "une allocation équilibrée convient",
-    5: "toute allocation convient",
-  },
-  // une allocation du niveau k + 1 qui n'est pas du niveau k : la réciproque d'une flèche k ⇒ k' est fausse
-  reciproque: {
-    1: T`avec $n = 2$ et $m = 1$, les nombres de biens $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
-    2: T`avec $n = 3$ et $m = 5$, les nombres de biens $(1, 1, 3)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
-    3: T`avec $n = 2$ et $m = 4$, les nombres de biens $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
-    4: T`avec $n = 2$ et $m = 4$, les nombres de biens $(0, 4)$ ne vérifient que le niveau 5`,
-  },
-  // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
-  formules: {
-    1: { q: T`Pour tout agent $i$ :`, f: T`k_i = m/n` },
-    2: { q: T`Pour tous agents $i, j$ :`, f: T`|k_i - k_j| \le 1` },
-    3: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lfloor m/n \rfloor` },
-    4: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lceil m/n \rceil - 1` },
-    5: { q: "", f: T`\text{toute allocation}` },
-  },
-  // pourquoi le niveau k implique le niveau k + 1
-  preuves: {
-    1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
-    2: T`Si un agent avait $k_i \le \lfloor m/n \rfloor - 1$, les autres auraient au plus $\lfloor m/n \rfloor$ biens (écarts d’au plus 1) : en tout, au plus $n \lfloor m/n \rfloor - 1 < m$ biens, ce qui est impossible`,
-    3: T`$\lfloor m/n \rfloor$ et $\lceil m/n \rceil$ diffèrent d’au plus 1, donc $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
-    4: T`Le niveau 5 ne demande rien`,
-  },
-  // pourquoi chaque notion tombe dans son niveau
-  pourquoi: {
-    EF: T`$v_i(A_i) \ge v_i(A_j)$ devient $k_i \ge k_j$ pour tous $i, j$ : tous les $k_i$ sont égaux`,
-    EQ: T`$v_i(A_i) = v_j(A_j)$ devient $k_i = k_j$`,
-    PROP: T`$k_i \ge m/n$ pour tout $i$, avec $\sum_i k_i = m$ : tous valent $m/n$`,
-    EFX: T`retirer n’importe quel bien fait perdre exactement 1 : la condition devient $k_i \ge k_j - 1$`,
-    EF1: T`retirer un bien fait perdre exactement 1, quel qu’il soit : $k_i \ge k_j - 1$, comme EFX`,
-    EFL: T`si $k_j \ge 2$, il faut $k_i \ge 1$ et $k_i \ge k_j - 1$ ; si $k_j \le 1$, il n’y a rien à vérifier`,
-    EFR: T`retirer un bien au hasard fait perdre 1 à coup sûr : $k_i \ge k_j - 1$`,
-    EQX: T`$k_i \ge k_j - 1$, comme EFX`,
-    EQ1: T`$k_i \ge k_j - 1$, comme EF1`,
-    PMMS: T`$\mu_i^2(A_i \cup A_j) = \lfloor (k_i + k_j)/2 \rfloor$, qui est au plus $k_i$ si et seulement si $k_j \le k_i + 1$`,
-    GMMS: T`dans un groupe $T$, $\mu_i^{|T|}$ est la partie entière de la moyenne des $k_j$ : une allocation équilibrée convient, et les paires redonnent PMMS`,
-    MNW: T`à somme fixée, $\prod_i k_i$ est maximal exactement quand les $k_i$ diffèrent d’au plus 1 (si $m < n$, on sert d’abord le plus d’agents possible, un bien chacun)`,
-    Leximin: T`le vecteur trié des $k_i$ est maximal pour l’ordre lexicographique exactement quand les $k_i$ diffèrent d’au plus 1`,
-    MMS: T`couper $m$ biens identiques en $n$ paquets garantit au mieux $\mu_i = \lfloor m/n \rfloor$`,
-    APS: T`aux prix uniformes $1/m$, on achète $\lfloor m/n \rfloor$ biens ; à tous prix, les $\lfloor m/n \rfloor$ moins chers coûtent au plus $1/n$ : $\mathrm{APS}_i = \lfloor m/n \rfloor = \mu_i$`,
-    EEFX: T`le mieux pour $i$ est d’imaginer les $m - k_i$ autres biens répartis également entre les $n - 1$ autres : la condition devient $k_i \ge \lfloor m/n \rfloor$`,
-    EGW: T`le max-min vaut $\lfloor m/n \rfloor$ : une allocation est max-min quand chacun a au moins $\lfloor m/n \rfloor$ biens`,
-    PROPX: T`ajouter n’importe quel bien rapporte 1 : la condition devient $k_i + 1 \ge m/n$`,
-    PROPm: T`le terme ajouté vaut 1 dès qu’un autre agent a un bien : $k_i + 1 \ge m/n$, comme PROPX`,
-    PROP1: T`ajouter un bien rapporte 1 : $k_i + 1 \ge m/n$, comme PROPX`,
-    PO: T`toute allocation distribue les $m$ biens, donc la somme des utilités vaut $m$ : améliorer quelqu’un sans léser personne est impossible`,
-    fPO: T`même une allocation fractionnaire ne distribue qu’une somme $m$ : toute allocation est fPO`,
-    USW: T`la somme vaut toujours $m$ : toute allocation la maximise`,
-  },
-};
 
 // Notions qui comparent les utilités de deux agents : elles supposent des valuations normalisées
 const COMPARENT_UTILITES = ["EQ", "EQX", "EQ1", "EGW", "Leximin"];
@@ -354,10 +270,10 @@ const eteinte = id => actifSurCarte() && (
 
 // Validité d'un lien dans le contexte : true, ou un texte qui dit pourquoi il ne vaut plus
 function validiteLien(cle) {
-  if (!actifSurCarte() || contexteParDefaut()) return true;
+  if (!contexteActif()) return true;
   const sep = sepDe(cle), [a, b] = cle.split(sep);
   if (eteinte(a) || eteinte(b)) return ui("lienSansSens");
-  // Tous les biens à 1 : un contre-exemple entre deux notions du même niveau tombe, les autres tiennent
+  // Tout vaut 1 : un contre-exemple entre deux notions du même niveau tombe, les autres tiennent
   if (unitaire()) return sep === "⊘" && niveau(a) === niveau(b) ? texte(ui("uniCoincident", aff(a), aff(b), niveau(a))) : true;
   const general = ctx().classe !== "additive";
   if (sep === ">" && general && utiliseAdditivite(cle)) return ui("lienPreuveAdd", nomClasse());
@@ -374,7 +290,7 @@ function statuts() {
   if (unitaire()) {
     // Chaque niveau a un statut connu : le niveau 1 dépend de l'instance, les autres existent toujours
     for (const id in NOTIONS) if (niveau(id))
-      S[id] = { ex: niveau(id) === 1 ? "no" : "yes", t: UNITAIRE.existence[niveau(id)], source: true };
+      S[id] = { ex: niveau(id) === 1 ? "no" : "yes", t: U().textes.existence[niveau(id)], source: true };
     return (cacheStatuts = S);
   }
   const general = ctx().classe !== "additive", id_ = ctx().identiques;
@@ -406,17 +322,17 @@ function statuts() {
   }
   return (cacheStatuts = S);
 }
-const statut = id => actifSurCarte() && !contexteParDefaut() ? statuts()[id] : (NOTIONS[id].ex ? { ex: NOTIONS[id].ex } : null);
+const statut = id => contexteActif() ? statuts()[id] : (NOTIONS[id].ex ? { ex: NOTIONS[id].ex } : null);
 
 // Bandeau en tête de carte quand le contexte n'est pas celui par défaut
 function descriptionContexte() {
-  if (unitaire()) return ui("ctxUni");
+  if (unitaire()) return U().interrupteur;
   return ui("ctxDesc", nomClasse(), ctx().identiques, !ctx().normalisees && !ctx().identiques);
 }
-// Les notions du même niveau qu'une notion (tous les biens à 1), elle exceptée
+// Les notions du même niveau qu'une notion (tout vaut 1), elle exceptée
 const memeNiveau = id => Object.keys(NOTIONS).filter(k => k !== id && niveau(k) === niveau(id));
 function bandeauNotion(id) {
-  if (!actifSurCarte() || contexteParDefaut()) return "";
+  if (!contexteActif()) return "";
   if (eteinte(id)) return `<div class="bandeau-contexte eteint"><b>${ui("horsJeu")}</b> · ${SEULEMENT_ADDITIVES.includes(id) && ctx().classe !== "additive"
     ? ui("seulementAdd") : texte(ui("sansNorm"))}.</div>`;
   const s = statut(id); if (!s) return "";
@@ -425,26 +341,32 @@ function bandeauNotion(id) {
   const raison = s.ex === "inconnu" ? "" : ` · ${texte(s.t)}`;
   const k = unitaire() && niveau(id);
   const niveauHtml = !k ? "" : `
-    <span class="ligne-niveau"><b>${ui("niveau", k)}</b> · ${texte(UNITAIRE.niveaux[k])}.</span>
-    <span class="ligne-niveau"><b>${ui("pourquoiNiv")}</b> · ${texte(UNITAIRE.pourquoi[id])}.</span>
-    <span class="ligne-niveau"><b>${ui("selonInstance")}</b> · ${texte(UNITAIRE.fusions[k])}.</span>
+    <span class="ligne-niveau"><b>${ui("niveau", k)}</b> · ${texte(U().textes.descriptions[k])}.</span>
+    <span class="ligne-niveau"><b>${ui("pourquoiNiv")}</b> · ${texte(U().textes.pourquoi[id])}.</span>
+    <span class="ligne-niveau"><b>${ui("selonInstance")}</b> · ${texte(U().textes.fusions[k])}.</span>
     ${memeNiveau(id).length ? `<span class="ligne-niveau equivalentes">${ui("equivIci")} ${pastilles(memeNiveau(id))}</span>` : ""}`;
   return `<div class="bandeau-contexte s-${s.ex}"><b>${descriptionContexte()}</b> · ${STATUT[s.ex]}${raison}${fusionne}${niveauHtml}</div>`;
 }
-// Bandeau d'un lien quand tous les biens valent 1 : on compare les niveaux des deux bouts
-function pourquoiUnitaire(sep, a, b) {
-  const na = niveau(a), nb = niveau(b);
+const majuscule = t => t.charAt(0).toUpperCase() + t.slice(1);
+// Bandeau d'un lien quand tout vaut 1 : on compare les niveaux des deux bouts
+function pourquoiUnitaire(cle) {
+  const sep = sepDe(cle), [a, b] = cle.split(sep), na = niveau(a), nb = niveau(b), TU = U().textes;
   if (!na || !nb) return ui("rienNeChange");
-  if (sep === "⊘") return texte(ui("uniCEReste", aff(a), aff(b), na));
-  if (sep === "≈") return texte(na === nb ? ui("uniApproxEgal", aff(a), aff(b), na) : ui("uniApproxExact", aff(a), aff(b), na, nb));
+  // ⊘ : le contre-exemple tient encore si a est d'un niveau plus faible que b ; la carte peut en donner un explicite
+  if (sep === "⊘") return texte(ui("uniCEReste", aff(a), aff(b), na, nb) + (na > nb && TU.contreExemple ? `. ${TU.contreExemple}` : ""));
+  if (sep === "≈") {
+    if (na === nb) return texte(ui("uniApproxEgal", aff(a), aff(b), na));
+    if (na < nb) return texte(ui("uniApproxExact", aff(a), aff(b), na, nb));
+    return texte(ui("uniApproxReste", aff(a), aff(b), na, nb) + (TU.approx?.[cle] ? `. ${majuscule(TU.approx[cle])}` : ""));
+  }
   if (na === nb) return texte(ui("uniEquiv", na));
-  return texte(ui("uniStricte", na, nb, UNITAIRE.reciproque[na]));
+  return texte(ui("uniStricte", na, nb, TU.reciproque[na]));
 }
 function bandeauLien(cle) {
-  if (!actifSurCarte() || contexteParDefaut()) return "";
+  if (!contexteActif()) return "";
   const v = validiteLien(cle), sep = sepDe(cle);
   if (v !== true) return `<div class="bandeau-contexte eteint"><b>${descriptionContexte()}</b> · ${v}.</div>`;
-  if (unitaire()) return `<div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${pourquoiUnitaire(sep, ...cle.split(sep))}.</div>`;
+  if (unitaire()) return `<div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${pourquoiUnitaire(cle)}.</div>`;
   const pourquoi = sep === "~" && ctx().identiques ? texte(ui("equivIdent"))
     : sep === "⊘" ? ui("ceResteGeneral")
     : sep === "≈" ? ui("casPartApprox")
@@ -453,30 +375,34 @@ function bandeauLien(cle) {
   return `<div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${pourquoi}.</div>`;
 }
 
-// Le sélecteur lui-même : boutons à curseur glissant, et trois interrupteurs (reconstruit à chaque changement de langue)
+// Le sélecteur lui-même, reconstruit à chaque carte et à chaque changement de langue :
+// carte des biens : boutons à curseur glissant et trois interrupteurs ; carte des corvées : « toutes les corvées coûtent 1 » seul.
 function brancherSelecteur() {
-  construireSelecteur();
   window.addEventListener("resize", () => placerCurseur(false));
 }
 function construireSelecteur() {
-  const zone = document.getElementById("selecteur");
+  const zone = document.getElementById("selecteur"), complet = actifSurCarte();
+  zone.hidden = !complet && !U();
+  if (zone.hidden) { zone.replaceChildren(); return; }
   zone.innerHTML = `
-    <span class="sel-titre">${ui("selTitre")}</span>
-    <div class="glissiere" role="radiogroup" aria-label="${ui("selAria")}">
+    <span class="sel-titre">${complet ? ui("selTitre") : ui("selTitreCouts")}</span>
+    ${complet ? `<div class="glissiere" role="radiogroup" aria-label="${ui("selAria")}">
       <span class="curseur" aria-hidden="true"></span>
       ${CLASSES.map(c => `<button role="radio" data-classe="${c.id}">${c.nom}</button>`).join("")}
     </div>
     <label class="interrupteur"><input type="checkbox" id="opt-identiques"><span class="piste"></span>${ui("identiques")}</label>
-    <label class="interrupteur"><input type="checkbox" id="opt-normalisees" checked><span class="piste"></span>${ui("normalisees")}</label>
-    <label class="interrupteur"><input type="checkbox" id="opt-unitaire"><span class="piste"></span>${ui("unitaire")}</label>`;
+    <label class="interrupteur"><input type="checkbox" id="opt-normalisees" checked><span class="piste"></span>${ui("normalisees")}</label>` : ""}
+    ${U() ? `<label class="interrupteur"><input type="checkbox" id="opt-unitaire"><span class="piste"></span>${U().interrupteur}</label>` : ""}`;
   zone.querySelectorAll(".glissiere button").forEach(b => b.addEventListener("click", () => changerContexte({ classe: b.dataset.classe })));
-  document.getElementById("opt-identiques").addEventListener("change", e => changerContexte({ identiques: e.target.checked }));
-  document.getElementById("opt-normalisees").addEventListener("change", e => changerContexte({ normalisees: e.target.checked }));
-  document.getElementById("opt-unitaire").addEventListener("change", e => changerContexte({ unitaire: e.target.checked }));
+  document.getElementById("opt-identiques")?.addEventListener("change", e => changerContexte({ identiques: e.target.checked }));
+  document.getElementById("opt-normalisees")?.addEventListener("change", e => changerContexte({ normalisees: e.target.checked }));
+  document.getElementById("opt-unitaire")?.addEventListener("change", e => changerContexte({ unitaire: e.target.checked }));
 }
 function placerCurseur(anime = true) {
+  const C = ctx(), uni = unitaire();
+  const u = document.getElementById("opt-unitaire");
+  if (u) u.checked = uni;
   const g = document.querySelector("#selecteur .glissiere"); if (!g || !g.offsetParent) return;
-  const C = ctx(), uni = contexte.unitaire;
   const b = g.querySelector(`[data-classe="${C.classe}"]`), c = g.querySelector(".curseur");
   if (!anime) c.style.transition = "none";
   c.style.width = b.offsetWidth + "px";
@@ -491,22 +417,23 @@ function placerCurseur(anime = true) {
   no.checked = C.normalisees || C.identiques;
   no.disabled = C.identiques;                              // identiques ⇒ normalisées d'office
   no.closest("label").title = uni ? ui("uniForce") : C.identiques ? ui("identNorm") : "";
-  document.getElementById("opt-unitaire").checked = uni;
 }
 // Légende et sous-titre suivent le contexte (seulement sur une carte qui a le sélecteur)
 function majLegendeContexte() {
   const actif = actifSurCarte(), autre = actif && !contexteParDefaut(), uni = unitaire();
-  document.getElementById("legende-inconnu").hidden = !autre || uni;   // tous les biens à 1 : aucun statut inconnu
+  document.getElementById("legende-inconnu").hidden = !autre || uni;   // tout vaut 1 : aucun statut inconnu
   document.getElementById("legende-jumelles").textContent = actif && ctx().identiques ? ui("legJumFus") : ui("legJum");
   document.getElementById("legende-jumelles").hidden = JUMELLES.length === 0 || uni;
   const niveaux = document.getElementById("legende-niveaux");
   niveaux.hidden = !uni;
   niveaux.innerHTML = uni ? ui("legNiveaux") : "";
-  if (actif) document.getElementById("sous-titre").textContent = uni ? ui("sousTitreUni") :
-    ui("sousTitreCtx", nomClasse(), ctx().identiques, !ctx().normalisees && !ctx().identiques);
+  document.getElementById("sous-titre").textContent = uni ? U().sousTitre
+    : actif ? ui("sousTitreCtx", nomClasse(), ctx().identiques, !ctx().normalisees && !ctx().identiques)
+    : carteCourante.sousTitre;
 }
 let minuteurContexte = null;
-function changerContexte(modif) {
+function changerContexte({ unitaire: allume, ...modif }) {
+  if (allume !== undefined) allume ? allumees.add(carteId) : allumees.delete(carteId);
   contexte = { ...contexte, ...modif };
   cacheStatuts = null;
   placerCurseur();
@@ -514,7 +441,7 @@ function changerContexte(modif) {
   clearTimeout(minuteurContexte);
   const redessiner = () => {
     dessinerGraphe();
-    // une flèche de la chaîne (tous les biens à 1) n'a plus de carte quand on éteint l'interrupteur
+    // une flèche de la chaîne (tout vaut 1) n'a plus de carte quand on éteint l'interrupteur
     if (selection && estLien(selection) && !LIENS[selection] && !(unitaire() && niveauDuLien(selection))) return fermer();
     surligner(selection);
     if (selection) ouvrir(selection);
@@ -548,16 +475,17 @@ function segment(s, t, classe, cle, deuxSens) {
 //   alias   : jumelles fusionnées (EQ → EF avec des valuations identiques) ;
 //   aretes  : implications encore valables, extrémités fusionnées, sans doublon ;
 //   pos     : positions propres à cet affichage (graphe fusionné), sinon celles des données.
-// Tous les biens valent 1 : chaque notion est fusionnée dans le représentant de son niveau,
+// Tout vaut 1 : chaque notion est fusionnée dans le représentant de son niveau,
 // et le graphe se réduit à la chaîne des cinq niveaux.
 let aliasAff = {};
 const visible = id => aliasAff[id] ?? id;
 function affichage() {
   if (unitaire()) {
     const alias = {};
-    for (const id in NOTIONS) { const r = REPRESENTANTS[niveau(id)]; if (r && r !== id) alias[id] = r; }
-    return { cachees: new Set(), alias, aretes: CHAINE_UNITAIRE.map(k => [...k.split(">"), k]), jum: [],
-      cour: COURBES_UNITAIRES, notions: Object.keys(NOTIONS).filter(id => !alias[id]), pos: POSITIONS_UNITAIRES };
+    const { representants, chaine, courbes, positions } = U();
+    for (const id in NOTIONS) { const r = representants[niveau(id)]; if (r && r !== id) alias[id] = r; }
+    return { cachees: new Set(), alias, aretes: chaine.map(k => [...k.split(">"), k]), jum: [],
+      cour: courbes, notions: Object.keys(NOTIONS).filter(id => !alias[id]), pos: positions };
   }
   const cachees = new Set(), alias = {};
   if (actifSurCarte()) {
@@ -674,8 +602,7 @@ function dessinerGraphe() {
     const cote = courbure >= 0 ? 1 : -1;
     const label = svgEl("text", { x: qx + px * 14 * cote, y: qy + py * 14 * cote + 4,
       "text-anchor": "middle", class: `${style}-label` });
-    // tous les biens à 1 : l'approximation devient exacte (α = 1)
-    const alpha = approx ? (uni ? "1" : LIENS[cle].alpha) : "";
+    const alpha = approx ? LIENS[cle].alpha : "";
     label.textContent = { approx: `${alpha}-${t}`, neg: ui("aucunAlpha"), perdue: ui("plusVrai") }[style];
 
     const hit = svgEl("path", { d, class: "hit ghost", tabindex: -1, role: "button",
@@ -699,7 +626,7 @@ function dessinerGraphe() {
     svgEl("rect", { x: n.x - n.w / 2, y: n.y - H / 2, width: n.w, height: H, rx: 5, stroke: couleur }, g);
     remplirEtiquette(svgEl("text", { x: ex ? n.x - 7 : n.x, y: n.y + 5, "text-anchor": "middle" }, g), id);
     if (ex) svgEl("text", { x: n.x + n.w / 2 - 12, y: n.y + 5, "text-anchor": "middle", class: "glyph" + (ex === "inconnu" ? " inconnu" : "") }, g).textContent = GLYPHE[ex];
-    // tous les biens à 1 : numéro du niveau sur le coin haut gauche de sa boîte
+    // tout vaut 1 : numéro du niveau sur le coin haut gauche de sa boîte
     if (k) {
       const cx = n.x - n.w / 2, cy = n.y - H / 2;
       svgEl("circle", { cx, cy, r: 9, class: "niveau" }, g);
@@ -992,15 +919,15 @@ const TYPES_LIEN_FR = {
   "≠": { couleur: "var(--perdue)", bandeau: "Implication perdue",   h1: "Ce qui change avec des droits inégaux", h2: (a, b, L) => L.valuations ? "Contre-exemple" : "Remarque et source",
          titre: (a, b) => T`\text{${a}} \not\Rightarrow \text{${b}}` },
 };
-// Flèche de la chaîne (tous les biens valent 1) : niveau k ⇒ niveau k + 1, preuve et réciproque fausse
+// Flèche de la chaîne (tout vaut 1) : niveau k ⇒ niveau k + 1, preuve et réciproque fausse
 function htmlChaine(cle) {
   const [a, b] = cle.split(">"), k = niveau(a);
-  const definition = j => htmlDefinition(`${ui(j === k ? "depart" : "arrivee")} · ${ui("niveau", j)}`, UNITAIRE.formules[j]);
+  const TU = U().textes;
+  const definition = j => htmlDefinition(`${ui(j === k ? "depart" : "arrivee")} · ${ui("niveau", j)}`, TU.formules[j]);
   const notions = j => pastilles(Object.keys(NOTIONS).filter(x => niveau(x) === j));
   // la flèche découle-t-elle d'implications de la carte générale, ou est-elle propre à ce cas ?
   const venues = IMPLICATIONS.filter(([s, t]) => niveau(s) === k && niveau(t) === k + 1).map(([s, t]) => `${aff(s)} ⇒ ${aff(t)}`);
   const origine = venues.length ? ui("chaineDeLaCarte", venues.join(", ")) : ui("chaineNouvelle");
-  const majuscule = t => t.charAt(0).toUpperCase() + t.slice(1);
   card.style.setProperty("--fc", "var(--muted)");
   return `
     ${bandeau(ui("chaineBandeau"))}
@@ -1009,11 +936,11 @@ function htmlChaine(cle) {
         <div class="top"><span class="sigle link" id="card-sigle">${tex(T`\text{${ui("niveau", k)}} \Rightarrow \text{${ui("niveau", k + 1)}}`)}</span></div>
         <div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${texte(origine)}.</div>
         ${definition(k)}${notions(k)}
-        <div class="etape"><h3>${ui("pont")}</h3><div class="pont"><div class="pas"><p>${texte(UNITAIRE.preuves[k])}.</p></div></div></div>
+        <div class="etape"><h3>${ui("pont")}</h3><div class="pont"><div class="pas"><p>${texte(TU.preuves[k])}.</p></div></div></div>
         ${definition(k + 1)}${notions(k + 1)}
       </div>
       <div class="milieu">
-        <div><h3>${ui("chaineReciproque", k, k + 1)}</h3><p class="ex">${texte(majuscule(UNITAIRE.reciproque[k]))}.</p></div>
+        <div><h3>${ui("chaineReciproque", k, k + 1)}</h3><p class="ex">${texte(majuscule(TU.reciproque[k]))}.</p></div>
       </div>
       ${basDeCarte([ui("carteDe"), [a]], null, [ui("carteDe"), [b]], true)}
     </div>`;
@@ -1883,13 +1810,12 @@ function afficherCarte(id) {
   carteId = CARTES[id] ? id : "biens";
   carteCourante = carte;
   cacheStatuts = null;
-  document.getElementById("selecteur").hidden = !carte.selecteur;
   // Cartes « simples » (Valuations) : pas de statuts ✓ ? ✗ ni de convention d'indices dans la légende
   document.getElementById("legende-statuts").hidden = !!carte.simple;
   document.getElementById("legende-indices").hidden = !!carte.simple;
   ({ notions: NOTIONS, implications: IMPLICATIONS, jumelles: JUMELLES, courbes: COURBES, liens: LIENS } = carte);
   document.getElementById("titre").textContent = carte.titre;
-  document.getElementById("sous-titre").textContent = carte.sousTitre;
+  construireSelecteur();
   majLegendeContexte();
   // (les courbes vertes, rouges et orange se passent de légende : leur étiquette dit ce qu'elles sont)
   document.getElementById("legende-jumelles").hidden = carte.jumelles.length === 0 || unitaire();
