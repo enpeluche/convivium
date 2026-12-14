@@ -12,10 +12,10 @@ Adresses utiles : `#biens`, `#corvees`, `#ponderee`, `#valuations`, `#algorithme
 
 | Fichier | Rôle |
 |---|---|
-| `assets/donnees.js` | Tout le contenu, en français : notions, implications, preuves, exemples, échelles d'approximation |
+| `assets/donnees.js` | Tout le contenu, en français : notions, implications, preuves, exemples, échelles d'approximation, classes d'équivalence quand tout vaut 1 (biens, corvées, carte pondérée) |
 | `assets/donnees-en.js` | La couche anglaise, posée par-dessus les données françaises. Les formules des preuves sont reprises des données françaises, seul le texte change |
 | `assets/langue.js` | Textes de l'interface (FR/EN), traduction des algorithmes, changement de langue |
-| `assets/moteur.js` | Dessin du graphe, cartes, sélecteur de valuations, onglet Algorithmes |
+| `assets/moteur.js` | Dessin du graphe, cartes, sélecteur de valuations, interrupteurs « Tous les biens valent 1 » et « Toutes les corvées coûtent 1 » (le graphe se fusionne en une boîte par classe : une chaîne de cinq niveaux pour les biens et les corvées, neuf classes ordonnées pour la carte pondérée), onglet Algorithmes |
 | `assets/definitions.js` | Onglet Définitions, généré à partir des données |
 | `assets/style.css` | Direction artistique reprise d'enpeluche.github.io |
 | `assets/vendor/katex/` | KaTeX 0.16.11 (licence MIT) |

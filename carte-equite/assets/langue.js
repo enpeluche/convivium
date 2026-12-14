@@ -60,6 +60,26 @@ const UI = {
     preuveSansAdd: "la preuve n’utilise pas l’additivité : elle reste valable", rienNeChange: "rien ne change",
     selTitre: "Valuations", selAria: "Classe de valuations", identiques: "Identiques", normalisees: "Normalisées",
     identNorm: "Des valuations identiques sont automatiquement normalisées",
+    uniForce: "Tous les biens valent 1 : la valuation est additive, identique et normalisée",
+    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> niveaux : chaque boîte réunit des notions équivalentes, et chaque niveau implique le suivant`,
+    // « tout vaut 1 » : A, B sont des classes déjà nommées par mot() (« niveau 2 », « la classe 3 »…)
+    motsNiveau: { un: k => `niveau ${k}`, le: k => `le niveau ${k}`, au: k => `au niveau ${k}`, Le: k => `Niveau ${k}`, des: "niveaux" },
+    ariaChaine: (A, B) => `${A} implique ${B} : preuve et contre-exemple`,
+    chaineBandeau: des => `Implication entre ${des}`,
+    chaineDeLaCarte: l => `déjà sur la carte générale, par ${l}`,
+    chaineNouvelle: des => `propre à ce cas : sur la carte générale, aucune flèche ne relie ces deux ${des}`,
+    chaineReciproque: (A, B) => `Contre-exemple : ${B} ⇏ ${A}`,
+    equivIci: "Équivalentes ici :", pourquoiNiv: "Pourquoi", selonInstance: "Selon l’instance",
+    uniEquiv: au => `les deux notions sont ${au} : ici, c’est une équivalence`,
+    uniStricte: (A, B, ce) => `reste vraie (${A} ⇒ ${B}), mais pas la réciproque : ${ce}`,
+    uniCoincident: (a, b, au) => `${a} et ${b} sont toutes deux ${au} : elles coïncident, donc ${a} implique ${b}`,
+    uniCETombe: (a, b, A, B) => `ne tient plus : ${A} (${a}) implique ${B} (${b}), donc ${a} implique ${b}`,
+    uniApproxEgal: (a, b, au) => T`${a} et ${b} sont toutes deux ${au} : elles coïncident, et l’approximation devient exacte ($\alpha = 1$)`,
+    uniApproxExact: (a, b, A, B) => T`${A} (${a}) implique ${B} (${b}) : l’approximation devient exacte ($\alpha = 1$)`,
+    uniCEReste: (a, b, A, B) => `reste vrai : ${A} (${a}) n’implique pas ${B} (${b})`,
+    uniApproxReste: (a, b, A, B) => `${A} (${a}) n’implique pas ${B} (${b}) : l’approximation reste vraie`,
+    uniPerdueReste: (a, b, A, B) => `reste fausse : ${A} (${a}) n’implique pas ${B} (${b})`,
+    uniLienNouveau: (a, b) => `propre à ce cas : sur la carte générale, ${a} n’implique aucune approximation de ${b} (courbe rouge)`,
     et: " et ", ariaValeur: (g, a) => `valeur de ${g} pour ${a}`, partMaximin: "part maximin", seuil: "seuil",
     aucun: "aucun", biensRestants: "Biens restants", sac: "Sac", videSac: "vide",
     valuationsT: "Valuations", modifiables: "modifiables", paniers: "Paniers", rougeEnvie: "en rouge : envie",
@@ -128,6 +148,25 @@ const UI = {
     preuveSansAdd: "the proof does not use additivity: it still holds", rienNeChange: "nothing changes",
     selTitre: "Valuations", selAria: "Valuation class", identiques: "Identical", normalisees: "Normalized",
     identNorm: "Identical valuations are automatically normalized",
+    uniForce: "Every good is worth 1: the valuation is additive, identical and normalized",
+    legNiveaux: `<span class="niv">1</span> … <span class="niv">5</span> levels: each box gathers equivalent notions, and each level implies the next`,
+    motsNiveau: { un: k => `level ${k}`, le: k => `level ${k}`, au: k => `at level ${k}`, Le: k => `Level ${k}`, des: "levels" },
+    ariaChaine: (A, B) => `${A} implies ${B}: proof and counterexample`,
+    chaineBandeau: des => `Implication between ${des}`,
+    chaineDeLaCarte: l => `already on the general map, through ${l}`,
+    chaineNouvelle: des => `specific to this case: on the general map, no arrow links these two ${des}`,
+    chaineReciproque: (A, B) => `Counterexample: ${B} ⇏ ${A}`,
+    equivIci: "Equivalent here:", pourquoiNiv: "Why", selonInstance: "Depending on the instance",
+    uniEquiv: au => `both notions are ${au}: here, this is an equivalence`,
+    uniStricte: (A, B, ce) => `still holds (${A} ⇒ ${B}), but the converse does not: ${ce}`,
+    uniCoincident: (a, b, au) => `${a} and ${b} are both ${au}: they coincide, so ${a} implies ${b}`,
+    uniCETombe: (a, b, A, B) => `no longer holds: ${A} (${a}) implies ${B} (${b}), so ${a} implies ${b}`,
+    uniApproxEgal: (a, b, au) => T`${a} and ${b} are both ${au}: they coincide, and the approximation becomes exact ($\alpha = 1$)`,
+    uniApproxExact: (a, b, A, B) => T`${A} (${a}) implies ${B} (${b}): the approximation becomes exact ($\alpha = 1$)`,
+    uniCEReste: (a, b, A, B) => `still holds: ${A} (${a}) does not imply ${B} (${b})`,
+    uniApproxReste: (a, b, A, B) => `${A} (${a}) does not imply ${B} (${b}): the approximation still holds`,
+    uniPerdueReste: (a, b, A, B) => `still false: ${A} (${a}) does not imply ${B} (${b})`,
+    uniLienNouveau: (a, b) => `specific to this case: on the general map, ${a} implies no approximation of ${b} (red curve)`,
     et: " and ", ariaValeur: (g, a) => `value of ${g} for ${a}`, partMaximin: "maximin share", seuil: "threshold",
     aucun: "none", biensRestants: "Remaining goods", sac: "Bag", videSac: "empty",
     valuationsT: "Valuations", modifiables: "editable", paniers: "Bundles", rougeEnvie: "red: envy",
@@ -347,8 +386,7 @@ function appliquerLangue(lang, redessiner = true) {
   if (!redessiner) return;
   // Vue courante, redessinée à l'identique (même carte, même sélection)
   const garde = selection;
-  construireSelecteur();
   remplirInstances();
   afficherCarte(carteDeLAdresse());
-  if (garde && carteId !== "algorithmes" && carteId !== "definitions" && (NOTIONS[garde] || LIENS[garde])) ouvrir(garde);
+  if (garde && carteId !== "algorithmes" && carteId !== "definitions" && (NOTIONS[garde] || LIENS[garde] || (unitaire() && estFlecheUnitaire(garde)))) ouvrir(garde);
 }

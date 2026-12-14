@@ -694,11 +694,291 @@ const EN_APPROX_PONDEREE = {
   ] },
 };
 
+/* ---------------------------------------------------------------- Everything worth 1 (see donnees.js, A sexies) */
+const EN_UNITAIRE_BIENS = {
+  interrupteur: "Every good is worth 1",
+  sousTitre: "(indivisible goods, every good is worth 1 to every agent)",
+  textes: {
+    descriptions: {
+      1: T`everyone receives exactly $m/n$ goods`,
+      2: T`balanced allocation: $|k_i - k_j| \le 1$, everyone receives $\lfloor m/n \rfloor$ or $\lceil m/n \rceil$ goods`,
+      3: T`everyone receives at least $\lfloor m/n \rfloor$ goods`,
+      4: T`everyone receives at least $\lceil m/n \rceil - 1$ goods`,
+      5: T`every allocation qualifies`,
+    },
+    fusions: {
+      1: T`empty if $n$ does not divide $m$; otherwise the same as levels 2 and 3`,
+      2: T`the same as level 3 when $m \bmod n \le 1$`,
+      3: T`the same as level 2 when $m \bmod n \le 1$, as level 4 when $n$ does not divide $m$`,
+      4: T`the same as level 3 when $n$ does not divide $m$, as level 5 when $m \le n$`,
+      5: T`the same as level 4 when $m \le n$`,
+    },
+    existence: {
+      1: T`only if $n$ divides $m$`,
+      2: "round-robin gives a balanced allocation",
+      3: "a balanced allocation qualifies",
+      4: "a balanced allocation qualifies",
+      5: "every allocation qualifies",
+    },
+    formules: {
+      1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
+      4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
+    },
+    preuves: {
+      "EF>EF1": T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
+      "EF1>MMS": T`If some agent had $k_i \le \lfloor m/n \rfloor - 1$, the others would have at most $\lfloor m/n \rfloor$ goods (gaps of at most 1): at most $n \lfloor m/n \rfloor - 1 < m$ goods in all, which is impossible`,
+      "MMS>PROP1": T`$\lfloor m/n \rfloor$ and $\lceil m/n \rceil$ differ by at most 1, so $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+      "PROP1>PO": T`Level 5 requires nothing`,
+    },
+    reciproque: {
+      "EF>EF1": T`with $n = 2$ and $m = 1$, the numbers of goods $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
+      "EF1>MMS": T`with $n = 3$ and $m = 5$, the numbers of goods $(1, 1, 3)$ satisfy level 3 (hence the next ones), not level 2`,
+      "MMS>PROP1": T`with $n = 2$ and $m = 4$, the numbers of goods $(1, 3)$ satisfy level 4 (hence level 5), not level 3`,
+      "PROP1>PO": T`with $n = 2$ and $m = 4$, the numbers of goods $(0, 4)$ only satisfy level 5`,
+    },
+    pourquoi: {
+      EF: T`$v_i(A_i) \ge v_i(A_j)$ becomes $k_i \ge k_j$ for all $i, j$: all the $k_i$ are equal`,
+      EQ: T`$v_i(A_i) = v_j(A_j)$ becomes $k_i = k_j$`,
+      PROP: T`$k_i \ge m/n$ for every $i$, with $\sum_i k_i = m$: they all equal $m/n$`,
+      EFX: T`removing any good loses exactly 1: the condition becomes $k_i \ge k_j - 1$`,
+      EF1: T`removing a good loses exactly 1, whichever it is: $k_i \ge k_j - 1$, as for EFX`,
+      EFL: T`if $k_j \ge 2$, we need $k_i \ge 1$ and $k_i \ge k_j - 1$; if $k_j \le 1$, there is nothing to check`,
+      EFR: T`removing a random good surely loses 1: $k_i \ge k_j - 1$`,
+      EQX: T`$k_i \ge k_j - 1$, as for EFX`,
+      EQ1: T`$k_i \ge k_j - 1$, as for EF1`,
+      PMMS: T`$\mu_i^2(A_i \cup A_j) = \lfloor (k_i + k_j)/2 \rfloor$, which is at most $k_i$ if and only if $k_j \le k_i + 1$`,
+      GMMS: T`in a group $T$, $\mu_i^{|T|}$ is the integer part of the average of the $k_j$: a balanced allocation qualifies, and pairs give back PMMS`,
+      MNW: T`for a fixed sum, $\prod_i k_i$ is largest exactly when the $k_i$ differ by at most 1 (if $m < n$, first serve as many agents as possible, one good each)`,
+      Leximin: T`the sorted vector of the $k_i$ is lexicographically largest exactly when the $k_i$ differ by at most 1`,
+      MMS: T`cutting $m$ identical goods into $n$ bundles guarantees at best $\mu_i = \lfloor m/n \rfloor$`,
+      APS: T`at uniform prices $1/m$, one buys $\lfloor m/n \rfloor$ goods; at any prices, the $\lfloor m/n \rfloor$ cheapest cost at most $1/n$: $\mathrm{APS}_i = \lfloor m/n \rfloor = \mu_i$`,
+      EEFX: T`the best for $i$ is to imagine the $m - k_i$ other goods split evenly among the $n - 1$ others: the condition becomes $k_i \ge \lfloor m/n \rfloor$`,
+      EGW: T`the max-min is $\lfloor m/n \rfloor$: an allocation is max-min when everyone has at least $\lfloor m/n \rfloor$ goods`,
+      PROPX: T`adding any good brings 1: the condition becomes $k_i + 1 \ge m/n$`,
+      PROPm: T`the added term is 1 as soon as another agent has a good: $k_i + 1 \ge m/n$, as for PROPX`,
+      PROP1: T`adding a good brings 1: $k_i + 1 \ge m/n$, as for PROPX`,
+      PO: T`every allocation hands out the $m$ goods, so utilities sum to $m$: nobody can gain without someone losing`,
+      fPO: T`even a fractional allocation only hands out a sum of $m$: every allocation is fPO`,
+      USW: T`the sum is always $m$: every allocation maximizes it`,
+    },
+    contreExemplesVers: {
+      2: b => T`With $n = 3$ and $m = 2$, the numbers of goods $(2, 0, 0)$ satisfy level 3 (everyone has at least $\lfloor 2/3 \rfloor = 0$ goods), hence all the next ones; but the agent with nothing would need at least $\alpha \cdot 1 > 0$: the allocation is not $\alpha$-${b} for any $\alpha > 0$`,
+    },
+  },
+};
+
+const EN_UNITAIRE_CORVEES = {
+  interrupteur: "Every chore costs 1",
+  titre: "Costs",
+  sousTitre: "(indivisible chores, every chore costs 1 to every agent)",
+  textes: {
+    descriptions: {
+      1: T`everyone receives exactly $m/n$ chores`,
+      2: T`balanced allocation: $|k_i - k_j| \le 1$, everyone receives $\lfloor m/n \rfloor$ or $\lceil m/n \rceil$ chores`,
+      3: T`everyone receives at most $\lceil m/n \rceil$ chores`,
+      4: T`everyone receives at most $\lfloor m/n \rfloor + 1$ chores`,
+      5: T`every allocation qualifies`,
+    },
+    fusions: {
+      1: T`empty if $n$ does not divide $m$; otherwise the same as levels 2 and 3`,
+      2: T`the same as level 3 when $m \le n$ or $m \bmod n \in \{0, n - 1\}$`,
+      3: T`the same as level 2 when $m \le n$ or $m \bmod n \in \{0, n - 1\}$, as level 4 when $n$ does not divide $m$`,
+      4: T`the same as level 3 when $n$ does not divide $m$, as level 5 when $m - \lfloor m/n \rfloor \le 1$`,
+      5: T`the same as level 4 when $m - \lfloor m/n \rfloor \le 1$`,
+    },
+    existence: {
+      1: T`only if $n$ divides $m$`,
+      2: "round-robin gives a balanced allocation",
+      3: "a balanced allocation qualifies",
+      4: "a balanced allocation qualifies",
+      5: "every allocation qualifies",
+    },
+    reciproque: {
+      "EF>EF1": T`with $n = 2$ and $m = 1$, the numbers of chores $(1, 0)$ satisfy level 2 (hence the next ones), not level 1`,
+      "EF1>MMS": T`with $n = 3$ and $m = 4$, the numbers of chores $(2, 2, 0)$ satisfy level 3 (hence the next ones), not level 2`,
+      "MMS>PROP1": T`with $n = 2$ and $m = 4$, the numbers of chores $(1, 3)$ satisfy level 4 (hence level 5), not level 3`,
+      "PROP1>PO": T`with $n = 2$ and $m = 4$, the numbers of chores $(0, 4)$ only satisfy level 5`,
+    },
+    formules: {
+      1: { q: T`For every agent $i$:` }, 2: { q: T`For all agents $i, j$:` }, 3: { q: T`For every agent $i$:` },
+      4: { q: T`For every agent $i$:` }, 5: { f: T`\text{every allocation}` },
+    },
+    preuves: {
+      "EF>EF1": T`If all the $k_i$ equal $m/n$, then $|k_i - k_j| = 0 \le 1$`,
+      "EF1>MMS": T`If some agent had $k_i \ge \lceil m/n \rceil + 1$, the others would have at least $\lceil m/n \rceil$ chores (gaps of at most 1): at least $n \lceil m/n \rceil + 1 > m$ chores in all, which is impossible`,
+      "MMS>PROP1": T`$\lceil m/n \rceil$ and $\lfloor m/n \rfloor$ differ by at most 1, so $\lceil m/n \rceil \le \lfloor m/n \rfloor + 1$`,
+      "PROP1>PO": T`Level 5 requires nothing`,
+    },
+    pourquoi: {
+      EF: T`$c_i(A_i) \le c_i(A_j)$ becomes $k_i \le k_j$ for all $i, j$: all the $k_i$ are equal`,
+      EQ: T`$c_i(A_i) = c_j(A_j)$ becomes $k_i = k_j$`,
+      PROP: T`$k_i \le m/n$ for every $i$, with $\sum_i k_i = m$: they all equal $m/n$`,
+      EFX: T`removing any of my chores lightens me by exactly 1: the condition becomes $k_i - 1 \le k_j$`,
+      EF1: T`removing a chore lightens me by exactly 1, whichever it is: $k_i - 1 \le k_j$, as for EFX`,
+      EQX: T`$k_i - 1 \le k_j$, as for EFX`,
+      EQ1: T`$k_i - 1 \le k_j$, as for EF1`,
+      Leximin: T`the vector of the $k_i$ sorted from most to least loaded is lexicographically smallest exactly when the $k_i$ differ by at most 1`,
+      MMS: T`cutting $m$ identical chores into $n$ bundles leaves at best a bundle of $\mu_i = \lceil m/n \rceil$ chores`,
+      EGW: T`the min-max is $\lceil m/n \rceil$: an allocation is min-max when nobody has more than $\lceil m/n \rceil$ chores`,
+      PROPX: T`removing any of my chores lightens me by 1: the condition becomes $k_i - 1 \le m/n$, that is $k_i \le \lfloor m/n \rfloor + 1$`,
+      PROP1: T`removing a chore lightens me by 1: $k_i \le \lfloor m/n \rfloor + 1$, as for PROPX`,
+      PO: T`every allocation hands out the $m$ chores, so costs sum to $m$: nobody can be relieved without burdening someone`,
+      fPO: T`even a fractional allocation hands out a sum of $m$: every allocation is fPO`,
+      USW: T`the sum is always $m$: every allocation minimizes it`,
+    },
+    contreExemplesVers: {
+      2: b => T`With $n = 3$ and $m = 4$, the numbers of chores $(2, 2, 0)$ satisfy level 3 (nobody has more than $\lceil 4/3 \rceil = 2$ chores), hence all the next ones; but an agent with two chores, even relieved of one, bears $1 > \alpha \cdot 0$ compared with the one who has none: the allocation is not $\alpha$-${b} for any $\alpha$`,
+    },
+    approx: {
+      "PROP1≈MMS": T`the factor 2 is not improved: with $n = 2$ and $m = 2$, the numbers of chores $(0, 2)$ satisfy level 4, while $\mu_i = 1$ and the second agent bears $2 = 2\mu_i$`,
+    },
+  },
+};
+
+const UP = UNITAIRE_PONDEREE.liens;
+const EN_UNITAIRE_PONDEREE = {
+  interrupteur: "Every good is worth 1",
+  titre: "Valuations",
+  sousTitre: "(indivisible goods, every good is worth 1 to every agent, unequal entitlements)",
+  mots: { un: k => `class ${k}`, le: k => `class ${k}`, au: k => `in class ${k}`, Le: k => `Class ${k}`, des: "classes" },
+  legende: `<span class="niv">1</span> … <span class="niv">9</span> classes: each box gathers equivalent notions, and each arrow is an implication whose converse is false`,
+  liens: {
+    "NMMS≈WMMS": {
+      depart: { q: POUR_TOUT_I },
+      pont: P(UP, "NMMS≈WMMS", [
+        [T`$F_i \le 1$: in every allocation, some agent $j$ gets at most their share $s_j m$, so $\min_j |B_j| / (s_j m) \le 1$`],
+        [T`$q = \lfloor m/n \rfloor$`, T`$q \ge 1$ as soon as $m \ge n$; if $m < n$, some agent gets nothing in every allocation, so $F_i = 0$ and there is nothing to prove`],
+        [T`(1)`, T`(2) and (3), multiplied by $s_i / 2$`]]),
+      hyp: ["every good is worth 1"],
+      arrivee: { q: POUR_TOUT_I },
+      preuve: T`The WMMS share is at most $s_i m$, and the NMMS share, $n s_i \lfloor m/n \rfloor$, is more than half of it as soon as $m \ge n$.`,
+      exemple: T`The factor ½ does not improve as $n$ grows. With $n = 2u + 1$ agents, $m = 4u + 1$ goods and entitlements proportional to $(2u + 1, 1, \dots, 1)$, the allocation $(2u + 1, 1, \dots, 1)$ gives $F_i = 1$: the first agent is entitled to $2u + 1$ goods under WMMS. NMMS only guarantees them $\lceil (2u + 1)^2 / (4u + 1) \rceil = u + 1$, and one to each of the others: enough goods remain for them. The ratio $(u + 1)/(2u + 1)$ tends to ½.` },
+    "MWNW≈NMMS": {
+      pont: P(UP, "MWNW≈NMMS", [
+        T`If $m < n$, the NMMS share is zero. Otherwise, the MWNW allocation first serves as many agents as possible: everyone has at least one good. With $q = \lfloor m/n \rfloor = 1$, that is enough: $k_i \ge 1 > s_i \cdot q$. There remains $q \ge 2$: assume $x = k_i < s_i \cdot q$ and look for a contradiction.`,
+        [T`$\ln \frac{t + 1}{t} > \frac{1}{t + 1}$`, T`moving a good from $j$ to $i$, if $k_j \ge 2$, does not increase $\prod_i k_i^{s_i}$`, T`$\ln \frac{t}{t - 1} \le \frac{1}{t - 1}$`],
+        [T`(1) to (3), summed over $j \ne i$ (the term is zero if $k_j = 1$)`, T`$s_i > x / q$`, T`$x \ge 1$`],
+        [T`$m \ge n q$`],
+        T`The last two lines contradict the previous one. Hence $k_i \ge s_i \cdot q = \tfrac1n \cdot n \cdot s_i \cdot \mu_i$.`]),
+      hyp: ["every good is worth 1"],
+      arrivee: { q: POUR_TOUT_I },
+      preuve: T`An MWNW allocation never strays far from the shares $s_i m$: moving a good from one agent to another must not increase the weighted product.`,
+      exemple: T`The factor $\tfrac1n$ is not improved: with $m = n$ goods and entitlements $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, the MWNW allocation gives one good to everyone, while the last agent is entitled to $n (1 - (n - 1)\varepsilon)$ goods under NMMS, almost $n$.` },
+  },
+  textes: {
+    libelleFusions: "With equal entitlements",
+    descriptions: {
+      1: T`everyone receives exactly $s_i \cdot m$ goods`,
+      2: T`$k_i / s_i \ge (k_j - 1) / s_j$ for all $i, j$ with $k_j \ge 1$, as in Adams’s method for apportioning seats`,
+      3: T`the allocation maximizes $\min_j k_j / s_j$`,
+      4: T`the allocation maximizes $\prod_i k_i^{s_i}$, after serving as many agents as possible`,
+      5: T`for all $i, j$ with $k_j \ge 1$: $k_i / s_i \ge (k_j - 1) / s_j$ or $(k_i + 1) / s_i \ge k_j / s_j$`,
+      6: T`everyone receives at least $\lfloor s_i \cdot m \rfloor$ goods`,
+      7: T`everyone receives at least $s_i \cdot m - 1$ goods`,
+      8: T`everyone receives at least $n \cdot s_i \cdot \lfloor m/n \rfloor$ goods`,
+      9: T`every allocation qualifies`,
+    },
+    fusions: {
+      1: T`EF and PROP, level 1 of the fairness map`,
+      2: T`EF1, level 2 of the fairness map: the same as classes 4 and 5`,
+      3: T`MMS, level 3 of the fairness map: the same as classes 6 and 8`,
+      4: T`MNW, level 2 of the fairness map: the same as classes 2 and 5`,
+      5: T`EF1, level 2 of the fairness map: the same as classes 2 and 4`,
+      6: T`APS, level 3 of the fairness map: the same as classes 3 and 8`,
+      7: T`PROP1, level 4 of the fairness map`,
+      8: T`MMS, level 3 of the fairness map: the same as classes 3 and 6`,
+      9: T`level 5 of the fairness map`,
+    },
+    existence: {
+      1: T`only if every $s_i \cdot m$ is an integer`,
+      2: T`handing out the goods one by one, each time to an agent who maximizes $s_i / k_i$ (Adams’s method), gives one`,
+      3: "there are finitely many allocations: one of them maximizes this minimum",
+      4: "there are finitely many allocations: one of them maximizes this product",
+      5: "an allocation of class 2 qualifies",
+      6: T`first give $\lfloor s_i \cdot m \rfloor$ goods to everyone, which is possible since $\sum_i \lfloor s_i m \rfloor \le m$, then the rest`,
+      7: "an allocation of class 6 qualifies",
+      8: T`with two agents of entitlements $\tfrac13$ and $\tfrac23$ and two goods, one would need $\lceil \tfrac23 \rceil = 1$ good and the other $\lceil \tfrac43 \rceil = 2$`,
+      9: "every allocation qualifies",
+    },
+    reciproque: {
+      "WEF>WEF1": T`with two agents of entitlement $\tfrac12$ and a single good, the numbers of goods $(0, 1)$ satisfy every class except class 1`,
+      "WEF>MWNW": T`with two agents of entitlement $\tfrac12$ and a single good, the numbers of goods $(0, 1)$ satisfy every class except class 1`,
+      "WEF>APS": T`with two agents of entitlement $\tfrac12$ and a single good, the numbers of goods $(0, 1)$ satisfy every class except class 1`,
+      "WEF>NMMS": T`with two agents of entitlement $\tfrac12$ and a single good, the numbers of goods $(0, 1)$ satisfy every class except class 1`,
+      "WEF1>WMMS": T`with three agents of entitlement $\tfrac13$ and two goods, $(0, 2, 0)$ is WMMS (some agent gets nothing in every allocation, so $F_i = 0$), but not WEF1, since $0 < (2 - 1) / \tfrac13$`,
+      "WEF1>WWEF1": T`with entitlements $\tfrac13$ and $\tfrac23$ and two goods, $(0, 2)$ is WWEF1, since $(0 + 1) / \tfrac13 = 3 \ge 2 / \tfrac23$, but not WEF1, since $0 < (2 - 1) / \tfrac23$`,
+      "MWNW>WWEF1": T`with entitlements $\tfrac13$ and $\tfrac23$ and two goods, $(0, 2)$ is WWEF1, since $(0 + 1) / \tfrac13 = 3 \ge 2 / \tfrac23$, but not MWNW, which gives one good to each`,
+      "APS>WPROP1": T`with two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is WPROP1, since $0 + 1 \ge \tfrac12 \cdot 2$, but not APS, since $0 < \lfloor \tfrac12 \cdot 2 \rfloor = 1$`,
+      "WMMS>PO": T`with two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is not WMMS: $(1, 1)$ does better`,
+      "WWEF1>PO": T`with two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is not WWEF1: $0 < (2 - 1) / \tfrac12$ and $(0 + 1) / \tfrac12 < 2 / \tfrac12$`,
+      "WPROP1>PO": T`with two agents of entitlement $\tfrac12$ and three goods, $(0, 3)$ is not WPROP1: $0 + 1 < \tfrac12 \cdot 3$`,
+      "NMMS>PO": T`with two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is not NMMS: the first is entitled to $2 \cdot \tfrac12 \cdot 1 = 1$ good`,
+    },
+    formules: {
+      1: { q: POUR_TOUT_I },
+      2: { q: T`For all agents $i, j$ with $k_j \ge 1$:` },
+      3: { f: T`A \in \operatorname*{arg\,max}_{B}\ \min_{j \in N} \frac{|B_j|}{s_j}` },
+      5: { q: T`For all agents $i, j$ with $k_j \ge 1$:`, f: T`\frac{k_i}{s_i} \ge \frac{k_j - 1}{s_j} \quad \text{or} \quad \frac{k_i + 1}{s_i} \ge \frac{k_j}{s_j}` },
+      6: { q: POUR_TOUT_I }, 7: { q: POUR_TOUT_I }, 8: { q: POUR_TOUT_I },
+      9: { f: T`\text{every allocation}` },
+    },
+    origines: {
+      "WEF1>WMMS": "specific to this case: on the general map, WEF1 does not even imply any approximation of WMMS (red curve)",
+    },
+    preuves: {
+      "WEF>WEF1": T`If all the $k_i / s_i$ are equal, then $k_i / s_i = k_j / s_j \ge (k_j - 1) / s_j$`,
+      "WEF>MWNW": T`For every allocation $B$ that serves everyone, by concavity of the logarithm (Jensen’s inequality, with weights $s_i$): $\sum_i s_i \ln \frac{|B_i|}{s_i m} \le \ln \sum_i s_i \frac{|B_i|}{s_i m} = \ln 1 = 0$. Hence $\prod_i |B_i|^{s_i} \le \prod_i (s_i m)^{s_i}$, a value reached by $k_i = s_i m$, which serves everyone`,
+      "WEF>APS": T`$k_i = s_i \cdot m \ge \lfloor s_i \cdot m \rfloor$`,
+      "WEF>NMMS": T`$k_i = s_i \cdot m \ge s_i \cdot n \lfloor m/n \rfloor$, since $n \lfloor m/n \rfloor \le m$`,
+      "WEF1>WMMS": T`Let $\lambda = \min_i k_i / s_i$, reached at $p$. If an allocation $B$ did better, we would have $|B_i| > \lambda s_i$ for every $i$, so $|B_p| \ge k_p + 1$. Both allocations hand out $m$ goods: another agent $j$ thus has $|B_j| \le k_j - 1$, hence $k_j \ge 1$ and, by WEF1, $|B_j| / s_j \le (k_j - 1) / s_j \le \lambda$. Contradiction`,
+      "WEF1>WWEF1": T`The first condition of WWEF1 is that of WEF1`,
+      "MWNW>WWEF1": T`This is the arrow MWNW ⇒ WWEF1 of the general map ([Chakraborty et al., 2021](wef21)): it holds a fortiori here`,
+      "APS>WPROP1": T`$\lfloor s_i \cdot m \rfloor > s_i \cdot m - 1$`,
+      "WMMS>PO": T`Class 9 requires nothing`,
+      "WWEF1>PO": T`Class 9 requires nothing`,
+      "WPROP1>PO": T`Class 9 requires nothing`,
+      "NMMS>PO": T`Class 9 requires nothing`,
+    },
+    pourquoi: {
+      WEF: T`$v_i(A_i) / s_i \ge v_i(A_j) / s_j$ becomes $k_i / s_i \ge k_j / s_j$ for all $i, j$: all the ratios are equal, to $m$`,
+      WPROP: T`$k_i \ge s_i \cdot m$ for every $i$, with $\sum_i k_i = m = \sum_i s_i m$: all these inequalities are equalities`,
+      WEFX: T`removing any good from $j$ takes exactly 1 from them: the condition becomes $k_i / s_i \ge (k_j - 1) / s_j$`,
+      WEF1: T`removing a good from $j$ takes exactly 1 from them, whichever it is: the same condition as WEFX`,
+      WWEF1: T`the definition reads directly on the $k_i$. Its second condition is that of Jefferson’s method, as the first is that of Adams’s`,
+      WPROP1: T`the added good is worth 1: $k_i + 1 \ge s_i \cdot m$`,
+      WMMS: T`$F_i = \max_B \min_j |B_j| / (s_j m)$ is the same for everyone; getting one’s share $F_i s_i m$ for every $i$ means reaching this maximum`,
+      NMMS: T`the maximin share is $\mu_i = \lfloor m/n \rfloor$`,
+      APS: T`against prices summing to 1, the $\lfloor s_i m \rfloor$ cheapest goods cost at most $s_i$; at uniform prices $1/m$, one cannot buy more: $\mathrm{APS}_i = \lfloor s_i \cdot m \rfloor$`,
+      MWNW: T`the product only depends on the $k_i$; if $m \ge n$, it is zero as soon as some agent has nothing, so everyone receives at least one good`,
+      PO: T`every allocation hands out the $m$ goods, so utilities sum to $m$: making someone better off without hurting anyone is impossible`,
+      fPO: T`even a fractional allocation only hands out a sum of $m$: every allocation is fPO`,
+      USW: T`the sum is always $m$: every allocation maximizes it`,
+    },
+    contreExemples: {
+      "WPROP1⊘NMMS": T`With two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is WPROP1, since $0 + 1 \ge \tfrac12 \cdot 2$. But the first is entitled to $2 \cdot \tfrac12 \cdot 1 = 1$ good under NMMS, and has nothing: the allocation is not $\alpha$-NMMS for any $\alpha > 0$`,
+      "WPROP1⊘WMMS": T`With two agents of entitlement $\tfrac12$ and two goods, $(0, 2)$ is WPROP1. But $(1, 1)$ gives $F_i = 1$: the WMMS share of the first is 1, and they have nothing. The allocation is not $\alpha$-WMMS for any $\alpha > 0$`,
+    },
+    approx: {
+      "WEF1≈NMMS": T`the factor $\tfrac1n$ is not improved: with $m = n$ goods and entitlements $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, the allocation that gives one good to each is WEF1, while the last agent is entitled to $n (1 - (n - 1)\varepsilon)$ goods under NMMS, almost $n$`,
+      "WMMS≈NMMS": T`the factor $\tfrac1n$ is not improved: with $m = n$ goods and entitlements $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, the allocation that gives one good to each is the only WMMS one, while the last agent is entitled to $n (1 - (n - 1)\varepsilon)$ goods under NMMS, almost $n$`,
+    },
+    perdues: {
+      "WEF1≠WPROP1": T`the example below already uses goods worth 1 only`,
+      "MWNW≠WEF1": T`with entitlements $\tfrac15$ and $\tfrac45$ and seven goods, MWNW gives $(1, 6)$, since $1 \cdot 6^4 = 1296$ beats $2 \cdot 5^4 = 1250$; but $1 / \tfrac15 = 5 < (6 - 1) / \tfrac45$: not WEF1`,
+      "MWNW≠WPROP1": T`the example below already uses goods worth 1 only`,
+    },
+    tombes: {
+      "NMMS⊘WMMS": T`no longer holds: here, NMMS implies $\tfrac12$-WMMS (green curve)`,
+      "MWNW⊘NMMS": T`no longer holds: here, MWNW implies $\tfrac1n$-NMMS (green curve)`,
+    },
+  },
+};
+
 /* ---------------------------------------------------------------- The four maps */
 const EN_CARTES = {
   biens: {
     titre: "Fairness map", sousTitre: "(indivisible goods, additive valuations)",
-    notions: EN_NOTIONS_BIENS, liens: EN_LIENS_BIENS, approx: EN_APPROX_BIENS,
+    notions: EN_NOTIONS_BIENS, liens: EN_LIENS_BIENS, approx: EN_APPROX_BIENS, unitaire: EN_UNITAIRE_BIENS,
     definitions: T`
     <dl class="defs">
       <dt>Agents, goods</dt>
@@ -714,7 +994,7 @@ const EN_CARTES = {
   },
   corvees: {
     titre: "Chores map", sousTitre: "(indivisible chores, additive costs)", familles: { egal: "Equality of costs" },
-    notions: EN_NOTIONS_CORVEES, liens: EN_LIENS_CORVEES, approx: EN_APPROX_CORVEES,
+    notions: EN_NOTIONS_CORVEES, liens: EN_LIENS_CORVEES, approx: EN_APPROX_CORVEES, unitaire: EN_UNITAIRE_CORVEES,
     definitions: T`
     <p class="regle-or"><b>Golden rule.</b> “Up to one chore” removes a chore from one’s <b>own</b> bundle, never from the other’s.</p>
     <dl class="defs">
@@ -731,7 +1011,7 @@ const EN_CARTES = {
   },
   ponderee: {
     titre: "Weighted map", sousTitre: "(indivisible goods, additive valuations, unequal entitlements)",
-    notions: EN_NOTIONS_PONDEREE, liens: EN_LIENS_PONDEREE, approx: EN_APPROX_PONDEREE,
+    notions: EN_NOTIONS_PONDEREE, liens: EN_LIENS_PONDEREE, approx: EN_APPROX_PONDEREE, unitaire: EN_UNITAIRE_PONDEREE,
     definitions: T`
     <p class="regle-or"><b>Idea.</b> Everyone is judged in proportion to their entitlement: we compare $v_i(A_i)/s_i$ rather than $v_i(A_i)$. With $s_i = 1/n$ for all, every notion becomes the one of the fairness map.</p>
     <dl class="defs">
