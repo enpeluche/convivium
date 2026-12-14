@@ -201,9 +201,11 @@ const estLien = cle => !!cle && !!sepDe(cle);
      3. Propagation le long des flèches valides : A ✓ et A ⇒ B donnent B ✓ ; B ✗ et A ⇒ B donnent A ✗.
    Le reste vient de résultats sourcés (EXCEPTIONS) ; sinon le statut est « non vérifié ».
    Un dernier interrupteur, « tous les biens valent 1 » (« toutes les corvées coûtent 1 » sur la carte
-   des corvées, où il est seul), fixe la valuation elle-même : les notions se rangent alors en cinq
-   niveaux, sans règle ni propagation, et le graphe se fusionne en une chaîne de cinq boîtes, une par
-   niveau. Tout ce qui est propre à une carte est dans son bloc `unitaire` (donnees.js, A sexies).
+   des corvées ; seul aussi sur la carte pondérée), fixe la valuation elle-même : les notions se
+   regroupent en classes d'équivalence, sans règle ni propagation, et le graphe se fusionne en une
+   boîte par classe, reliées par les implications qui restent (une chaîne de cinq niveaux pour les
+   biens et les corvées, neuf classes pour la carte pondérée). Tout ce qui est propre à une carte est
+   dans son bloc `unitaire` (donnees.js, A sexies).
    ================================================================ */
 const CLASSES_FR = [
   { id: "additive", nom: "Additive", adj: "additives" },
@@ -220,7 +222,16 @@ const allumees = new Set();
 const U = () => carteCourante.unitaire;
 const unitaire = () => !!U() && allumees.has(carteId);
 const niveau = id => U()?.niveaux[id];
-const niveauDuLien = cle => U()?.chaine.includes(cle) ? niveau(cle.split(">")[0]) : 0;
+const estFlecheUnitaire = cle => !!U()?.fleches.includes(cle);
+// Vocabulaire des classes : « niveau » par défaut (une chaîne), « classe » sur la carte pondérée
+const mot = (forme, k) => { const m = (U()?.mots ?? ui("motsNiveau"))[forme]; return typeof m === "function" ? m(k) : m; };
+// La classe ka implique-t-elle la classe kb ? (chemin de flèches, ou même classe)
+function atteint(ka, kb) {
+  const suivants = ka => U().fleches.map(c => c.split(">").map(niveau)).filter(([x]) => x === ka).map(([, y]) => y);
+  const vues = new Set([ka]), pile = [ka];
+  while (pile.length) for (const y of suivants(pile.pop())) if (!vues.has(y)) { vues.add(y); pile.push(y); }
+  return vues.has(kb);
+}
 
 // Contexte effectif : « tous les biens valent 1 » impose une valuation additive, identique et normalisée.
 // Les choix faits avant restent dans `contexte` et reviennent quand on éteint l'interrupteur.
@@ -273,8 +284,15 @@ function validiteLien(cle) {
   if (!contexteActif()) return true;
   const sep = sepDe(cle), [a, b] = cle.split(sep);
   if (eteinte(a) || eteinte(b)) return ui("lienSansSens");
-  // Tout vaut 1 : un contre-exemple entre deux notions du même niveau tombe, les autres tiennent
-  if (unitaire()) return sep === "⊘" && niveau(a) === niveau(b) ? texte(ui("uniCoincident", aff(a), aff(b), niveau(a))) : true;
+  // Tout vaut 1 : un contre-exemple A ⊘ B tombe quand la classe de A implique celle de B
+  // (ou quand la carte dit pourquoi, textes.tombes) ; les autres liens tiennent
+  if (unitaire()) {
+    if (sep !== "⊘" || !niveau(a) || !niveau(b)) return true;
+    const na = niveau(a), nb = niveau(b);
+    if (na === nb) return texte(ui("uniCoincident", aff(a), aff(b), mot("au", na)));
+    if (atteint(na, nb)) return texte(ui("uniCETombe", aff(a), aff(b), mot("le", na), mot("le", nb)));
+    return U().textes.tombes?.[cle] ? texte(U().textes.tombes[cle]) : true;
+  }
   const general = ctx().classe !== "additive";
   if (sep === ">" && general && utiliseAdditivite(cle)) return ui("lienPreuveAdd", nomClasse());
   if (sep === "≈" && general) return ui("lienApproxAdd", nomClasse());
@@ -288,9 +306,10 @@ function statuts() {
   if (cacheStatuts) return cacheStatuts;
   const S = {};
   if (unitaire()) {
-    // Chaque niveau a un statut connu : le niveau 1 dépend de l'instance, les autres existent toujours
+    // Chaque classe a un statut connu : celles de pasToujours (par défaut la 1) dépendent de l'instance
+    const pas = U().pasToujours ?? [1];
     for (const id in NOTIONS) if (niveau(id))
-      S[id] = { ex: niveau(id) === 1 ? "no" : "yes", t: U().textes.existence[niveau(id)], source: true };
+      S[id] = { ex: pas.includes(niveau(id)) ? "no" : "yes", t: U().textes.existence[niveau(id)], source: true };
     return (cacheStatuts = S);
   }
   const general = ctx().classe !== "additive", id_ = ctx().identiques;
@@ -341,26 +360,34 @@ function bandeauNotion(id) {
   const raison = s.ex === "inconnu" ? "" : ` · ${texte(s.t)}`;
   const k = unitaire() && niveau(id);
   const niveauHtml = !k ? "" : `
-    <span class="ligne-niveau"><b>${ui("niveau", k)}</b> · ${texte(U().textes.descriptions[k])}.</span>
+    <span class="ligne-niveau"><b>${mot("Le", k)}</b> · ${texte(U().textes.descriptions[k])}.</span>
     <span class="ligne-niveau"><b>${ui("pourquoiNiv")}</b> · ${texte(U().textes.pourquoi[id])}.</span>
-    <span class="ligne-niveau"><b>${ui("selonInstance")}</b> · ${texte(U().textes.fusions[k])}.</span>
+    <span class="ligne-niveau"><b>${U().textes.libelleFusions ?? ui("selonInstance")}</b> · ${texte(U().textes.fusions[k])}.</span>
     ${memeNiveau(id).length ? `<span class="ligne-niveau equivalentes">${ui("equivIci")} ${pastilles(memeNiveau(id))}</span>` : ""}`;
   return `<div class="bandeau-contexte s-${s.ex}"><b>${descriptionContexte()}</b> · ${STATUT[s.ex]}${raison}${fusionne}${niveauHtml}</div>`;
 }
 const majuscule = t => t.charAt(0).toUpperCase() + t.slice(1);
-// Bandeau d'un lien quand tout vaut 1 : on compare les niveaux des deux bouts
+// Bandeau d'un lien quand tout vaut 1 : on compare les classes des deux bouts
 function pourquoiUnitaire(cle) {
   const sep = sepDe(cle), [a, b] = cle.split(sep), na = niveau(a), nb = niveau(b), TU = U().textes;
   if (!na || !nb) return ui("rienNeChange");
-  // ⊘ : le contre-exemple tient encore si a est d'un niveau plus faible que b ; la carte peut en donner un explicite
-  if (sep === "⊘") return texte(ui("uniCEReste", aff(a), aff(b), na, nb) + (na > nb && TU.contreExemple ? `. ${TU.contreExemple}` : ""));
+  const A = aff(a), B = aff(b), suite = t => t ? `. ${majuscule(t)}` : "";
+  // lien propre à ce cas (il remplace une courbe rouge de la carte générale)
+  if (U().liens?.[cle]) return texte(ui("uniLienNouveau", A, B));
+  // ⊘ encore valable : la classe de A n'implique pas celle de B. La carte peut donner un contre-exemple
+  // pour ce lien, ou un pour tous les liens qui arrivent dans une classe (contreExemplesVers)
+  if (sep === "⊘") return texte(ui("uniCEReste", A, B, mot("le", na), mot("le", nb)) + suite(TU.contreExemples?.[cle] ?? TU.contreExemplesVers?.[nb]?.(B)));
+  // ≠ : implication perdue avec des droits inégaux, qui le reste
+  if (sep === "≠") return texte(ui("uniPerdueReste", A, B, mot("le", na), mot("le", nb)) + suite(TU.perdues?.[cle]));
   if (sep === "≈") {
-    if (na === nb) return texte(ui("uniApproxEgal", aff(a), aff(b), na));
-    if (na < nb) return texte(ui("uniApproxExact", aff(a), aff(b), na, nb));
-    return texte(ui("uniApproxReste", aff(a), aff(b), na, nb) + (TU.approx?.[cle] ? `. ${majuscule(TU.approx[cle])}` : ""));
+    if (na === nb) return texte(ui("uniApproxEgal", A, B, mot("au", na)));
+    if (atteint(na, nb)) return texte(ui("uniApproxExact", A, B, mot("le", na), mot("le", nb)));
+    return texte(ui("uniApproxReste", A, B, mot("le", na), mot("le", nb)) + suite(TU.approx?.[cle]));
   }
-  if (na === nb) return texte(ui("uniEquiv", na));
-  return texte(ui("uniStricte", na, nb, TU.reciproque[na]));
+  if (na === nb) return texte(ui("uniEquiv", mot("au", na)));
+  // réciproque fausse : une flèche qui part de la classe de A vers une classe qui implique celle de B
+  const e = U().fleches.find(c => { const [x, y] = c.split(">").map(niveau); return x === na && atteint(y, nb); });
+  return texte(ui("uniStricte", mot("un", na), mot("un", nb), TU.reciproque[e]));
 }
 function bandeauLien(cle) {
   if (!contexteActif()) return "";
@@ -385,7 +412,7 @@ function construireSelecteur() {
   zone.hidden = !complet && !U();
   if (zone.hidden) { zone.replaceChildren(); return; }
   zone.innerHTML = `
-    <span class="sel-titre">${complet ? ui("selTitre") : ui("selTitreCouts")}</span>
+    <span class="sel-titre">${complet ? ui("selTitre") : U().titre ?? ui("selTitre")}</span>
     ${complet ? `<div class="glissiere" role="radiogroup" aria-label="${ui("selAria")}">
       <span class="curseur" aria-hidden="true"></span>
       ${CLASSES.map(c => `<button role="radio" data-classe="${c.id}">${c.nom}</button>`).join("")}
@@ -426,23 +453,28 @@ function majLegendeContexte() {
   document.getElementById("legende-jumelles").hidden = JUMELLES.length === 0 || uni;
   const niveaux = document.getElementById("legende-niveaux");
   niveaux.hidden = !uni;
-  niveaux.innerHTML = uni ? ui("legNiveaux") : "";
+  niveaux.innerHTML = uni ? U().legende ?? ui("legNiveaux") : "";
   document.getElementById("sous-titre").textContent = uni ? U().sousTitre
     : actif ? ui("sousTitreCtx", nomClasse(), ctx().identiques, !ctx().normalisees && !ctx().identiques)
     : carteCourante.sousTitre;
+}
+// Liens de la carte, plus ceux propres au cas « tout vaut 1 » quand l'interrupteur est allumé
+function majLiens() {
+  LIENS = unitaire() && U().liens ? { ...carteCourante.liens, ...U().liens } : carteCourante.liens;
 }
 let minuteurContexte = null;
 function changerContexte({ unitaire: allume, ...modif }) {
   if (allume !== undefined) allume ? allumees.add(carteId) : allumees.delete(carteId);
   contexte = { ...contexte, ...modif };
   cacheStatuts = null;
+  majLiens();
   placerCurseur();
   majLegendeContexte();
   clearTimeout(minuteurContexte);
   const redessiner = () => {
     dessinerGraphe();
-    // une flèche de la chaîne (tout vaut 1) n'a plus de carte quand on éteint l'interrupteur
-    if (selection && estLien(selection) && !LIENS[selection] && !(unitaire() && niveauDuLien(selection))) return fermer();
+    // une flèche entre classes, ou un lien propre au cas « tout vaut 1 », n'a plus de carte quand on éteint
+    if (selection && estLien(selection) && !LIENS[selection] && !(unitaire() && estFlecheUnitaire(selection))) return fermer();
     surligner(selection);
     if (selection) ouvrir(selection);
   };
@@ -482,9 +514,9 @@ const visible = id => aliasAff[id] ?? id;
 function affichage() {
   if (unitaire()) {
     const alias = {};
-    const { representants, chaine, courbes, positions } = U();
+    const { representants, fleches, courbes, positions } = U();
     for (const id in NOTIONS) { const r = representants[niveau(id)]; if (r && r !== id) alias[id] = r; }
-    return { cachees: new Set(), alias, aretes: chaine.map(k => [...k.split(">"), k]), jum: [],
+    return { cachees: new Set(), alias, aretes: fleches.map(k => [...k.split(">"), k]), jum: [],
       cour: courbes, notions: Object.keys(NOTIONS).filter(id => !alias[id]), pos: positions };
   }
   const cachees = new Set(), alias = {};
@@ -620,7 +652,7 @@ function dessinerGraphe() {
     const familles = new Set(membres(id).map(m => NOTIONS[m].fam));
     const couleur = familles.size > 1 ? "var(--accent)" : FAMILLES[NOTIONS[id].fam].couleur;
     const g = svgEl("g", { class: "node", tabindex: 0, role: "button",
-      "aria-label": `${k ? `${ui("niveau", k)} : ${etiquette(id)}` : `${etiquette(id)} : ${LANG === "en" ? n.en : n.fr}`}.${ex ? ` ${STATUT[ex]}.` : ""} ${ui("ouvrirCarte")}` }, svg);
+      "aria-label": `${k ? `${mot("Le", k)} : ${etiquette(id)}` : `${etiquette(id)} : ${LANG === "en" ? n.en : n.fr}`}.${ex ? ` ${STATUT[ex]}.` : ""} ${ui("ouvrirCarte")}` }, svg);
     g.dataset.k = "n:" + id;
     g.style.setProperty("--fc", couleur);
     svgEl("rect", { x: n.x - n.w / 2, y: n.y - H / 2, width: n.w, height: H, rx: 5, stroke: couleur }, g);
@@ -644,7 +676,7 @@ function dessinerGraphe() {
   // Zones de clic larges et invisibles sur les flèches droites, glissées sous les boîtes
   for (const f of [...fleches, ...jumelles]) {
     const hit = svgEl("line", { x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, class: "hit", tabindex: 0, role: "button",
-      "aria-label": niveauDuLien(f.cle) ? ui("ariaChaine", niveau(f.s), niveau(f.t)) : ui("ariaFleche", f.s, sepDe(f.cle) === "~", f.t) });
+      "aria-label": uni && estFlecheUnitaire(f.cle) ? ui("ariaChaine", mot("Le", niveau(f.s)), mot("un", niveau(f.t))) : ui("ariaFleche", f.s, sepDe(f.cle) === "~", f.t) });
     svg.insertBefore(hit, boites[Object.keys(boites)[0]]);
     rendreCliquable(hit, f.cle, { delaiEntree: DELAI_FLECHE });
   }
@@ -808,7 +840,7 @@ function pastilles(ids) {
 function pastillesNiveaux(ids) {
   if (!ids.length) return `<span class="none">${ui("aucuneGraphe")}</span>`;
   return `<div class="chips">${ids.map(k =>
-    `<button class="chip" data-go="${k}" style="--cc:var(--accent)">${ui("niveau", niveau(k))}</button>`).join("")}</div>`;
+    `<button class="chip" data-go="${k}" style="--cc:var(--accent)">${mot("Le", niveau(k))}</button>`).join("")}</div>`;
 }
 
 // Bas de carte sur une ligne : [titre, ids] à gauche, au centre (facultatif), à droite
@@ -919,34 +951,34 @@ const TYPES_LIEN_FR = {
   "≠": { couleur: "var(--perdue)", bandeau: "Implication perdue",   h1: "Ce qui change avec des droits inégaux", h2: (a, b, L) => L.valuations ? "Contre-exemple" : "Remarque et source",
          titre: (a, b) => T`\text{${a}} \not\Rightarrow \text{${b}}` },
 };
-// Flèche de la chaîne (tout vaut 1) : niveau k ⇒ niveau k + 1, preuve et réciproque fausse
+// Flèche entre deux classes (tout vaut 1) : classe ka ⇒ classe kb, preuve et réciproque fausse
 function htmlChaine(cle) {
-  const [a, b] = cle.split(">"), k = niveau(a);
+  const [a, b] = cle.split(">"), ka = niveau(a), kb = niveau(b);
   const TU = U().textes;
-  const definition = j => htmlDefinition(`${ui(j === k ? "depart" : "arrivee")} · ${ui("niveau", j)}`, TU.formules[j]);
+  const definition = j => htmlDefinition(`${ui(j === ka ? "depart" : "arrivee")} · ${mot("Le", j)}`, TU.formules[j]);
   const notions = j => pastilles(Object.keys(NOTIONS).filter(x => niveau(x) === j));
   // la flèche découle-t-elle d'implications de la carte générale, ou est-elle propre à ce cas ?
-  const venues = IMPLICATIONS.filter(([s, t]) => niveau(s) === k && niveau(t) === k + 1).map(([s, t]) => `${aff(s)} ⇒ ${aff(t)}`);
-  const origine = venues.length ? ui("chaineDeLaCarte", venues.join(", ")) : ui("chaineNouvelle");
+  const venues = IMPLICATIONS.filter(([s, t]) => niveau(s) === ka && niveau(t) === kb).map(([s, t]) => `${aff(s)} ⇒ ${aff(t)}`);
+  const origine = venues.length ? ui("chaineDeLaCarte", venues.join(", ")) : TU.origines?.[cle] ?? ui("chaineNouvelle", mot("des"));
   card.style.setProperty("--fc", "var(--muted)");
   return `
-    ${bandeau(ui("chaineBandeau"))}
+    ${bandeau(ui("chaineBandeau", mot("des")))}
     <div class="body">
       <div class="haut">
-        <div class="top"><span class="sigle link" id="card-sigle">${tex(T`\text{${ui("niveau", k)}} \Rightarrow \text{${ui("niveau", k + 1)}}`)}</span></div>
+        <div class="top"><span class="sigle link" id="card-sigle">${tex(T`\text{${mot("Le", ka)}} \Rightarrow \text{${mot("Le", kb)}}`)}</span></div>
         <div class="bandeau-contexte s-yes"><b>${descriptionContexte()}</b> · ${texte(origine)}.</div>
-        ${definition(k)}${notions(k)}
-        <div class="etape"><h3>${ui("pont")}</h3><div class="pont"><div class="pas"><p>${texte(TU.preuves[k])}.</p></div></div></div>
-        ${definition(k + 1)}${notions(k + 1)}
+        ${definition(ka)}${notions(ka)}
+        <div class="etape"><h3>${ui("pont")}</h3><div class="pont"><div class="pas"><p>${texte(TU.preuves[cle])}.</p></div></div></div>
+        ${definition(kb)}${notions(kb)}
       </div>
       <div class="milieu">
-        <div><h3>${ui("chaineReciproque", k, k + 1)}</h3><p class="ex">${texte(majuscule(TU.reciproque[k]))}.</p></div>
+        <div><h3>${ui("chaineReciproque", mot("un", ka), mot("un", kb))}</h3><p class="ex">${texte(majuscule(TU.reciproque[cle]))}.</p></div>
       </div>
       ${basDeCarte([ui("carteDe"), [a]], null, [ui("carteDe"), [b]], true)}
     </div>`;
 }
 function htmlLien(cle) {
-  if (niveauDuLien(cle) && unitaire()) return htmlChaine(cle);
+  if (unitaire() && estFlecheUnitaire(cle)) return htmlChaine(cle);
   const sep = sepDe(cle), [a, b] = cle.split(sep), L = LIENS[cle], type = LANG === "en" ? { ...TYPES_LIEN_FR[sep], ...TYPES_LIEN_EN[sep] } : TYPES_LIEN_FR[sep];
   card.style.setProperty("--fc", type.couleur);
   return `
@@ -1013,7 +1045,7 @@ function htmlPreuve(sep, a, b, L, type) {
     const hyp = L.hyp.length ? L.hyp.map(texte).join(" · ") : ui("pureLogique");
     const nomArrivee = sep === "≈" ? `${L.alpha}-${b}` : aff(b);
     return `
-      ${htmlDefinition(`${ui("depart")} · ${aff(a)}`, NOTIONS[a])}
+      ${htmlDefinition(`${ui("depart")} · ${aff(a)}`, L.depart ? { ...NOTIONS[a], ...L.depart } : NOTIONS[a])}
       <div class="etape"><h3>${ui("pont")}${vues.size ? ` <a class="vers-valuations" href="#valuations">${[...vues].map(e => `(${e})`).join(" ")} : ${ui("voirValuations")}</a>` : ""}</h3><div class="pont">${pas}</div></div>
       ${htmlDefinition(`${ui("arrivee")} · ${nomArrivee}`, L.arrivee ? { ...NOTIONS[b], ...L.arrivee } : NOTIONS[b])}
       ${redondante || carteCourante.sansHypotheses ? "" : `<p class="hyp"><b>${ui("hypUtilisees")}</b> ${hyp}</p>`}`;
@@ -1814,6 +1846,7 @@ function afficherCarte(id) {
   document.getElementById("legende-statuts").hidden = !!carte.simple;
   document.getElementById("legende-indices").hidden = !!carte.simple;
   ({ notions: NOTIONS, implications: IMPLICATIONS, jumelles: JUMELLES, courbes: COURBES, liens: LIENS } = carte);
+  majLiens();
   document.getElementById("titre").textContent = carte.titre;
   construireSelecteur();
   majLegendeContexte();

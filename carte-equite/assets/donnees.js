@@ -1485,23 +1485,31 @@ const APPROX_PONDEREE = {
 };
 
 /* ================================================================
-   A sexies. TOUT VAUT 1 (interrupteur des cartes des biens et des corvées)
+   A sexies. TOUT VAUT 1 (interrupteur des cartes des biens, des corvées et pondérée)
    ----------------------------------------------------------------
    Quand chaque bien vaut 1 (chaque corvée coûte 1) pour tout le monde, v_i(S) = |S| :
    une allocation n'est plus que le nombre k_i = |A_i| d'objets de chacun, et chaque
-   notion devient une condition sur ces nombres. Les notions se rangent en cinq niveaux
-   emboîtés, 1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5, équivalentes à l'intérieur d'un niveau. Le graphe se
-   fusionne alors en une chaîne de cinq boîtes, une par niveau, au nom d'un représentant.
-   Classements vérifiés par énumération de toutes les allocations, pour n = 2 à 5 agents
-   et m = 0 à 12 objets (fusions et contre-exemples compris).
-     niveaux        : niveau de chaque notion
-     representants  : la notion qui donne son nom (et sa carte) à la boîte du niveau
-     positions      : place des cinq boîtes, dans le cadre de la carte complète
-     chaine         : les flèches niveau k ⇒ niveau k + 1 (elles ont leur propre carte)
-     courbes        : les courbes qui gardent un sens entre niveaux
-     textes         : descriptions, fusions selon l'instance, existence, réciproques,
-                      formules et preuves de la chaîne, pourquoi de chaque notion,
-                      contre-exemple de la courbe rouge, remarques sur les courbes vertes
+   notion devient une condition sur ces nombres. Les notions équivalentes se regroupent
+   en classes, et le graphe se fusionne : une boîte par classe, au nom d'un représentant,
+   et une flèche par implication qui reste entre classes. Pour les biens et les corvées,
+   les classes forment une chaîne de cinq niveaux, 1 ⇒ 2 ⇒ 3 ⇒ 4 ⇒ 5 ; vérifié par énumération
+   de toutes les allocations, pour n = 2 à 5 agents et m = 0 à 12 objets (fusions et
+   contre-exemples compris). La carte pondérée a neuf classes, qui ne forment pas une chaîne.
+     interrupteur, titre, sousTitre : textes de l'interrupteur et de la carte allumée
+     mots, legende   : vocabulaire (« classe » au lieu de « niveau »), légende des numéros
+     niveaux         : numéro de la classe de chaque notion
+     pasToujours     : classes qui n'existent pas toujours (par défaut, la classe 1)
+     representants   : la notion qui donne son nom (et sa carte) à la boîte de chaque classe
+     positions       : place des boîtes, dans le cadre de la carte complète
+     fleches         : les flèches entre représentants (elles ont leur propre carte)
+     courbes         : les courbes qui gardent un sens entre classes
+     liens           : implications approchées propres à ce cas, au format de LIENS
+     textes          : descriptions, fusions selon l'instance (et leur libellé), existence,
+                       réciproques, formules et preuves des flèches (indexées par flèche),
+                       pourquoi de chaque notion, contre-exemples des courbes rouges
+                       (par lien, ou pour tous les liens vers une classe : contreExemplesVers),
+                       remarques sur les vertes, implications perdues qui le restent,
+                       courbes rouges qui tombent
    ================================================================ */
 const UNITAIRE_BIENS = {
   interrupteur: "Tous les biens valent 1",
@@ -1515,7 +1523,7 @@ const UNITAIRE_BIENS = {
   },
   representants: { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" },
   positions: { EF: { x: 520, y: 70 }, EF1: { x: 520, y: 205 }, MMS: { x: 520, y: 340 }, PROP1: { x: 520, y: 475 }, PO: { x: 520, y: 610 } },
-  chaine: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
+  fleches: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
   // Le niveau 3 n'implique aucune approximation du niveau 2 ; les autres courbes rouges encore
   // vraies en découlent (le niveau 3 est inclus dans le 5), et les vertes deviennent exactes.
   courbes: [["⊘", "MMS", "EF1", 190, 0.5]],
@@ -1545,10 +1553,10 @@ const UNITAIRE_BIENS = {
     },
     // une allocation du niveau k + 1 qui n'est pas du niveau k : la réciproque d'une flèche k ⇒ k' est fausse
     reciproque: {
-      1: T`avec $n = 2$ et $m = 1$, les nombres de biens $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
-      2: T`avec $n = 3$ et $m = 5$, les nombres de biens $(1, 1, 3)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
-      3: T`avec $n = 2$ et $m = 4$, les nombres de biens $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
-      4: T`avec $n = 2$ et $m = 4$, les nombres de biens $(0, 4)$ ne vérifient que le niveau 5`,
+      "EF>EF1": T`avec $n = 2$ et $m = 1$, les nombres de biens $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
+      "EF1>MMS": T`avec $n = 3$ et $m = 5$, les nombres de biens $(1, 1, 3)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
+      "MMS>PROP1": T`avec $n = 2$ et $m = 4$, les nombres de biens $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
+      "PROP1>PO": T`avec $n = 2$ et $m = 4$, les nombres de biens $(0, 4)$ ne vérifient que le niveau 5`,
     },
     // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
     formules: {
@@ -1560,10 +1568,10 @@ const UNITAIRE_BIENS = {
     },
     // pourquoi le niveau k implique le niveau k + 1
     preuves: {
-      1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
-      2: T`Si un agent avait $k_i \le \lfloor m/n \rfloor - 1$, les autres auraient au plus $\lfloor m/n \rfloor$ biens (écarts d’au plus 1) : en tout, au plus $n \lfloor m/n \rfloor - 1 < m$ biens, ce qui est impossible`,
-      3: T`$\lfloor m/n \rfloor$ et $\lceil m/n \rceil$ diffèrent d’au plus 1, donc $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
-      4: T`Le niveau 5 ne demande rien`,
+      "EF>EF1": T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
+      "EF1>MMS": T`Si un agent avait $k_i \le \lfloor m/n \rfloor - 1$, les autres auraient au plus $\lfloor m/n \rfloor$ biens (écarts d’au plus 1) : en tout, au plus $n \lfloor m/n \rfloor - 1 < m$ biens, ce qui est impossible`,
+      "MMS>PROP1": T`$\lfloor m/n \rfloor$ et $\lceil m/n \rceil$ diffèrent d’au plus 1, donc $\lfloor m/n \rfloor \ge \lceil m/n \rceil - 1$`,
+      "PROP1>PO": T`Le niveau 5 ne demande rien`,
     },
     // pourquoi chaque notion tombe dans son niveau
     pourquoi: {
@@ -1591,12 +1599,15 @@ const UNITAIRE_BIENS = {
       fPO: T`même une allocation fractionnaire ne distribue qu’une somme $m$ : toute allocation est fPO`,
       USW: T`la somme vaut toujours $m$ : toute allocation la maximise`,
     },
-    contreExemple: T`Avec $n = 3$ et $m = 2$, les nombres de biens $(2, 0, 0)$ vérifient le niveau 3 (chacun a au moins $\lfloor 2/3 \rfloor = 0$ bien), donc tous les suivants ; mais l’agent qui n’a rien aurait besoin d’au moins $\alpha \cdot 1 > 0$ : l’allocation n’est $\alpha$-EF1 pour aucun $\alpha > 0$`,
+    contreExemplesVers: {
+      2: b => T`Avec $n = 3$ et $m = 2$, les nombres de biens $(2, 0, 0)$ vérifient le niveau 3 (chacun a au moins $\lfloor 2/3 \rfloor = 0$ bien), donc tous les suivants ; mais l’agent qui n’a rien aurait besoin d’au moins $\alpha \cdot 1 > 0$ : l’allocation n’est $\alpha$-${b} pour aucun $\alpha > 0$`,
+    },
   },
 };
 
 const UNITAIRE_CORVEES = {
   interrupteur: "Toutes les corvées coûtent 1",
+  titre: "Coûts",
   sousTitre: "(corvées indivisibles, chaque corvée coûte 1 à chaque agent)",
   niveaux: {
     EF: 1, EQ: 1, PROP: 1,                          // k_i = m/n
@@ -1607,7 +1618,7 @@ const UNITAIRE_CORVEES = {
   },
   representants: { 1: "EF", 2: "EF1", 3: "MMS", 4: "PROP1", 5: "PO" },
   positions: { EF: { x: 520, y: 150 }, EF1: { x: 520, y: 265 }, MMS: { x: 520, y: 380 }, PROP1: { x: 520, y: 495 }, PO: { x: 520, y: 610 } },
-  chaine: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
+  fleches: ["EF>EF1", "EF1>MMS", "MMS>PROP1", "PROP1>PO"],
   // Rouge : le niveau 3 n'implique aucune approximation du niveau 2 (USW ⊘ EF1 et EGW ⊘ EF1 en découlent).
   // Vert : PROP1 ⇒ 2-MMS reste vrai, et le facteur 2 n'y est pas amélioré.
   courbes: [["⊘", "MMS", "EF1", 150, 0.5], ["≈", "PROP1", "MMS", -150, 0.5]],
@@ -1637,10 +1648,10 @@ const UNITAIRE_CORVEES = {
     },
     // une allocation du niveau k + 1 qui n'est pas du niveau k : la réciproque d'une flèche k ⇒ k' est fausse
     reciproque: {
-      1: T`avec $n = 2$ et $m = 1$, les nombres de corvées $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
-      2: T`avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
-      3: T`avec $n = 2$ et $m = 4$, les nombres de corvées $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
-      4: T`avec $n = 2$ et $m = 4$, les nombres de corvées $(0, 4)$ ne vérifient que le niveau 5`,
+      "EF>EF1": T`avec $n = 2$ et $m = 1$, les nombres de corvées $(1, 0)$ vérifient le niveau 2 (donc les suivants), pas le niveau 1`,
+      "EF1>MMS": T`avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (donc les suivants), pas le niveau 2`,
+      "MMS>PROP1": T`avec $n = 2$ et $m = 4$, les nombres de corvées $(1, 3)$ vérifient le niveau 4 (donc le 5), pas le niveau 3`,
+      "PROP1>PO": T`avec $n = 2$ et $m = 4$, les nombres de corvées $(0, 4)$ ne vérifient que le niveau 5`,
     },
     // chaque niveau écrit comme une définition (départ et arrivée des flèches de la chaîne)
     formules: {
@@ -1652,10 +1663,10 @@ const UNITAIRE_CORVEES = {
     },
     // pourquoi le niveau k implique le niveau k + 1
     preuves: {
-      1: T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
-      2: T`Si un agent avait $k_i \ge \lceil m/n \rceil + 1$, les autres auraient au moins $\lceil m/n \rceil$ corvées (écarts d’au plus 1) : en tout, au moins $n \lceil m/n \rceil + 1 > m$ corvées, ce qui est impossible`,
-      3: T`$\lceil m/n \rceil$ et $\lfloor m/n \rfloor$ diffèrent d’au plus 1, donc $\lceil m/n \rceil \le \lfloor m/n \rfloor + 1$`,
-      4: T`Le niveau 5 ne demande rien`,
+      "EF>EF1": T`Si tous les $k_i$ valent $m/n$, alors $|k_i - k_j| = 0 \le 1$`,
+      "EF1>MMS": T`Si un agent avait $k_i \ge \lceil m/n \rceil + 1$, les autres auraient au moins $\lceil m/n \rceil$ corvées (écarts d’au plus 1) : en tout, au moins $n \lceil m/n \rceil + 1 > m$ corvées, ce qui est impossible`,
+      "MMS>PROP1": T`$\lceil m/n \rceil$ et $\lfloor m/n \rfloor$ diffèrent d’au plus 1, donc $\lceil m/n \rceil \le \lfloor m/n \rfloor + 1$`,
+      "PROP1>PO": T`Le niveau 5 ne demande rien`,
     },
     // pourquoi chaque notion tombe dans son niveau
     pourquoi: {
@@ -1675,9 +1686,211 @@ const UNITAIRE_CORVEES = {
       fPO: T`même une allocation fractionnaire distribue une somme $m$ : toute allocation est fPO`,
       USW: T`la somme vaut toujours $m$ : toute allocation la minimise`,
     },
-    contreExemple: T`Avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (personne n’a plus de $\lceil 4/3 \rceil = 2$ corvées), donc tous les suivants ; mais un agent à deux corvées, même allégé d’une, porte $1 > \alpha \cdot 0$ face à celui qui n’en a aucune : l’allocation n’est $\alpha$-EF1 pour aucun $\alpha$`,
+    contreExemplesVers: {
+      2: b => T`Avec $n = 3$ et $m = 4$, les nombres de corvées $(2, 2, 0)$ vérifient le niveau 3 (personne n’a plus de $\lceil 4/3 \rceil = 2$ corvées), donc tous les suivants ; mais un agent à deux corvées, même allégé d’une, porte $1 > \alpha \cdot 0$ face à celui qui n’en a aucune : l’allocation n’est $\alpha$-${b} pour aucun $\alpha$`,
+    },
     approx: {
       "PROP1≈MMS": T`le facteur 2 n’est pas amélioré : avec $n = 2$ et $m = 2$, les nombres de corvées $(0, 2)$ vérifient le niveau 4, alors que $\mu_i = 1$ et que le second agent porte $2 = 2\mu_i$`,
+    },
+  },
+};
+
+// Carte pondérée : les classes ne forment pas une chaîne. Neuf boîtes, et les flèches entre elles
+// sont exactement les implications qui restent (diagramme de Hasse). Classements, flèches et
+// contre-exemples vérifiés par énumération pour n = 2 à 4 agents, m ≤ 14 biens et tous les droits
+// de dénominateur au plus 24 (2 agents), 12 (3 agents) ou 9 (4 agents), puis sur 700 instances
+// tirées au hasard jusqu'à 6 agents. Les facteurs ½ et 1/n sont prouvés ci-dessous.
+const UNITAIRE_PONDEREE = {
+  interrupteur: "Tous les biens valent 1",
+  titre: "Valuations",
+  sousTitre: "(biens indivisibles, chaque bien vaut 1 pour chaque agent, droits inégaux)",
+  mots: { un: k => `classe ${k}`, le: k => `la classe ${k}`, au: k => `dans la classe ${k}`, Le: k => `Classe ${k}`, des: "classes" },
+  legende: `<span class="niv">1</span> … <span class="niv">9</span> classes : chaque boîte réunit des notions équivalentes, et chaque flèche est une implication dont la réciproque est fausse`,
+  niveaux: {
+    WEF: 1, WPROP: 1,           // k_i = s_i m
+    WEFX: 2, WEF1: 2,           // k_i/s_i ≥ (k_j − 1)/s_j : méthode d'Adams
+    WMMS: 3,                    // maximise min_j k_j/s_j
+    MWNW: 4,                    // maximise ∏ k_i^{s_i}
+    WWEF1: 5,                   // condition d'Adams ou de Jefferson, paire par paire
+    APS: 6,                     // k_i ≥ ⌊s_i m⌋
+    WPROP1: 7,                  // k_i ≥ s_i m − 1
+    NMMS: 8,                    // k_i ≥ n s_i ⌊m/n⌋
+    PO: 9, fPO: 9, USW: 9,      // toute allocation
+  },
+  pasToujours: [1, 8],
+  representants: { 1: "WEF", 2: "WEF1", 3: "WMMS", 4: "MWNW", 5: "WWEF1", 6: "APS", 7: "WPROP1", 8: "NMMS", 9: "PO" },
+  positions: {
+    WEF: { x: 620, y: 70 },
+    MWNW: { x: 150, y: 240 }, WEF1: { x: 380, y: 240 }, APS: { x: 740, y: 240 },
+    NMMS: { x: 620, y: 340 },
+    WWEF1: { x: 240, y: 430 }, WMMS: { x: 490, y: 430 }, WPROP1: { x: 750, y: 430 },
+    PO: { x: 620, y: 610 },
+  },
+  fleches: ["WEF>WEF1", "WEF>MWNW", "WEF>APS", "WEF>NMMS", "WEF1>WMMS", "WEF1>WWEF1", "MWNW>WWEF1", "APS>WPROP1",
+            "WMMS>PO", "WWEF1>PO", "WPROP1>PO", "NMMS>PO"],
+  // Gris (≠) : les trois implications perdues avec des droits inégaux le restent.
+  // Vert : WEF1 et WMMS gardent 1/n-NMMS ; NMMS ⇒ ½-WMMS et MWNW ⇒ 1/n-NMMS sont propres à ce cas
+  // (sur la carte générale, ce sont des courbes rouges). Rouge : WPROP1 ⇏ α-NMMS et α-WMMS.
+  // La courbe rouge WEF1 ⊘ WMMS est devenue une flèche (classe 2 ⇒ classe 3).
+  courbes: [
+    ["≠", "WEF1", "WPROP1", 115, 0.75],
+    ["≠", "MWNW", "WEF1", 60, 0.46],
+    ["≠", "MWNW", "WPROP1", 220, 0.44],
+    ["≈", "WEF1", "NMMS", -80],
+    ["≈", "WMMS", "NMMS", 30],
+    ["≈", "NMMS", "WMMS", 30],
+    ["≈", "MWNW", "NMMS", 75, 0.62],
+    ["⊘", "WPROP1", "NMMS", 50, 0.42],
+    ["⊘", "WPROP1", "WMMS", -60, 0.61],
+  ],
+  // Implications approchées propres à ce cas (elles remplacent deux courbes rouges de la carte générale)
+  liens: {
+    "NMMS≈WMMS": { alpha: "1/2", alphaTex: T`\tfrac12`,
+      depart: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge n \cdot s_i \cdot \lfloor m/n \rfloor` },
+      pont: [[T`F_i \cdot s_i \cdot m \just{1}{\le} s_i \cdot m`,
+              [T`$F_i \le 1$ : dans toute allocation, un agent $j$ a au plus sa part $s_j m$, donc $\min_j |B_j| / (s_j m) \le 1$`]],
+             [T`m \just{2}{<} n (q + 1) \just{3}{\le} 2 n q`,
+              [T`$q = \lfloor m/n \rfloor$`, T`$q \ge 1$ dès que $m \ge n$ ; si $m < n$, un agent n’a rien dans toute allocation, donc $F_i = 0$ et il n’y a rien à montrer`]],
+             [T`\tfrac12\, F_i \cdot s_i \cdot m \just{4}{\le} \tfrac12\, s_i \cdot m \just{5}{<} n \cdot s_i \cdot q \just{NMMS}{\le} k_i`,
+              [T`(1)`, T`(2) et (3), multipliés par $s_i / 2$`]]],
+      hyp: [T`tous les biens valent 1`],
+      arrivee: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \tfrac12 \cdot F_i \cdot s_i \cdot m` },
+      preuve: T`La part WMMS ne dépasse pas $s_i m$, et la part NMMS, $n s_i \lfloor m/n \rfloor$, en vaut plus de la moitié dès que $m \ge n$.`,
+      exemple: T`Le facteur ½ ne s’améliore pas quand $n$ grandit. Avec $n = 2u + 1$ agents, $m = 4u + 1$ biens et des droits proportionnels à $(2u + 1, 1, \dots, 1)$, l’allocation $(2u + 1, 1, \dots, 1)$ donne $F_i = 1$ : le premier agent a droit à $2u + 1$ biens en WMMS. NMMS ne lui en garantit que $\lceil (2u + 1)^2 / (4u + 1) \rceil = u + 1$, et un à chacun des autres : il reste assez de biens pour eux. Le rapport $(u + 1)/(2u + 1)$ tend vers ½.` },
+    "MWNW≈NMMS": { alpha: "1/n", alphaTex: T`\tfrac1n`,
+      depart: { q: "", f: T`A \in \operatorname*{arg\,max}_{B}\ \prod_{i \in N} |B_i|^{s_i}` },
+      pont: [[null, T`Si $m < n$, la part NMMS est nulle. Sinon, l’allocation MWNW sert d’abord le plus d’agents possible : chacun a au moins un bien. Avec $q = \lfloor m/n \rfloor = 1$, c’est assez : $k_i \ge 1 > s_i \cdot q$. Reste $q \ge 2$ : supposons $x = k_i < s_i \cdot q$ et cherchons une contradiction.`],
+             [T`\frac{s_i}{x + 1} \just{1}{<} s_i \ln \frac{x + 1}{x} \just{2}{\le} s_j \ln \frac{k_j}{k_j - 1} \just{3}{\le} \frac{s_j}{k_j - 1}`,
+              [T`$\ln \frac{t + 1}{t} > \frac{1}{t + 1}$`, T`passer un bien de $j$ à $i$, si $k_j \ge 2$, n’augmente pas $\prod_i k_i^{s_i}$`, T`$\ln \frac{t}{t - 1} \le \frac{1}{t - 1}$`]],
+             [T`\sum_{j \ne i} (k_j - 1) \just{4}{<} \frac{(1 - s_i)(x + 1)}{s_i} \just{5}{<} \frac{(q - x)(x + 1)}{x} \just{6}{\le} 2 (q - x)`,
+              [T`(1) à (3), sommés sur $j \ne i$ (le terme est nul si $k_j = 1$)`, T`$s_i > x / q$`, T`$x \ge 1$`]],
+             [T`\sum_{j \ne i} (k_j - 1) = m - x - (n - 1) \just{7}{\ge} n q - x - n + 1`, [T`$m \ge n q$`]],
+             [T`(n q - x - n + 1) - 2 (q - x) = (n - 2)(q - 1) + (x - 1) \ge 0`,
+              T`Les deux dernières lignes contredisent la précédente. Donc $k_i \ge s_i \cdot q = \tfrac1n \cdot n \cdot s_i \cdot \mu_i$.`]],
+      hyp: [T`tous les biens valent 1`],
+      arrivee: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \tfrac1n \cdot n \cdot s_i \cdot \lfloor m/n \rfloor = s_i \cdot \lfloor m/n \rfloor` },
+      preuve: T`Une allocation MWNW ne s’écarte jamais beaucoup des parts $s_i m$ : passer un bien d’un agent à un autre ne doit pas augmenter le produit pondéré.`,
+      exemple: T`Le facteur $\tfrac1n$ n’est pas amélioré : avec $m = n$ biens et des droits $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, l’allocation MWNW donne un bien à chacun, alors que le dernier agent a droit à $n (1 - (n - 1)\varepsilon)$ biens en NMMS, presque $n$.` },
+  },
+  textes: {
+    libelleFusions: "Avec des droits égaux",
+    // ce que dit chaque classe, sur les nombres de biens k_i = |A_i| et les droits s_i
+    descriptions: {
+      1: T`chacun reçoit exactement $s_i \cdot m$ biens`,
+      2: T`$k_i / s_i \ge (k_j - 1) / s_j$ pour tous $i, j$ avec $k_j \ge 1$, comme dans la méthode d’Adams pour répartir des sièges`,
+      3: T`l’allocation maximise $\min_j k_j / s_j$`,
+      4: T`l’allocation maximise $\prod_i k_i^{s_i}$, après avoir servi le plus d’agents possible`,
+      5: T`pour tous $i, j$ avec $k_j \ge 1$ : $k_i / s_i \ge (k_j - 1) / s_j$ ou $(k_i + 1) / s_i \ge k_j / s_j$`,
+      6: T`chacun reçoit au moins $\lfloor s_i \cdot m \rfloor$ biens`,
+      7: T`chacun reçoit au moins $s_i \cdot m - 1$ biens`,
+      8: T`chacun reçoit au moins $n \cdot s_i \cdot \lfloor m/n \rfloor$ biens`,
+      9: T`toute allocation convient`,
+    },
+    // avec des droits égaux, chaque classe redevient un niveau de la carte des biens
+    fusions: {
+      1: T`EF et PROP, niveau 1 de la carte des biens`,
+      2: T`EF1, niveau 2 de la carte des biens : se confond avec les classes 4 et 5`,
+      3: T`MMS, niveau 3 de la carte des biens : se confond avec les classes 6 et 8`,
+      4: T`MNW, niveau 2 de la carte des biens : se confond avec les classes 2 et 5`,
+      5: T`EF1, niveau 2 de la carte des biens : se confond avec les classes 2 et 4`,
+      6: T`APS, niveau 3 de la carte des biens : se confond avec les classes 3 et 8`,
+      7: T`PROP1, niveau 4 de la carte des biens`,
+      8: T`MMS, niveau 3 de la carte des biens : se confond avec les classes 3 et 6`,
+      9: T`niveau 5 de la carte des biens`,
+    },
+    existence: {
+      1: T`seulement si chaque $s_i \cdot m$ est entier`,
+      2: T`servir les biens un à un, chaque fois à un agent qui maximise $s_i / k_i$ (méthode d’Adams), en donne une`,
+      3: "il y a un nombre fini d’allocations : l’une d’elles maximise ce minimum",
+      4: "il y a un nombre fini d’allocations : l’une d’elles maximise ce produit",
+      5: "une allocation de la classe 2 convient",
+      6: T`donner d’abord $\lfloor s_i \cdot m \rfloor$ biens à chacun, ce qui est possible car $\sum_i \lfloor s_i m \rfloor \le m$, puis le reste`,
+      7: "une allocation de la classe 6 convient",
+      8: T`avec deux agents de droits $\tfrac13$ et $\tfrac23$ et deux biens, il faudrait $\lceil \tfrac23 \rceil = 1$ bien à l’un et $\lceil \tfrac43 \rceil = 2$ à l’autre`,
+      9: "toute allocation convient",
+    },
+    // pour chaque flèche A ⇒ B : une allocation de la classe de B qui n'est pas dans celle de A
+    reciproque: {
+      "WEF>WEF1": T`avec deux agents de droits $\tfrac12$ et un seul bien, les nombres de biens $(0, 1)$ vérifient toutes les classes, sauf la classe 1`,
+      "WEF>MWNW": T`avec deux agents de droits $\tfrac12$ et un seul bien, les nombres de biens $(0, 1)$ vérifient toutes les classes, sauf la classe 1`,
+      "WEF>APS": T`avec deux agents de droits $\tfrac12$ et un seul bien, les nombres de biens $(0, 1)$ vérifient toutes les classes, sauf la classe 1`,
+      "WEF>NMMS": T`avec deux agents de droits $\tfrac12$ et un seul bien, les nombres de biens $(0, 1)$ vérifient toutes les classes, sauf la classe 1`,
+      "WEF1>WMMS": T`avec trois agents de droits $\tfrac13$ et deux biens, $(0, 2, 0)$ est WMMS (un agent n’a rien dans toute allocation, donc $F_i = 0$), mais pas WEF1, car $0 < (2 - 1) / \tfrac13$`,
+      "WEF1>WWEF1": T`avec des droits $\tfrac13$ et $\tfrac23$ et deux biens, $(0, 2)$ est WWEF1, car $(0 + 1) / \tfrac13 = 3 \ge 2 / \tfrac23$, mais pas WEF1, car $0 < (2 - 1) / \tfrac23$`,
+      "MWNW>WWEF1": T`avec des droits $\tfrac13$ et $\tfrac23$ et deux biens, $(0, 2)$ est WWEF1, car $(0 + 1) / \tfrac13 = 3 \ge 2 / \tfrac23$, mais pas MWNW, qui donne un bien à chacun`,
+      "APS>WPROP1": T`avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ est WPROP1, car $0 + 1 \ge \tfrac12 \cdot 2$, mais pas APS, car $0 < \lfloor \tfrac12 \cdot 2 \rfloor = 1$`,
+      "WMMS>PO": T`avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ n’est pas WMMS : $(1, 1)$ fait mieux`,
+      "WWEF1>PO": T`avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ n’est pas WWEF1 : $0 < (2 - 1) / \tfrac12$ et $(0 + 1) / \tfrac12 < 2 / \tfrac12$`,
+      "WPROP1>PO": T`avec deux agents de droits $\tfrac12$ et trois biens, $(0, 3)$ n’est pas WPROP1 : $0 + 1 < \tfrac12 \cdot 3$`,
+      "NMMS>PO": T`avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ n’est pas NMMS : le premier a droit à $2 \cdot \tfrac12 \cdot 1 = 1$ bien`,
+    },
+    // chaque classe écrite comme une définition (départ et arrivée des flèches)
+    formules: {
+      1: { q: T`Pour tout agent $i$ :`, f: T`k_i = s_i \cdot m` },
+      2: { q: T`Pour tous agents $i, j$ avec $k_j \ge 1$ :`, f: T`\frac{k_i}{s_i} \ge \frac{k_j - 1}{s_j}` },
+      3: { q: "", f: T`A \in \operatorname*{arg\,max}_{B}\ \min_{j \in N} \frac{|B_j|}{s_j}` },
+      4: { q: "", f: T`A \in \operatorname*{arg\,max}_{B}\ \prod_{i \in N} |B_i|^{s_i}` },
+      5: { q: T`Pour tous agents $i, j$ avec $k_j \ge 1$ :`, f: T`\frac{k_i}{s_i} \ge \frac{k_j - 1}{s_j} \quad \text{ou} \quad \frac{k_i + 1}{s_i} \ge \frac{k_j}{s_j}` },
+      6: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge \lfloor s_i \cdot m \rfloor` },
+      7: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge s_i \cdot m - 1` },
+      8: { q: T`Pour tout agent $i$ :`, f: T`k_i \ge n \cdot s_i \cdot \lfloor m/n \rfloor` },
+      9: { q: "", f: T`\text{toute allocation}` },
+    },
+    // origine d'une flèche qui ne vient pas d'une flèche de la carte générale, quand il y a mieux à dire
+    origines: {
+      "WEF1>WMMS": "propre à ce cas : sur la carte générale, WEF1 n’implique même aucune approximation de WMMS (courbe rouge)",
+    },
+    // pourquoi chaque flèche est vraie
+    preuves: {
+      "WEF>WEF1": T`Si tous les $k_i / s_i$ sont égaux, alors $k_i / s_i = k_j / s_j \ge (k_j - 1) / s_j$`,
+      "WEF>MWNW": T`Pour toute allocation $B$ où chacun est servi, par concavité du logarithme (inégalité de Jensen, avec les poids $s_i$) : $\sum_i s_i \ln \frac{|B_i|}{s_i m} \le \ln \sum_i s_i \frac{|B_i|}{s_i m} = \ln 1 = 0$. Donc $\prod_i |B_i|^{s_i} \le \prod_i (s_i m)^{s_i}$, valeur atteinte par $k_i = s_i m$, où chacun est servi`,
+      "WEF>APS": T`$k_i = s_i \cdot m \ge \lfloor s_i \cdot m \rfloor$`,
+      "WEF>NMMS": T`$k_i = s_i \cdot m \ge s_i \cdot n \lfloor m/n \rfloor$, car $n \lfloor m/n \rfloor \le m$`,
+      "WEF1>WMMS": T`Soit $\lambda = \min_i k_i / s_i$, atteint en $p$. Si une allocation $B$ faisait mieux, on aurait $|B_i| > \lambda s_i$ pour tout $i$, donc $|B_p| \ge k_p + 1$. Les deux allocations distribuent $m$ biens : un autre agent $j$ a donc $|B_j| \le k_j - 1$, d’où $k_j \ge 1$ et, par WEF1, $|B_j| / s_j \le (k_j - 1) / s_j \le \lambda$. Contradiction`,
+      "WEF1>WWEF1": T`La première condition de WWEF1 est celle de WEF1`,
+      "MWNW>WWEF1": T`C’est la flèche MWNW ⇒ WWEF1 de la carte générale ([Chakraborty et al., 2021](wef21)) : elle vaut a fortiori ici`,
+      "APS>WPROP1": T`$\lfloor s_i \cdot m \rfloor > s_i \cdot m - 1$`,
+      "WMMS>PO": T`La classe 9 ne demande rien`,
+      "WWEF1>PO": T`La classe 9 ne demande rien`,
+      "WPROP1>PO": T`La classe 9 ne demande rien`,
+      "NMMS>PO": T`La classe 9 ne demande rien`,
+    },
+    // pourquoi chaque notion tombe dans sa classe
+    pourquoi: {
+      WEF: T`$v_i(A_i) / s_i \ge v_i(A_j) / s_j$ devient $k_i / s_i \ge k_j / s_j$ pour tous $i, j$ : tous les rapports sont égaux, et valent $m$`,
+      WPROP: T`$k_i \ge s_i \cdot m$ pour tout $i$, avec $\sum_i k_i = m = \sum_i s_i m$ : toutes ces inégalités sont des égalités`,
+      WEFX: T`retirer n’importe quel bien à $j$ lui en ôte exactement 1 : la condition devient $k_i / s_i \ge (k_j - 1) / s_j$`,
+      WEF1: T`retirer un bien à $j$ lui en ôte exactement 1, quel qu’il soit : même condition que WEFX`,
+      WWEF1: T`la définition se lit directement sur les $k_i$. Sa seconde condition est celle de la méthode de Jefferson, comme la première est celle d’Adams`,
+      WPROP1: T`le bien ajouté vaut 1 : $k_i + 1 \ge s_i \cdot m$`,
+      WMMS: T`$F_i = \max_B \min_j |B_j| / (s_j m)$ est le même pour tous ; avoir sa part $F_i s_i m$ pour tout $i$, c’est atteindre ce maximum`,
+      NMMS: T`la part maximin vaut $\mu_i = \lfloor m/n \rfloor$`,
+      APS: T`face à des prix de somme 1, les $\lfloor s_i m \rfloor$ biens les moins chers coûtent au plus $s_i$ ; aux prix uniformes $1/m$, on n’en achète pas plus : $\mathrm{APS}_i = \lfloor s_i \cdot m \rfloor$`,
+      MWNW: T`le produit ne dépend que des $k_i$ ; si $m \ge n$, il est nul dès qu’un agent n’a rien, donc chacun reçoit au moins un bien`,
+      PO: T`toute allocation distribue les $m$ biens, donc la somme des utilités vaut $m$ : améliorer quelqu’un sans léser personne est impossible`,
+      fPO: T`même une allocation fractionnaire ne distribue qu’une somme $m$ : toute allocation est fPO`,
+      USW: T`la somme vaut toujours $m$ : toute allocation la maximise`,
+    },
+    // contre-exemples des courbes rouges qui restent, avec des biens valant 1
+    contreExemples: {
+      "WPROP1⊘NMMS": T`Avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ est WPROP1, car $0 + 1 \ge \tfrac12 \cdot 2$. Mais le premier a droit à $2 \cdot \tfrac12 \cdot 1 = 1$ bien en NMMS, et il n’a rien : l’allocation n’est $\alpha$-NMMS pour aucun $\alpha > 0$`,
+      "WPROP1⊘WMMS": T`Avec deux agents de droits $\tfrac12$ et deux biens, $(0, 2)$ est WPROP1. Mais $(1, 1)$ donne $F_i = 1$ : la part WMMS du premier vaut 1, et il n’a rien. L’allocation n’est $\alpha$-WMMS pour aucun $\alpha > 0$`,
+    },
+    // remarques sur les courbes vertes qui restent
+    approx: {
+      "WEF1≈NMMS": T`le facteur $\tfrac1n$ n’est pas amélioré : avec $m = n$ biens et des droits $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, l’allocation qui donne un bien à chacun est WEF1, alors que le dernier agent a droit à $n (1 - (n - 1)\varepsilon)$ biens en NMMS, presque $n$`,
+      "WMMS≈NMMS": T`le facteur $\tfrac1n$ n’est pas amélioré : avec $m = n$ biens et des droits $(\varepsilon, \dots, \varepsilon, 1 - (n - 1)\varepsilon)$, l’allocation qui donne un bien à chacun est la seule WMMS, alors que le dernier agent a droit à $n (1 - (n - 1)\varepsilon)$ biens en NMMS, presque $n$`,
+    },
+    // implications perdues (≠) : elles restent fausses
+    perdues: {
+      "WEF1≠WPROP1": T`l’exemple ci-dessous n’utilise déjà que des biens valant 1`,
+      "MWNW≠WEF1": T`avec des droits $\tfrac15$ et $\tfrac45$ et sept biens, MWNW donne $(1, 6)$, car $1 \cdot 6^4 = 1296$ bat $2 \cdot 5^4 = 1250$ ; mais $1 / \tfrac15 = 5 < (6 - 1) / \tfrac45$ : pas WEF1`,
+      "MWNW≠WPROP1": T`l’exemple ci-dessous n’utilise déjà que des biens valant 1`,
+    },
+    // courbes rouges de la carte générale qui ne tiennent plus ici
+    tombes: {
+      "NMMS⊘WMMS": T`ne tient plus : ici, NMMS implique $\tfrac12$-WMMS (courbe verte)`,
+      "MWNW⊘NMMS": T`ne tient plus : ici, MWNW implique $\tfrac1n$-NMMS (courbe verte)`,
     },
   },
 };
@@ -1685,6 +1898,7 @@ const UNITAIRE_CORVEES = {
 CARTE_BIENS.approx = APPROX_BIENS;
 CARTE_BIENS.unitaire = UNITAIRE_BIENS;
 CARTE_CORVEES.unitaire = UNITAIRE_CORVEES;
+CARTE_PONDEREE.unitaire = UNITAIRE_PONDEREE;
 CARTE_BIENS.selecteur = true;
 CARTE_CORVEES.approx = APPROX_CORVEES;
 CARTE_PONDEREE.approx = APPROX_PONDEREE;
