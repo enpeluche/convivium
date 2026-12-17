@@ -23,8 +23,8 @@
      max u : l'agent de plus grand u_i(t) (chacun avec sa mesure) parmi ceux qui ont une tâche en attente, puis sa
              tâche la plus ancienne ; à égalité, le plus petit agent.
 
-   Valuations d'équité (choisies par chaque agent), à l'instant t, sur A_i(t) = les heures k < t où la machine a
-   servi i (ses tâches terminées : C_j ≤ t) ; R_i(t) = ses tâches publiées avant t (r_j < t). Voir VALUATIONS.
+   Valuations d'équité (choisies par chaque agent) : celles de l'onglet Équité (comptage, part reçue, délai, pic), à
+   l'instant t, sur le panier A_i(t) = les heures k < t où la machine a servi i. Voir VALUATIONS.
    ============================================================================= */
 "use strict";
 
@@ -115,44 +115,64 @@ function periodiqueModule() {
   const POLITIQUES = { fifo, maxu: maxU };
 
   /* =============================================================================
-     Valuations d'équité. Chacune : (J, u, T) → Float64Array(T + 1), la valeur à chaque instant t = 0 … T, où J
-     sont toutes les tâches de l'agent { r, C } (r croissants, toutes servies) et u sa trajectoire.
-     Comptage et proportion : plus grand = mieux ; retard et pic sont des coûts : plus petit = mieux.
+     Valuations d'équité : celles de l'onglet Équité (equite.js, valuations.js), sur l'échelle [0, t) (L = t).
+     Chaque heure k est un bien, donné à l'agent servi ; le panier de i est A_i(t) = { k < t : la machine sert i en k }
+     (ses tâches terminées, C_j ≤ t). Comme dans l'onglet Équité : v_i(∅) = 0, plus grand = mieux, et une gêne F
+     (plus petit = mieux) devient la valuation v_i(B) = F(∅) − F(B), u^B étant la trajectoire de i servi exactement
+     aux heures de B (sa tâche la plus ancienne à chaque fois), avec sa mesure ; u^{A_i} est sa trajectoire réelle
+     (les deux politiques servent la tâche la plus ancienne de l'agent choisi), u^∅ celle où il n'est jamais servi.
+     Comme dans l'onglet Équité, u est lu avant la décision : les agrégats de u portent sur u(0 … t − 1).
+     Chacune : (ag) → Float64Array(T + 1), la valeur en t = 0 … T (en t = 0, A_i = ∅ : 0), avec
+     ag = { J : toutes les tâches de l'agent { r, C } (r croissants), u : sa trajectoire, T, lam : λ̄_i, son nombre
+     moyen de tâches par heure (moyenne de q_i), vide : u^∅ (calculée à la demande) }.
      ============================================================================= */
-  /** Comptage : |A_i(t)|, nombre de tâches terminées (C_j ≤ t) */
-  function valComptage(J, u, T) {
-    const v = new Float64Array(T + 1);
-    for (const j of J) if (j.C <= T) v[j.C]++;
-    for (let t = 1; t <= T; t++) v[t] += v[t - 1];
+  /** Comptage : v_i(A) = |A|, chaque heure reçue vaut 1 (le nombre de tâches terminées) */
+  function valComptage(ag) {
+    const v = new Float64Array(ag.T + 1);
+    for (const j of ag.J) if (j.C <= ag.T) v[j.C]++;
+    for (let t = 1; t <= ag.T; t++) v[t] += v[t - 1];
     return v;
   }
-  /** Proportion : |A_i(t)| / |R_i(t)|, part des tâches publiées avant t déjà terminées (1 si aucune) */
-  function valProportion(J, u, T) {
-    const fait = valComptage(J, u, T), pub = new Float64Array(T + 1), v = new Float64Array(T + 1);
-    for (const j of J) if (j.r + 1 <= T) pub[j.r + 1]++;
-    for (let t = 0; t <= T; t++) { if (t) pub[t] += pub[t - 1]; v[t] = pub[t] ? fait[t] / pub[t] : 1; }
+  /** Proportion (la part reçue) : v_i(A) = |A| / t, la fraction des heures de [0, t) que i reçoit */
+  function valProportion(ag) {
+    const v = valComptage(ag);
+    for (let t = 1; t <= ag.T; t++) v[t] /= t;
     return v;
   }
-  /** Retard : (1/|R_i(t)|) Σ_{R_i(t)} (min(C_j, t) − r_j), attente moyenne de ses tâches jusqu'à t, en heures (0 si aucune) */
-  function valRetard(J, u, T) {
-    const att = new Float64Array(T + 1), pub = new Float64Array(T + 1), v = new Float64Array(T + 1);
-    for (const j of J) {                                       // chaque tâche attend une heure de plus à chaque pas r_j … C_j − 1
-      if (j.r < T) { att[j.r]++; pub[j.r + 1]++; }
-      if (j.C < T) att[j.C]--;
+  /**
+   * Retard (le délai) : coût c_i(B) = (1/t) Σ_{k < t} u^B(k) / λ̄_i, l'attente moyenne (loi de Little ; en heures avec
+   * la mesure « nombre en attente ») ; valuation : délai évité v_i(A) = c_i(∅) − c_i(A) ≥ 0
+   */
+  function valRetard(ag) {
+    const v = new Float64Array(ag.T + 1), u = ag.u;
+    if (!(ag.lam > 0)) return v;                                 // aucune tâche publiée : u = u^∅ = 0
+    const u0 = ag.vide;
+    let somme = 0;
+    for (let t = 1; t <= ag.T; t++) { somme += u0[t - 1] - u[t - 1]; v[t] = somme / (t * ag.lam); }
+    return v;
+  }
+  /** Pic : gêne F(B) = max_{k < t} u^B(k), la pire accumulation ; valuation : pic évité v_i(A) = F(∅) − F(A) ≥ 0 */
+  function valPic(ag) {
+    const v = new Float64Array(ag.T + 1), u = ag.u, u0 = ag.vide;
+    let m = -Infinity, m0 = -Infinity;
+    for (let t = 1; t <= ag.T; t++) { m = Math.max(m, u[t - 1]); m0 = Math.max(m0, u0[t - 1]); v[t] = m0 - m; }
+    return v;
+  }
+  /** u^∅ : la trajectoire de l'agent s'il n'était jamais servi (mêmes tâches, aucune ne finit), avec sa mesure */
+  function trajectoireVide(J, T, mesure) {
+    const f = typeof mesure === "function" ? mesure : MESURES[mesure], u = new Float64Array(T + 1), pub = [];
+    let k = 0;
+    for (let t = 0; t < T; t++) {
+      while (k < J.length && J[k].r === t) pub.push({ r: J[k++].r, C: Infinity });
+      const { lambda, sigma } = f(pub, t), x = u[t] + lambda - sigma;
+      u[t + 1] = x > 0 ? x : 0;
     }
-    let enAttente = 0, somme = 0, n = 0;
-    for (let t = 0; t <= T; t++) {
-      if (t) { somme += enAttente; n += pub[t]; }
-      v[t] = n ? somme / n : 0;
-      enAttente += att[t];
-    }
-    return v;
+    return u;
   }
-  /** Pic : max_{k ≤ t} u_i(k), le pire état atteint jusqu'à t (avec la mesure de l'agent) */
-  function valPic(J, u, T) {
-    const v = new Float64Array(T + 1);
-    for (let t = 0; t <= T; t++) v[t] = t ? Math.max(v[t - 1], u[t]) : u[0];
-    return v;
+  /** Les données d'un agent pour les valuations (u^∅ n'est calculée que si une valuation la lit) */
+  function agentPourValuation(J, u, T, mesure, lam) {
+    let vide = null;
+    return { J, u, T, lam, get vide() { return vide || (vide = trajectoireVide(J, T, mesure)); } };
   }
   const VALUATIONS = { comptage: valComptage, proportion: valProportion, retard: valRetard, pic: valPic };
 
@@ -213,7 +233,7 @@ function periodiqueModule() {
     const R = ordonnancer(n, liste, cfg.agents.map(a => a.mesure), cfg.politique, H * cfg.jours);
     const parAgent = Array.from({ length: n }, () => []);
     for (const j of R.taches) parAgent[j.agent].push(j);
-    R.v = cfg.agents.map((a, i) => VALUATIONS[a.valuation](parAgent[i], R.u[i], R.T));
+    R.v = cfg.agents.map((a, i) => VALUATIONS[a.valuation](agentPourValuation(parAgent[i], R.u[i], R.T, a.mesure, a.profil.reduce((s, q) => s + q, 0) / H)));
     R.cfg = cfg;
     return R;
   }
@@ -235,7 +255,7 @@ function periodiqueModule() {
   }
 
   return { H, MAX_AGENTS, MAX_JOURS, NOMS, PROFILS, profil, profilDe, MESURES, mesureAge, mesureNombre, mesureAgeCarre, trajectoire,
-    POLITIQUES, VALUATIONS, generer, ordonnancer, simuler, charge, sommeSejours, csvTaches, csvU };
+    POLITIQUES, VALUATIONS, trajectoireVide, agentPourValuation, generer, ordonnancer, simuler, charge, sommeSejours, csvTaches, csvU };
 }
 const Periodique = periodiqueModule();
 if (typeof module === "object" && module && module.exports) module.exports = Periodique;   // Node (tests) ; sans effet dans la page

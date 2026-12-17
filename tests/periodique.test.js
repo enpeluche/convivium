@@ -6,7 +6,8 @@
      comprise), avec la forme close de chaque mesure ;
    - avec la même graine, Σ (C_j − r_j) est le même pour FIFO et max u ;
    - l'exemple à la main : tâches en r = 0 et r = 1, servies en C = 3 et C = 4, « Âge » : u = 0, 1, 3, 2, 0 ;
-   - les deux politiques, les quatre valuations sur le même exemple, le tirage des tâches et les CSV.
+   - les quatre valuations, définies comme dans l'onglet Équité (sur le même exemple, et par le rejeu) ;
+   - les deux politiques, le tirage des tâches et les CSV.
    ============================================================================= */
 "use strict";
 
@@ -97,12 +98,52 @@ test("exemple : un agent, r = 0 et r = 1, servies en C = 3 et C = 4 → Âge : u
   assert.deepEqual(Array.from(P.trajectoire(J, 4, "age2").u), [0, 1, 5, 4, 0]);
 });
 
-test("valuations sur l'exemple (u de l'Âge : 0, 1, 3, 2, 0)", () => {
-  const J = [{ r: 0, C: 3 }, { r: 1, C: 4 }], u = P.trajectoire(J, 4, "age").u, v = id => Array.from(P.VALUATIONS[id](J, u, 4));
-  assert.deepEqual(v("comptage"), [0, 0, 0, 1, 2]);
-  assert.deepEqual(v("proportion"), [1, 0, 0, 0.5, 1]);
-  assert.deepEqual(v("retard"), [0, 1, 1.5, 2.5, 3]);        // (1) ; (2 + 1)/2 ; (3 + 2)/2 ; (3 + 3)/2
-  assert.deepEqual(v("pic"), [0, 1, 3, 3, 3]);
+test("valuations sur l'exemple, définies comme dans l'onglet Équité (Âge : u = 0, 1, 3, 2, 0 ; jamais servi : u^∅ = 0, 1, 3, 5, 7)", () => {
+  const J = [{ r: 0, C: 3 }, { r: 1, C: 4 }], u = P.trajectoire(J, 4, "age").u;
+  const v = (id, lam = 1) => Array.from(P.VALUATIONS[id](P.agentPourValuation(J, u, 4, "age", lam)));
+  assert.deepEqual(Array.from(P.trajectoireVide(J, 4, "age")), [0, 1, 3, 5, 7]);
+  assert.deepEqual(v("comptage"), [0, 0, 0, 1, 2]);                    // |A| : servi en 2 et en 3
+  assert.deepEqual(v("proportion"), [0, 0, 0, 1 / 3, 1 / 2]);           // |A| / t
+  assert.deepEqual(v("retard"), [0, 0, 0, 0, 3 / 4]);                   // (1/(t λ̄)) Σ_{k<t} (u^∅ − u)(k) : (0 + 0 + 0 + 3)/4
+  assert.deepEqual(v("retard", 0.5), [0, 0, 0, 0, 3 / 2]);
+  assert.deepEqual(v("pic"), [0, 0, 0, 0, 2]);                          // max_{k<4} u^∅ − max_{k<4} u = 5 − 3
+});
+
+/** Rejeu de l'onglet Équité : l'agent (tâches publiées en r) servi exactement aux heures de B, sa plus ancienne tâche
+ *  à chaque fois (une heure de B sans tâche en attente est perdue) → ses tâches { r, C } */
+function rejoue(rs, B, T) {
+  const J = rs.map(r => ({ r, C: Infinity })), file = [];
+  let k = 0;
+  for (let t = 0; t < T; t++) {
+    while (k < J.length && J[k].r === t) file.push(J[k++]);
+    if (B.has(t) && file.length) file.shift().C = t + 1;
+  }
+  return J;
+}
+
+test("valuations : u^{A_i} est la trajectoire réelle, u^∅ celle du rejeu sans service ; v(∅) = 0, délai et pic évités ≥ 0", () => {
+  for (const c of cfgs(40, 19)) for (const politique of Object.keys(P.POLITIQUES)) {
+    const R = P.simuler({ ...c, politique });
+    for (let i = 0; i < R.n; i++) {
+      const J = tachesDe(R, i), m = c.agents[i].mesure, A = new Set(J.map(j => j.C - 1)), rs = J.map(j => j.r);
+      assert.deepEqual(rejoue(rs, A, R.T).map(j => j.C), J.map(j => j.C));
+      assert.deepEqual(Array.from(P.trajectoire(rejoue(rs, A, R.T), R.T, m).u), Array.from(R.u[i]));
+      const u0 = P.trajectoireVide(J, R.T, m);
+      assert.deepEqual(Array.from(P.trajectoire(rejoue(rs, new Set(), R.T), R.T, m).u), Array.from(u0));
+      const lam = c.agents[i].profil.reduce((s, q) => s + q, 0) / 24, ag = P.agentPourValuation(J, R.u[i], R.T, m, lam);
+      const V = Object.fromEntries(Object.keys(P.VALUATIONS).map(id => [id, P.VALUATIONS[id](ag)]));
+      let m1 = -Infinity, m0 = -Infinity, aire = 0;
+      for (let t = 0; t <= R.T; t++) {
+        for (const id in V) assert.ok(id === "comptage" || id === "proportion" || V[id][t] >= 0, `${id} < 0`);
+        if (t === 0) { for (const id in V) assert.equal(V[id][0], 0); continue; }
+        m1 = Math.max(m1, R.u[i][t - 1]); m0 = Math.max(m0, u0[t - 1]); aire += u0[t - 1] - R.u[i][t - 1];
+        assert.equal(V.comptage[t], J.filter(j => j.C <= t).length);
+        assert.equal(V.proportion[t], V.comptage[t] / t);
+        assert.equal(V.pic[t], m0 - m1);
+        assert.ok(Math.abs(V.retard[t] - (lam > 0 ? aire / (t * lam) : 0)) <= 1e-9 * Math.max(1, V.retard[t]));
+      }
+    }
+  }
 });
 
 test("politiques : FIFO (plus ancienne, puis plus petit agent) et max u (plus grand u, puis plus petit agent)", () => {
