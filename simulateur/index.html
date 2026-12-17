@@ -26,6 +26,7 @@
       <button type="button" role="tab" data-tab="eq" id="tab-eq" aria-controls="v-eq" data-i18n="tab_eq">Équité</button>
       <button type="button" role="tab" data-tab="tasks" id="tab-tasks" aria-controls="v-tasks" data-i18n="tab_tasks">Tâches</button>
       <button type="button" role="tab" data-tab="camp" id="tab-camp" aria-controls="v-camp" data-i18n="tab_camp">Campagne</button>
+      <button type="button" role="tab" data-tab="perio" id="tab-perio" aria-controls="v-perio" data-i18n="tab_perio">Périodique</button>
       <button type="button" role="tab" data-tab="play" id="tab-play" aria-controls="v-play" data-i18n="tab_play">À vous de jouer</button>
       <button type="button" role="tab" data-tab="model" id="tab-model" aria-controls="v-model" data-i18n="tab_model">Modèle</button>
       <button type="button" role="tab" data-tab="about" id="tab-about" aria-controls="v-about" data-i18n="tab_about">À propos</button>
@@ -588,6 +589,40 @@
     </section>
 
     <!-- ============ À vous de jouer : un GPU, trois personnes, lisible au fond d'une salle ============ -->
+    <!-- ============ Périodique : ordonnancement périodique, tâches unitaires (periodique.js, periodique-ui.js) ============ -->
+    <section class="view periodique" id="v-perio" role="tabpanel" aria-labelledby="tab-perio" hidden>
+      <div class="pdagents" id="pdagents"></div>
+      <div class="card pdbar">
+        <button class="btn primary" id="pdplay" type="button"><svg viewBox="0 0 24 24" class="ico"><path id="pdplayico"/></svg><span id="pdplaytxt"></span></button>
+        <button class="btn" id="pdstep" type="button" data-i18n="pd_step">Pas à pas</button>
+        <label class="knob"><span><span data-i18n="speed">Vitesse</span> <b id="pdspeedval"></b> <span data-i18n="per_s"></span></span>
+          <input type="range" id="pdspeed" min="0" max="9" step="1"></label>
+        <label class="pdin"><span data-i18n="policy">Politique</span><select id="pdpol"></select></label>
+        <label class="pdin"><span data-i18n="pd_jours">Jours</span><input type="number" id="pdjours" min="1" step="1"></label>
+        <label class="pdin"><span data-i18n="pd_graine">Graine</span><input type="number" id="pdgraine" step="1"></label>
+        <span class="clock"><b>t = <span id="pdt">0</span></b> <span id="pdjh"></span></span>
+        <span class="spacer"></span>
+        <button class="btn ghost small" id="pdcsvt" type="button" data-i18n="pd_csv_t">CSV tâches</button>
+        <button class="btn ghost small" id="pdcsvu" type="button" data-i18n="pd_csv_u">CSV u(t)</button>
+      </div>
+      <section class="card pdcard">
+        <div class="chead"><span class="ctitle" data-i18n="pd_gantt">Machine et file d'attente</span><span class="hint" id="pdfile"></span></div>
+        <div class="chartbox pdgantt"><canvas id="pdc-gantt"></canvas></div>
+      </section>
+      <section class="card pdcard">
+        <div class="chead"><span class="ctitle" data-i18n="pd_u_title">Frustration u(t)</span><div class="legend" id="pdleg-u"></div></div>
+        <div class="chartbox pdcourbe"><canvas id="pdc-u"></canvas></div>
+      </section>
+      <section class="card pdcard">
+        <div class="chead"><span class="ctitle" data-i18n="pd_v_title">Valuation v(A)(t)</span><div class="legend" id="pdleg-v"></div></div>
+        <div class="chartbox pdcourbe"><canvas id="pdc-v"></canvas></div>
+      </section>
+      <section class="card pdcard">
+        <div class="chead"><span class="ctitle" data-i18n="pd_charge">Charge par heure</span></div>
+        <div class="chartbox pdcharge"><canvas id="pdc-charge"></canvas></div>
+      </section>
+    </section>
+
     <section class="view play" id="v-play" role="tabpanel" aria-labelledby="tab-play" hidden>
       <div class="gbar">
         <div class="seg" id="gpolicy" role="group">
@@ -693,6 +728,8 @@
 <script src="assets/campagne.js"></script>
 <script src="assets/campagne-figures.js"></script>
 <script src="assets/campagne-ui.js"></script>
+<script src="assets/periodique.js"></script>
+<script src="assets/periodique-ui.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

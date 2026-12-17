@@ -206,6 +206,26 @@ const I18N = {
 
     /* ---------- Onglet Tâches ---------- */
     tab_tasks: "Tâches", tab_camp: "Campagne",
+
+    /* ---------- Onglet Périodique ---------- */
+    tab_perio: "Périodique",
+    pd_profil: "Profil", pd_mesure: "Mesure", pd_val: "Valuation", pd_add: "+ agent", pd_del: "− agent",
+    pd_mini_aria: "Profil q(h) de l'agent {a}, modifiable à la souris",
+    pd_pre_journee: "toute la journée", pd_pre_nuit: "nuit", pd_pre_creux: "creux midi et soir", pd_pre_soir: "pic le soir", pd_pre_perso: "personnalisé",
+    pd_mes_age: "Âge", pd_mes_nombre: "Nombre en attente", pd_mes_age2: "Âge au carré",
+    pd_mes_def_age: "u = somme des âges (t − r) des tâches en attente",
+    pd_mes_def_nombre: "u = nombre de tâches en attente",
+    pd_mes_def_age2: "u = somme des carrés des âges des tâches en attente",
+    pd_val_comptage: "comptage", pd_val_proportion: "proportion", pd_val_retard: "retard", pd_val_pic: "pic",
+    pd_val_def_comptage: "Nombre de tâches terminées (plus grand = mieux)",
+    pd_val_def_proportion: "Part des tâches publiées avant t déjà terminées, 1 si aucune (plus grand = mieux)",
+    pd_val_def_retard: "Attente moyenne, en heures, des tâches publiées avant t, terminées ou non : un coût (plus petit = mieux)",
+    pd_val_def_pic: "Plus grand u atteint jusqu'à t, avec la mesure de l'agent : un coût (plus petit = mieux)",
+    pd_step: "Pas à pas", pd_jours: "Jours", pd_graine: "Graine", pd_pol_fifo: "FIFO", pd_pol_maxu: "max u",
+    pd_clock: "jour {d}, {h} h", pd_day: "jour {d}", pd_machine: "machine", pd_file: "file",
+    pd_queue: "file en t : {n}", pd_csv_t: "CSV tâches", pd_csv_u: "CSV u(t)",
+    pd_gantt: "Machine et file d'attente", pd_u_title: "Frustration u<sub>i</sub>(t)", pd_v_title: "Valuation v<sub>i</sub>(A<sub>i</sub>)(t)",
+    pd_charge: "Charge par heure Σ<sub>i</sub> q<sub>i</sub>(h)",
     cp_ref: "Campagne de référence", cp_c1: "C1 : désalignement × charge", cp_c2: "C2 : matrice croisée", cp_figures: "Figures", cp_resume: "Résumé",
     cp_exp: "Expérience", cp_niveau: "Niveau", cp_gainmax: "Gain maximal", cp_prix90: "Prix à 90 %", cp_gratuit: "Gain gratuit",
     cp_import: "Importer un JSON", cp_essai: "Essai (3 graines)", cp_go: "Lancer", cp_annuler: "Annuler", cp_dl: "Télécharger",
@@ -729,6 +749,26 @@ const I18N = {
 
     /* ---------- Tasks tab ---------- */
     tab_tasks: "Tasks", tab_camp: "Campaign",
+
+    /* ---------- Periodic tab ---------- */
+    tab_perio: "Periodic",
+    pd_profil: "Profile", pd_mesure: "Measure", pd_val: "Valuation", pd_add: "+ agent", pd_del: "− agent",
+    pd_mini_aria: "Profile q(h) of agent {a}, editable with the mouse",
+    pd_pre_journee: "all day", pd_pre_nuit: "night", pd_pre_creux: "dips at noon and evening", pd_pre_soir: "evening peak", pd_pre_perso: "custom",
+    pd_mes_age: "Age", pd_mes_nombre: "Number waiting", pd_mes_age2: "Squared age",
+    pd_mes_def_age: "u = sum of the ages (t − r) of the waiting tasks",
+    pd_mes_def_nombre: "u = number of waiting tasks",
+    pd_mes_def_age2: "u = sum of the squared ages of the waiting tasks",
+    pd_val_comptage: "count", pd_val_proportion: "proportion", pd_val_retard: "delay", pd_val_pic: "peak",
+    pd_val_def_comptage: "Number of completed tasks (higher is better)",
+    pd_val_def_proportion: "Share of the tasks published before t that are completed, 1 if none (higher is better)",
+    pd_val_def_retard: "Mean wait, in hours, of the tasks published before t, completed or not: a cost (lower is better)",
+    pd_val_def_pic: "Largest u reached up to t, with the agent's measure: a cost (lower is better)",
+    pd_step: "Step", pd_jours: "Days", pd_graine: "Seed", pd_pol_fifo: "FIFO", pd_pol_maxu: "max u",
+    pd_clock: "day {d}, {h}:00", pd_day: "day {d}", pd_machine: "machine", pd_file: "queue",
+    pd_queue: "queue at t: {n}", pd_csv_t: "Tasks CSV", pd_csv_u: "u(t) CSV",
+    pd_gantt: "Machine and queue", pd_u_title: "Frustration u<sub>i</sub>(t)", pd_v_title: "Valuation v<sub>i</sub>(A<sub>i</sub>)(t)",
+    pd_charge: "Load per hour Σ<sub>i</sub> q<sub>i</sub>(h)",
     cp_ref: "Reference campaign", cp_c1: "C1: misalignment × load", cp_c2: "C2: cross matrix", cp_figures: "Figures", cp_resume: "Summary",
     cp_exp: "Experiment", cp_niveau: "Level", cp_gainmax: "Maximal gain", cp_prix90: "Price at 90 %", cp_gratuit: "Free gain",
     cp_import: "Import a JSON", cp_essai: "Trial (3 seeds)", cp_go: "Run", cp_annuler: "Cancel", cp_dl: "Download",
