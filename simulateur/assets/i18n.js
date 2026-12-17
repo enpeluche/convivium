@@ -206,6 +206,26 @@ const I18N = {
 
     /* ---------- Onglet Tâches ---------- */
     tab_tasks: "Tâches", tab_camp: "Campagne",
+
+    /* ---------- Onglet Périodique ---------- */
+    tab_perio: "Périodique",
+    pd_profil: "Profil", pd_mesure: "Mesure", pd_val: "Valuation", pd_add: "+ agent", pd_del: "− agent",
+    pd_mini_aria: "Profil q(h) de l'agent {a}, modifiable à la souris",
+    pd_pre_journee: "toute la journée", pd_pre_nuit: "nuit", pd_pre_creux: "creux midi et soir", pd_pre_soir: "pic le soir", pd_pre_perso: "personnalisé",
+    pd_mes_age: "Âge", pd_mes_nombre: "Nombre en attente", pd_mes_age2: "Âge au carré",
+    pd_mes_def_age: "u = somme des âges (t − r) des tâches en attente",
+    pd_mes_def_nombre: "u = nombre de tâches en attente",
+    pd_mes_def_age2: "u = somme des carrés des âges des tâches en attente",
+    pd_val_comptage: "comptage", pd_val_proportion: "proportion", pd_val_retard: "retard", pd_val_pic: "pic",
+    pd_val_def_comptage: "Le comptage de l'onglet Équité : v = |A|, chaque heure reçue vaut 1 (le nombre de tâches terminées).",
+    pd_val_def_proportion: "La part reçue de l'onglet Équité : v = |A| / t, la fraction des heures de [0, t) que l'agent reçoit.",
+    pd_val_def_retard: "Le délai de l'onglet Équité : coût c(B) = (1/t) Σ_{k<t} u^B(k) / λ̄, l'attente moyenne (loi de Little), λ̄ = moyenne de q ; v = c(∅) − c(A), le délai évité (∅ : jamais servi).",
+    pd_val_def_pic: "Le pic de l'onglet Équité : v = max_{k<t} u^∅(k) − max_{k<t} u(k), le pic évité (∅ : jamais servi), avec la mesure de l'agent.",
+    pd_step: "Pas à pas", pd_jours: "Jours", pd_graine: "Graine", pd_pol_fifo: "FIFO", pd_pol_maxu: "max u",
+    pd_clock: "jour {d}, {h} h", pd_day: "jour {d}", pd_machine: "machine", pd_file: "file",
+    pd_queue: "file en t : {n}", pd_csv_t: "CSV tâches", pd_csv_u: "CSV u(t)",
+    pd_gantt: "Machine et file d'attente", pd_u_title: "Frustration u<sub>i</sub>(t)", pd_v_title: "Valuation v<sub>i</sub>(A<sub>i</sub>)(t)",
+    pd_charge: "Charge par heure Σ<sub>i</sub> q<sub>i</sub>(h)",
     cp_ref: "Campagne de référence", cp_c1: "C1 : désalignement × charge", cp_c2: "C2 : matrice croisée", cp_figures: "Figures", cp_resume: "Résumé",
     cp_exp: "Expérience", cp_niveau: "Niveau", cp_gainmax: "Gain maximal", cp_prix90: "Prix à 90 %", cp_gratuit: "Gain gratuit",
     cp_import: "Importer un JSON", cp_essai: "Essai (3 graines)", cp_go: "Lancer", cp_annuler: "Annuler", cp_dl: "Télécharger",
@@ -729,6 +749,26 @@ const I18N = {
 
     /* ---------- Tasks tab ---------- */
     tab_tasks: "Tasks", tab_camp: "Campaign",
+
+    /* ---------- Periodic tab ---------- */
+    tab_perio: "Periodic",
+    pd_profil: "Profile", pd_mesure: "Measure", pd_val: "Valuation", pd_add: "+ agent", pd_del: "− agent",
+    pd_mini_aria: "Profile q(h) of agent {a}, editable with the mouse",
+    pd_pre_journee: "all day", pd_pre_nuit: "night", pd_pre_creux: "dips at noon and evening", pd_pre_soir: "evening peak", pd_pre_perso: "custom",
+    pd_mes_age: "Age", pd_mes_nombre: "Number waiting", pd_mes_age2: "Squared age",
+    pd_mes_def_age: "u = sum of the ages (t − r) of the waiting tasks",
+    pd_mes_def_nombre: "u = number of waiting tasks",
+    pd_mes_def_age2: "u = sum of the squared ages of the waiting tasks",
+    pd_val_comptage: "count", pd_val_proportion: "proportion", pd_val_retard: "delay", pd_val_pic: "peak",
+    pd_val_def_comptage: "The Fairness tab's count: v = |A|, each hour received is worth 1 (the number of completed tasks).",
+    pd_val_def_proportion: "The Fairness tab's share received: v = |A| / t, the fraction of the hours of [0, t) the agent receives.",
+    pd_val_def_retard: "The Fairness tab's delay: cost c(B) = (1/t) Σ_{k<t} u^B(k) / λ̄, the mean wait (Little's law), λ̄ = mean of q; v = c(∅) − c(A), the delay avoided (∅: never served).",
+    pd_val_def_pic: "The Fairness tab's peak: v = max_{k<t} u^∅(k) − max_{k<t} u(k), the peak avoided (∅: never served), with the agent's measure.",
+    pd_step: "Step", pd_jours: "Days", pd_graine: "Seed", pd_pol_fifo: "FIFO", pd_pol_maxu: "max u",
+    pd_clock: "day {d}, {h}:00", pd_day: "day {d}", pd_machine: "machine", pd_file: "queue",
+    pd_queue: "queue at t: {n}", pd_csv_t: "Tasks CSV", pd_csv_u: "u(t) CSV",
+    pd_gantt: "Machine and queue", pd_u_title: "Frustration u<sub>i</sub>(t)", pd_v_title: "Valuation v<sub>i</sub>(A<sub>i</sub>)(t)",
+    pd_charge: "Load per hour Σ<sub>i</sub> q<sub>i</sub>(h)",
     cp_ref: "Reference campaign", cp_c1: "C1: misalignment × load", cp_c2: "C2: cross matrix", cp_figures: "Figures", cp_resume: "Summary",
     cp_exp: "Experiment", cp_niveau: "Level", cp_gainmax: "Maximal gain", cp_prix90: "Price at 90 %", cp_gratuit: "Free gain",
     cp_import: "Import a JSON", cp_essai: "Trial (3 seeds)", cp_go: "Run", cp_annuler: "Cancel", cp_dl: "Download",
